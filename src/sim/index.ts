@@ -1,0 +1,143 @@
+import { computeFrame, FIXED_DT, initialState, step, type SimFrame } from './integrator'
+import { DEFAULT_PARAMS } from './params'
+import { createTelemetry, type SimEventListener, type TelemetryDetector } from './telemetry'
+import type { BoatState, Controls, Environment, Readouts, SimParams } from './types'
+import { vmgUpwind } from './wind'
+import { msToKnots, toDeg } from './vec'
+
+export * from './types'
+export * from './vec'
+export {
+  apparentWind,
+  trueWindAngle,
+  vmgUpwind,
+  forwardVec,
+  starboardVec,
+  windVelocity,
+  boatVelocityWorld,
+  type RelativeWind,
+} from './wind'
+export {
+  flatPlate,
+  liftingFoil,
+  dynamicPressure,
+  SAIL_PROFILE,
+  KEEL_PROFILE,
+  type FoilProfile,
+  type FoilCoeffs,
+} from './foil'
+export { sailForce, keelForce, netForces, MIN_WIND_FOR_LUFF, type NetForces } from './forces'
+export { step, computeFrame, initialState, FIXED_DT, type SimFrame } from './integrator'
+export { DEFAULT_PARAMS } from './params'
+export {
+  createTelemetry,
+  pointOfSail,
+  NO_GO_HALF_ANGLE_RAD,
+  type SimEvent,
+  type SimEventType,
+  type SimEventListener,
+  type PointOfSail,
+  type TelemetryDetector,
+} from './telemetry'
+
+export interface SimulatorOptions {
+  readonly params?: SimParams
+  readonly initial?: Partial<BoatState>
+  readonly controls?: Partial<Controls>
+  readonly env?: Partial<Environment>
+}
+
+export interface Simulator {
+  readonly state: BoatState
+  readonly controls: Controls
+  readonly env: Environment
+  readonly params: SimParams
+  readonly telemetry: TelemetryDetector
+  setControls(partial: Partial<Controls>): void
+  setEnvironment(partial: Partial<Environment>): void
+  /** Advance by wall-clock seconds; physics runs in fixed FIXED_DT steps. */
+  tick(wallDtSeconds: number): void
+  /** Advance exactly n fixed steps (headless/test convenience). */
+  stepN(n: number): void
+  onEvent(listener: SimEventListener): () => void
+  readouts(): Readouts
+}
+
+const DEFAULT_CONTROLS: Controls = { rudder: 0, mainSheet: 0.5, jibSheet: 0.5 }
+const DEFAULT_ENV: Environment = { windSpeedMs: 6, windFromRad: 0 }
+
+/**
+ * Largest wall-clock delta a single tick() will simulate. A backgrounded
+ * tab resuming after minutes must not run thousands of catch-up steps
+ * (spiral of death); the world simply pauses while unobserved.
+ */
+const MAX_TICK_SECONDS = 0.25
+
+export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
+  const params = options.params ?? DEFAULT_PARAMS
+  let state = initialState(options.initial)
+  let controls: Controls = { ...DEFAULT_CONTROLS, ...options.controls }
+  let env: Environment = { ...DEFAULT_ENV, ...options.env }
+  let accumulator = 0
+  let lastFrame: SimFrame | null = null
+  const telemetry = createTelemetry()
+
+  const advance = () => {
+    // One frame drives the step, the telemetry, and the readouts: the
+    // motion, the events, and the HUD can never disagree.
+    const frame = computeFrame(state, controls, env, params)
+    state = step(state, controls, env, params, FIXED_DT, frame)
+    telemetry.update(state, env, frame)
+    lastFrame = frame
+  }
+
+  return {
+    get state() {
+      return state
+    },
+    get controls() {
+      return controls
+    },
+    get env() {
+      return env
+    },
+    params,
+    telemetry,
+    setControls(partial) {
+      controls = { ...controls, ...partial }
+    },
+    setEnvironment(partial) {
+      env = { ...env, ...partial }
+    },
+    tick(wallDtSeconds) {
+      if (!Number.isFinite(wallDtSeconds) || wallDtSeconds <= 0) return
+      accumulator += Math.min(wallDtSeconds, MAX_TICK_SECONDS)
+      while (accumulator >= FIXED_DT) {
+        advance()
+        accumulator -= FIXED_DT
+      }
+    },
+    stepN(n) {
+      for (let i = 0; i < n; i++) advance()
+    },
+    onEvent(listener) {
+      return telemetry.subscribe(listener)
+    },
+    readouts(): Readouts {
+      const frame = lastFrame ?? computeFrame(state, controls, env, params)
+      const speed = Math.hypot(state.u, state.v)
+      return {
+        speedKn: msToKnots(speed),
+        headingDeg: toDeg(state.heading),
+        heelDeg: toDeg(state.heel),
+        leewayDeg: speed > 0.1 ? toDeg(Math.atan2(state.v, state.u)) : 0,
+        twaDeg: toDeg(frame.twa),
+        twsKn: msToKnots(env.windSpeedMs),
+        awaDeg: toDeg(frame.apparent.angleRad),
+        awsKn: msToKnots(frame.apparent.speed),
+        vmgKn: msToKnots(vmgUpwind(state, env)),
+        luffing: frame.luffing,
+      }
+    },
+  }
+}

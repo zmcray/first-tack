@@ -1,0 +1,102 @@
+import type { Vec2 } from './vec'
+
+/**
+ * Conventions (settled in docs/plans/2026-06-12-001, PRD open question #1):
+ * - SI units everywhere: meters, seconds, radians, kilograms, Newtons.
+ * - World frame: X = east, Y = north.
+ * - heading: radians, 0 = north, POSITIVE CLOCKWISE (compass convention).
+ *   forward(h) = (sin h, cos h); starboard(h) = (cos h, -sin h).
+ * - Wind is stored as the direction it blows FROM (compass radians).
+ * - Body frame: u = surge (+forward), v = sway (+starboard), r = yaw rate (+clockwise).
+ * - Signed wind angles measured from the bow: positive = wind from the starboard side.
+ * - heel: radians, sign follows sail side force (+ = heeled to starboard).
+ */
+
+export interface BoatState {
+  readonly pos: Vec2
+  readonly heading: number
+  readonly u: number
+  readonly v: number
+  readonly r: number
+  readonly heel: number
+  /** Simulation time in seconds since start. */
+  readonly t: number
+}
+
+export interface Controls {
+  /** -1 (full port helm) .. +1 (full starboard helm). Positive yaws the bow to starboard. */
+  readonly rudder: number
+  /** 0 = fully eased .. 1 = sheeted hard. */
+  readonly mainSheet: number
+  /** 0 = fully eased .. 1 = sheeted hard. */
+  readonly jibSheet: number
+}
+
+export interface Environment {
+  readonly windSpeedMs: number
+  /** Direction the wind blows FROM, compass radians (0 = from north). */
+  readonly windFromRad: number
+}
+
+export interface SailParams {
+  readonly areaM2: number
+  /** Boom angle off centerline when sheeted hard. */
+  readonly boomMinRad: number
+  /** Boom angle off centerline when fully eased. */
+  readonly boomMaxRad: number
+}
+
+export interface SimParams {
+  readonly massKg: number
+  readonly yawInertia: number
+  readonly rhoAir: number
+  readonly rhoWater: number
+  readonly main: SailParams
+  readonly jib: SailParams
+  readonly keelAreaM2: number
+  /** Height of the rig's center of effort above the waterline, for heel torque. */
+  readonly ceHeightM: number
+  /** Metacentric height proxy for righting moment. */
+  readonly gmMeters: number
+  readonly hullDragLinear: number
+  readonly hullDragQuad: number
+  readonly swayDragLinear: number
+  readonly swayDragQuad: number
+  readonly rudderMomentCoeff: number
+  readonly maxRudderRad: number
+  /** Yaw moment per radian of heel, turning the bow toward the wind. */
+  readonly weatherHelmCoeff: number
+  readonly yawDampLinear: number
+  readonly yawDampQuad: number
+  readonly heelMaxRad: number
+  readonly heelTauS: number
+}
+
+export interface SailForceResult {
+  /** Force in body frame: x = surge, y = sway (N). */
+  readonly force: Vec2
+  /** Effective angle of attack (rad) after boom angle; negative = eased past the wind. */
+  readonly alpha: number
+  /**
+   * True when alpha sits at or below the luff grace band (~1.7deg): the sail
+   * flutters. A sail can luff while still carrying residual drive inside the
+   * band. The authoritative whole-boat flag (with wind gate) is SimFrame.luffing.
+   */
+  readonly luffing: boolean
+}
+
+export interface Readouts {
+  readonly speedKn: number
+  readonly headingDeg: number
+  readonly heelDeg: number
+  readonly leewayDeg: number
+  /** True wind angle, signed degrees from the bow (+ = from starboard). */
+  readonly twaDeg: number
+  readonly twsKn: number
+  /** Apparent wind angle, signed degrees from the bow (+ = from starboard). */
+  readonly awaDeg: number
+  readonly awsKn: number
+  /** Velocity made good toward the wind source (positive = gaining upwind). */
+  readonly vmgKn: number
+  readonly luffing: boolean
+}
