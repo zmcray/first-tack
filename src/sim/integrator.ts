@@ -1,11 +1,42 @@
-import { netForces } from './forces'
+import { MIN_WIND_FOR_LUFF, netForces, type NetForces } from './forces'
 import type { BoatState, Controls, Environment, SimParams } from './types'
-import { apparentWind, forwardVec, starboardVec } from './wind'
+import { apparentWind, forwardVec, starboardVec, trueWindAngle, type RelativeWind } from './wind'
 import { add, clamp, scale, wrapAngle } from './vec'
 
 export const FIXED_DT = 1 / 60
 
 const GRAVITY = 9.81
+
+/**
+ * Everything the dynamics derive from one (state, controls, env) triple.
+ * Computed ONCE per step and shared by the integrator, the telemetry
+ * detector, and the readouts ... a single code path so the HUD, the events,
+ * and the motion can never disagree about the same instant.
+ */
+export interface SimFrame {
+  readonly apparent: RelativeWind
+  /** True wind angle, signed (+ = wind from starboard). */
+  readonly twa: number
+  readonly net: NetForces
+  /** The one luffing definition: both sails luffing AND enough wind to matter. */
+  readonly luffing: boolean
+}
+
+export const computeFrame = (
+  state: BoatState,
+  controls: Controls,
+  env: Environment,
+  params: SimParams,
+): SimFrame => {
+  const apparent = apparentWind(state, env)
+  const net = netForces(state, controls, apparent, params)
+  return {
+    apparent,
+    twa: trueWindAngle(state, env),
+    net,
+    luffing: env.windSpeedMs > MIN_WIND_FOR_LUFF && net.main.luffing && net.jib.luffing,
+  }
+}
 
 /**
  * Advance the boat one fixed timestep. Pure function: same inputs, same
@@ -22,9 +53,9 @@ export const step = (
   env: Environment,
   params: SimParams,
   dt: number = FIXED_DT,
+  frame: SimFrame = computeFrame(state, controls, env, params),
 ): BoatState => {
-  const apparent = apparentWind(state, env)
-  const { force, moment, sailSideForce } = netForces(state, controls, apparent, params)
+  const { force, moment, sailSideForce } = frame.net
 
   const u = state.u + (force.x / params.massKg + state.v * state.r) * dt
   const v = state.v + (force.y / params.massKg - state.u * state.r) * dt

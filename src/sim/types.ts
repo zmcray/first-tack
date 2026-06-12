@@ -75,8 +75,13 @@ export interface SimParams {
 export interface SailForceResult {
   /** Force in body frame: x = surge, y = sway (N). */
   readonly force: Vec2
-  /** Effective angle of attack (rad), after boom angle. <= 0 means luffing. */
+  /** Effective angle of attack (rad) after boom angle; negative = eased past the wind. */
   readonly alpha: number
+  /**
+   * True when alpha sits at or below the luff grace band (~1.7deg): the sail
+   * flutters. A sail can luff while still carrying residual drive inside the
+   * band. The authoritative whole-boat flag (with wind gate) is SimFrame.luffing.
+   */
   readonly luffing: boolean
 }
 

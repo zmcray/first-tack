@@ -3,8 +3,11 @@ import type { BoatState, SailForceResult, SailParams, SimParams } from './types'
 import type { RelativeWind } from './wind'
 import { add, clamp, perp, scale, vec, ZERO, type Vec2 } from './vec'
 
+/** Grace band: alpha at or below this still counts as luffing (sail flutter). */
 const LUFF_ALPHA_RAD = 0.03
 const MIN_FLOW_MS = 0.05
+/** Below this true wind there is nothing to luff against; shared by SimFrame. */
+export const MIN_WIND_FOR_LUFF = 0.5
 
 /**
  * Force of a flow on a foil, decomposed in the body frame.
@@ -13,15 +16,15 @@ const MIN_FLOW_MS = 0.05
  * bow (+ = starboard side). Drag acts along the flow direction; lift is
  * perpendicular, signed so it drives the boat away from the flow side
  * (forward on a reach). This single formulation serves sails and keel alike.
+ * Callers guard flow speed; at alpha 0 the profile's cd0 still applies
+ * (parasite drag), which keeps the force continuous through zero leeway.
  */
 const foilForce = (
   flowFromAngle: number,
-  flowSpeed: number,
   alpha: number,
   q: number,
   profile: FoilProfile,
 ): Vec2 => {
-  if (flowSpeed < MIN_FLOW_MS || alpha <= 0) return ZERO
   const { cl, cd } = liftingFoil(alpha, profile)
   const from = vec(Math.cos(flowFromAngle), Math.sin(flowFromAngle))
   const flowDir = scale(from, -1)
@@ -49,9 +52,11 @@ export const sailForce = (
   if (alpha <= 0 || apparent.speed < MIN_FLOW_MS) {
     return { force: ZERO, alpha, luffing: apparent.speed >= MIN_FLOW_MS }
   }
+  // The 0.3 floor only binds if heelMaxRad ever exceeds ~72.5deg (cos 35deg
+  // is 0.82 under DEFAULT_PARAMS); it guards future knockdown-capable params.
   const area = sail.areaM2 * Math.max(Math.cos(heelRad), 0.3)
   const q = dynamicPressure(rhoAir, area, apparent.speed)
-  return { force: foilForce(apparent.angleRad, apparent.speed, alpha, q, SAIL_PROFILE), alpha, luffing }
+  return { force: foilForce(apparent.angleRad, alpha, q, SAIL_PROFILE), alpha, luffing }
 }
 
 /**
@@ -66,7 +71,7 @@ export const keelForce = (state: BoatState, params: SimParams): Vec2 => {
   const flowFromAngle = Math.atan2(state.v, state.u)
   const alpha = Math.abs(flowFromAngle)
   const q = dynamicPressure(params.rhoWater, params.keelAreaM2, speed)
-  return foilForce(flowFromAngle, speed, alpha, q, KEEL_PROFILE)
+  return foilForce(flowFromAngle, alpha, q, KEEL_PROFILE)
 }
 
 export interface NetForces {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createSimulator } from '../index'
 import { pointOfSail, NO_GO_HALF_ANGLE_RAD } from '../telemetry'
 import { toRad } from '../vec'
-import { rudderToHold } from './helpers'
+import { holdHeading } from './helpers'
 
 describe('point of sail classification', () => {
   it('buckets the true wind angle', () => {
@@ -45,20 +45,11 @@ describe('telemetry events', () => {
       controls: { rudder: 0, mainSheet: 0.8, jibSheet: 0.8 },
     })
 
-    const hold = (targetDeg: number, seconds: number) => {
-      const steps = Math.round(seconds * 60)
-      for (let i = 0; i < steps; i++) {
-        const s = sim.state
-        sim.setControls({ rudder: rudderToHold(toRad(targetDeg), s.heading, s.r) })
-        sim.stepN(1)
-      }
-    }
-
-    hold(-60, 5)
-    hold(-25, 8) // pinch into the cone, briefly ... a parked boat has no steerage
+    holdHeading(sim, toRad(-60), 5)
+    holdHeading(sim, toRad(-25), 8) // pinch into the cone, briefly ... a parked boat has no steerage
     expect(sim.telemetry.events.map((e) => e.type)).toContain('no_go_entry')
 
-    hold(-70, 20) // bear away while momentum remains
+    holdHeading(sim, toRad(-70), 20) // bear away while momentum remains
     expect(sim.telemetry.events.map((e) => e.type)).toContain('no_go_exit')
 
     const posChanges = sim.telemetry.events.filter((e) => e.type === 'point_of_sail_change')

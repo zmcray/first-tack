@@ -1,13 +1,19 @@
-import type { BoatState, Controls, Environment, SimParams } from './types'
-import { sailForce } from './forces'
-import { apparentWind, trueWindAngle } from './wind'
-import { toRad, wrapAngle } from './vec'
+import type { SimFrame } from './integrator'
+import type { BoatState, Environment } from './types'
+import { toDeg, toRad, wrapAngle } from './vec'
 
 /**
  * Telemetry event schema. Designed in from day 1 (PRD: M3 dependency).
  * The sim observes the sailor; in M3 these events feed the tutor and the
  * spaced-repetition queue. Names are stable API: changing one is a breaking
  * change for every lesson and drill that subscribes to it.
+ *
+ * Semantics note: a tack/jibe is detected when the wind crosses the boat's
+ * centerline (TWA sign flip). In this model the boom side follows the wind
+ * side instantly, so every crossing IS a boom crossing ... including an
+ * accidental jibe while sailing by the lee, which is exactly the teaching
+ * moment the tutor wants. A pure wind shift across the bow/stern (M4+
+ * conditions) would also register; revisit when shifting wind ships.
  */
 export type SimEventType =
   | 'luff_start'
@@ -36,14 +42,18 @@ export interface SimEvent {
 export type SimEventListener = (event: SimEvent) => void
 
 export const NO_GO_HALF_ANGLE_RAD = toRad(40)
+const CLOSE_HAULED_MAX = toRad(60)
+const CLOSE_REACH_MAX = toRad(80)
+const BEAM_REACH_MAX = toRad(110)
+const BROAD_REACH_MAX = toRad(150)
 
 export const pointOfSail = (twaRad: number): PointOfSail => {
   const a = Math.abs(twaRad)
   if (a < NO_GO_HALF_ANGLE_RAD) return 'no-go'
-  if (a < toRad(60)) return 'close-hauled'
-  if (a < toRad(80)) return 'close-reach'
-  if (a < toRad(110)) return 'beam-reach'
-  if (a < toRad(150)) return 'broad-reach'
+  if (a < CLOSE_HAULED_MAX) return 'close-hauled'
+  if (a < CLOSE_REACH_MAX) return 'close-reach'
+  if (a < BEAM_REACH_MAX) return 'beam-reach'
+  if (a < BROAD_REACH_MAX) return 'broad-reach'
   return 'run'
 }
 
@@ -56,14 +66,14 @@ interface DetectorState {
 }
 
 export interface TelemetryDetector {
-  update(state: BoatState, controls: Controls, env: Environment, params: SimParams): void
+  /** Observe one completed step. `frame` is the SimFrame that drove it. */
+  update(state: BoatState, env: Environment, frame: SimFrame): void
   subscribe(listener: SimEventListener): () => void
-  /** Events observed so far, oldest first (bounded ring buffer). */
+  /** Snapshot copy of events observed so far, oldest first (bounded). */
   readonly events: readonly SimEvent[]
 }
 
 const RING_LIMIT = 512
-const MIN_WIND_FOR_LUFF = 0.5
 
 export const createTelemetry = (): TelemetryDetector => {
   const listeners = new Set<SimEventListener>()
@@ -78,19 +88,15 @@ export const createTelemetry = (): TelemetryDetector => {
 
   return {
     get events() {
-      return events
+      // Copy on read: consumers cannot corrupt the detector's history.
+      return [...events]
     },
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    update(state, controls, env, params) {
-      const twa = trueWindAngle(state, env)
-      const apparent = apparentWind(state, env)
-      const main = sailForce(apparent, controls.mainSheet, params.main, params.rhoAir, state.heel)
-      const jib = sailForce(apparent, controls.jibSheet, params.jib, params.rhoAir, state.heel)
-
-      const luffing = env.windSpeedMs > MIN_WIND_FOR_LUFF && main.luffing && jib.luffing
+    update(state, _env, frame) {
+      const { twa, luffing } = frame
       const inNoGo = Math.abs(twa) < NO_GO_HALF_ANGLE_RAD
       const pos = pointOfSail(twa)
       const sign = twa === 0 ? d.twaSign : Math.sign(twa)
@@ -107,8 +113,8 @@ export const createTelemetry = (): TelemetryDetector => {
       if (luffing && !d.luffing) emit({ type: 'luff_start', t: state.t })
       if (!luffing && d.luffing) emit({ type: 'luff_end', t: state.t })
 
-      if (inNoGo && !d.inNoGo) emit({ type: 'no_go_entry', t: state.t, data: { twaDeg: (twa * 180) / Math.PI } })
-      if (!inNoGo && d.inNoGo) emit({ type: 'no_go_exit', t: state.t, data: { twaDeg: (twa * 180) / Math.PI } })
+      if (inNoGo && !d.inNoGo) emit({ type: 'no_go_entry', t: state.t, data: { twaDeg: toDeg(twa) } })
+      if (!inNoGo && d.inNoGo) emit({ type: 'no_go_exit', t: state.t, data: { twaDeg: toDeg(twa) } })
 
       if (sign !== 0 && d.twaSign !== 0 && sign !== d.twaSign) {
         // The wind crossed the centerline: through the bow = tack, through the stern = jibe.
@@ -116,7 +122,7 @@ export const createTelemetry = (): TelemetryDetector => {
         emit({
           type: crossedBow ? 'tack_complete' : 'jibe_complete',
           t: state.t,
-          data: { twaDeg: (twa * 180) / Math.PI },
+          data: { twaDeg: toDeg(twa) },
         })
       }
 

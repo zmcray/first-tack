@@ -9,7 +9,7 @@ export const starboardVec = (heading: number): Vec2 => vec(Math.cos(heading), -M
 
 /** Air velocity vector, world frame (wind blows TO the opposite of its FROM direction). */
 export const windVelocity = (env: Environment): Vec2 =>
-  scale(vec(Math.sin(env.windFromRad), Math.cos(env.windFromRad)), -env.windSpeedMs)
+  scale(forwardVec(env.windFromRad), -env.windSpeedMs)
 
 export const boatVelocityWorld = (state: BoatState): Vec2 =>
   add(scale(forwardVec(state.heading), state.u), scale(starboardVec(state.heading), state.v))
@@ -40,7 +40,5 @@ export const trueWindAngle = (state: BoatState, env: Environment): number =>
   wrapAngle(env.windFromRad - state.heading)
 
 /** Velocity made good toward the wind source (positive = progress upwind). */
-export const vmgUpwind = (state: BoatState, env: Environment): number => {
-  const from = vec(Math.sin(env.windFromRad), Math.cos(env.windFromRad))
-  return dot(boatVelocityWorld(state), from)
-}
+export const vmgUpwind = (state: BoatState, env: Environment): number =>
+  dot(boatVelocityWorld(state), forwardVec(env.windFromRad))

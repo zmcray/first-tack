@@ -1,5 +1,6 @@
 import { createSimulator, type Simulator } from '../index'
 import { FIXED_DT } from '../integrator'
+import { vmgUpwind } from '../wind'
 import { clamp, toRad, wrapAngle } from '../vec'
 
 export const WIND_MS = 6 // ~11.7 kn breeze for the curriculum tests
@@ -10,6 +11,16 @@ export const WIND_MS = 6 // ~11.7 kn breeze for the curriculum tests
  */
 export const rudderToHold = (targetHeadingRad: number, heading: number, yawRate: number): number =>
   clamp(2.5 * wrapAngle(targetHeadingRad - heading) - 1.5 * yawRate, -1, 1)
+
+/** Steer a live simulator at a target heading for a duration, via the rudder. */
+export const holdHeading = (sim: Simulator, targetHeadingRad: number, seconds: number): void => {
+  const steps = Math.round(seconds / FIXED_DT)
+  for (let i = 0; i < steps; i++) {
+    const s = sim.state
+    sim.setControls({ rudder: rudderToHold(targetHeadingRad, s.heading, s.r) })
+    sim.stepN(1)
+  }
+}
 
 export interface SteadyResult {
   readonly avgSpeedMs: number
@@ -55,11 +66,7 @@ export const sailSteady = (
   return { avgSpeedMs: speedSum / tailSteps, avgVmgMs: vmgSum / tailSteps, sim }
 }
 
-const vmgUpwindOf = (sim: Simulator): number => {
-  // Wind from north: upwind progress is the +Y component of world velocity.
-  const { heading, u, v } = sim.state
-  return u * Math.cos(heading) + v * -Math.sin(heading)
-}
+const vmgUpwindOf = (sim: Simulator): number => vmgUpwind(sim.state, sim.env)
 
 export interface TrimResult {
   readonly speedMs: number

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createSimulator } from '../index'
 import { toRad } from '../vec'
-import { bestTrim, rudderToHold, sailSteady } from './helpers'
+import { bestTrim, holdHeading, sailSteady } from './helpers'
 
 /**
  * The acceptance criteria of MCR-167: the curriculum's teaching truths must
@@ -64,18 +64,9 @@ describe('curriculum claims', () => {
       controls: { rudder: 0, mainSheet: 0.9, jibSheet: 0.9 },
     })
 
-    const hold = (targetDeg: number, seconds: number) => {
-      const steps = Math.round(seconds * 60)
-      for (let i = 0; i < steps; i++) {
-        const s = sim.state
-        sim.setControls({ rudder: rudderToHold(toRad(targetDeg), s.heading, s.r) })
-        sim.stepN(1)
-      }
-    }
-
-    hold(50, 10) // settle on the original board
+    holdHeading(sim, toRad(50), 10) // settle on the original board
     const speedBefore = Math.hypot(sim.state.u, sim.state.v)
-    hold(-50, 30) // helm down, through head-to-wind, fill on the new board
+    holdHeading(sim, toRad(-50), 30) // helm down, through head-to-wind, fill on the new board
 
     const types = sim.telemetry.events.map((e) => e.type)
     expect(types).toContain('tack_complete')
