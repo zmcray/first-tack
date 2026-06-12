@@ -1,0 +1,111 @@
+import { dynamicPressure, KEEL_PROFILE, liftingFoil, SAIL_PROFILE, type FoilProfile } from './foil'
+import type { BoatState, SailForceResult, SailParams, SimParams } from './types'
+import type { RelativeWind } from './wind'
+import { add, clamp, perp, scale, vec, ZERO, type Vec2 } from './vec'
+
+const LUFF_ALPHA_RAD = 0.03
+const MIN_FLOW_MS = 0.05
+
+/**
+ * Force of a flow on a foil, decomposed in the body frame.
+ *
+ * `flowFromAngle` is the signed angle the flow comes FROM, measured off the
+ * bow (+ = starboard side). Drag acts along the flow direction; lift is
+ * perpendicular, signed so it drives the boat away from the flow side
+ * (forward on a reach). This single formulation serves sails and keel alike.
+ */
+const foilForce = (
+  flowFromAngle: number,
+  flowSpeed: number,
+  alpha: number,
+  q: number,
+  profile: FoilProfile,
+): Vec2 => {
+  if (flowSpeed < MIN_FLOW_MS || alpha <= 0) return ZERO
+  const { cl, cd } = liftingFoil(alpha, profile)
+  const from = vec(Math.cos(flowFromAngle), Math.sin(flowFromAngle))
+  const flowDir = scale(from, -1)
+  const liftDir = scale(perp(flowDir), Math.sign(flowFromAngle) || 1)
+  return add(scale(liftDir, q * cl), scale(flowDir, q * cd))
+}
+
+/**
+ * Sail force in body frame. The sheet maps to a boom angle limit; effective
+ * angle of attack is the apparent wind angle minus the boom angle. Easing
+ * past the wind luffs the sail (alpha <= 0, zero force). Heel scales the
+ * projected area by cos(heel).
+ */
+export const sailForce = (
+  apparent: RelativeWind,
+  sheet: number,
+  sail: SailParams,
+  rhoAir: number,
+  heelRad: number,
+): SailForceResult => {
+  const s = clamp(sheet, 0, 1)
+  const boom = sail.boomMaxRad + (sail.boomMinRad - sail.boomMaxRad) * s
+  const alpha = Math.abs(apparent.angleRad) - boom
+  const luffing = alpha <= LUFF_ALPHA_RAD
+  if (alpha <= 0 || apparent.speed < MIN_FLOW_MS) {
+    return { force: ZERO, alpha, luffing: apparent.speed >= MIN_FLOW_MS }
+  }
+  const area = sail.areaM2 * Math.max(Math.cos(heelRad), 0.3)
+  const q = dynamicPressure(rhoAir, area, apparent.speed)
+  return { force: foilForce(apparent.angleRad, apparent.speed, alpha, q, SAIL_PROFILE), alpha, luffing }
+}
+
+/**
+ * Keel + hull lateral resistance as a foil in water. The "flow" is the
+ * water moving past the hull: it comes FROM the direction the boat moves
+ * toward, so its from-angle in the body frame is atan2(v, u) and the angle
+ * of attack is the leeway angle itself.
+ */
+export const keelForce = (state: BoatState, params: SimParams): Vec2 => {
+  const speed = Math.hypot(state.u, state.v)
+  if (speed < MIN_FLOW_MS) return ZERO
+  const flowFromAngle = Math.atan2(state.v, state.u)
+  const alpha = Math.abs(flowFromAngle)
+  const q = dynamicPressure(params.rhoWater, params.keelAreaM2, speed)
+  return foilForce(flowFromAngle, speed, alpha, q, KEEL_PROFILE)
+}
+
+export interface NetForces {
+  /** Body-frame force: x = surge, y = sway (N). */
+  readonly force: Vec2
+  /** Yaw moment, +clockwise (Nm). */
+  readonly moment: number
+  /** Sail side force driving heel (N, + = to starboard). */
+  readonly sailSideForce: number
+  readonly main: SailForceResult
+  readonly jib: SailForceResult
+}
+
+export const netForces = (
+  state: BoatState,
+  controls: { rudder: number; mainSheet: number; jibSheet: number },
+  apparent: RelativeWind,
+  params: SimParams,
+): NetForces => {
+  const main = sailForce(apparent, controls.mainSheet, params.main, params.rhoAir, state.heel)
+  const jib = sailForce(apparent, controls.jibSheet, params.jib, params.rhoAir, state.heel)
+  const keel = keelForce(state, params)
+
+  const sailSideForce = main.force.y + jib.force.y
+
+  const dragX = params.hullDragLinear * state.u + params.hullDragQuad * state.u * Math.abs(state.u)
+  const dragY = params.swayDragLinear * state.v + params.swayDragQuad * state.v * Math.abs(state.v)
+
+  const force = vec(
+    main.force.x + jib.force.x + keel.x - dragX,
+    main.force.y + jib.force.y + keel.y - dragY,
+  )
+
+  const rudderRad = clamp(controls.rudder, -1, 1) * params.maxRudderRad
+  const moment =
+    params.rudderMomentCoeff * rudderRad * state.u * Math.abs(state.u) -
+    params.weatherHelmCoeff * state.heel -
+    params.yawDampLinear * state.r -
+    params.yawDampQuad * state.r * Math.abs(state.r)
+
+  return { force, moment, sailSideForce, main, jib }
+}

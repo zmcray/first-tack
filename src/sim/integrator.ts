@@ -1,0 +1,57 @@
+import { netForces } from './forces'
+import type { BoatState, Controls, Environment, SimParams } from './types'
+import { apparentWind, forwardVec, starboardVec } from './wind'
+import { add, clamp, scale, wrapAngle } from './vec'
+
+export const FIXED_DT = 1 / 60
+
+const GRAVITY = 9.81
+
+/**
+ * Advance the boat one fixed timestep. Pure function: same inputs, same
+ * output, bit for bit. Semi-implicit Euler: velocities integrate first,
+ * then pose integrates from the NEW velocities.
+ *
+ * Body-frame rigid-body equations include the kinematic transport terms
+ * (u' = Fx/m + v*r, v' = Fy/m - u*r) so the boat carries momentum
+ * correctly through turns.
+ */
+export const step = (
+  state: BoatState,
+  controls: Controls,
+  env: Environment,
+  params: SimParams,
+  dt: number = FIXED_DT,
+): BoatState => {
+  const apparent = apparentWind(state, env)
+  const { force, moment, sailSideForce } = netForces(state, controls, apparent, params)
+
+  const u = state.u + (force.x / params.massKg + state.v * state.r) * dt
+  const v = state.v + (force.y / params.massKg - state.u * state.r) * dt
+  const r = state.r + (moment / params.yawInertia) * dt
+
+  const heading = wrapAngle(state.heading + r * dt)
+  const velocityWorld = add(scale(forwardVec(heading), u), scale(starboardVec(heading), v))
+  const pos = add(state.pos, scale(velocityWorld, dt))
+
+  const rightingPerRad = params.massKg * GRAVITY * params.gmMeters
+  const heelTarget = clamp(
+    Math.atan2(sailSideForce * params.ceHeightM, rightingPerRad),
+    -params.heelMaxRad,
+    params.heelMaxRad,
+  )
+  const heel = state.heel + (heelTarget - state.heel) * Math.min(1, dt / params.heelTauS)
+
+  return { pos, heading, u, v, r, heel, t: state.t + dt }
+}
+
+export const initialState = (overrides: Partial<BoatState> = {}): BoatState => ({
+  pos: { x: 0, y: 0 },
+  heading: 0,
+  u: 0,
+  v: 0,
+  r: 0,
+  heel: 0,
+  t: 0,
+  ...overrides,
+})
