@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Mesh, Scene, Texture, WebGLRenderer } from 'three'
+import { ACESFilmicToneMapping, Mesh, PMREMGenerator, Scene, Texture, WebGLRenderer } from 'three'
 import type { Material, PerspectiveCamera, ShaderMaterial, Vector3 } from 'three'
 import { createBoatView, type BoatView } from './boat/boatView'
 import { createProceduralSloop } from './boat/proceduralSloop'
@@ -67,7 +67,27 @@ export const createScene = (
   scene.fog = createFog()
 
   const sky = createSky()
-  scene.add(sky.sky, sky.sunLight, sky.hemiLight)
+
+  // Image-based lighting. Bake the analytic sky dome into a prefiltered
+  // environment map and hang it on scene.environment, so every boat
+  // MeshStandardMaterial is lit by the whole golden-hour sky ... warm
+  // reflections on the gelcoat, a soft sky-gradient across the sails, and real
+  // form-shading on the rounded topsides. WITHOUT this the boat sees only one
+  // near-horizontal sun (which back-lights it) plus a flat hemisphere fill, so
+  // its near side reads as uniform matte cardboard.
+  //
+  // The dome is baked in isolation (its own scene) so the env map is pure sky,
+  // never the water or the boat reflecting themselves, then reparented into the
+  // live scene. The bake's far plane MUST reach the SKY_SCALE=10000 dome
+  // (PMREMGenerator's default far is 100 and would capture nothing).
+  const pmrem = new PMREMGenerator(renderer)
+  const skyBakeScene = new Scene()
+  skyBakeScene.add(sky.sky)
+  const envTarget = pmrem.fromScene(skyBakeScene, 0, 1, 20000)
+  scene.environment = envTarget.texture
+  pmrem.dispose()
+
+  scene.add(sky.sky, sky.sunLight, sky.hemiLight) // moves sky.sky out of skyBakeScene
 
   const water = createWater(sky.sun)
   scene.add(water.water)
@@ -109,6 +129,11 @@ export const createScene = (
         }
       })
       scene.clear()
+      // Free the prefiltered environment map's render target (its mip chain is
+      // a few MB of GPU memory) so a StrictMode remount / context-restore
+      // rebuild never leaks it.
+      scene.environment = null
+      envTarget.dispose()
       renderer.dispose()
     },
   }

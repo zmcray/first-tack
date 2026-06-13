@@ -14,25 +14,32 @@ export const RENDER_PARAMS = {
     maxPixelRatio: 2,
     /** ACESFilmic exposure, pulled down so the blinding low sun maps to peach/
      *  gold sunset color instead of a white blowout, and the water deepens.
-     *  The boat is kept off-black by the strong warm hemisphere fill below. */
-    toneMappingExposure: 0.66,
+     *  At 0.66 the sun-glitter path and near-sun sky clipped to ACES-white;
+     *  0.54 keeps those highlights in the warm/gold part of the curve so the
+     *  sun side reads yellow-gold, not blown out. Boat stays lit via the warm
+     *  hemisphere fill + sky env map below. */
+    toneMappingExposure: 0.64,
     /** Water.js custom shader cannot receive standard shadows (eng review 6A). */
     shadows: false,
   },
 
   sky: {
-    /** Higher turbidity = hazier, warmer light. */
-    turbidity: 11,
+    /** Higher turbidity = hazier, warmer light. 18 lifts the whole sky vault
+     *  (including the zenith the foreground water reflects) into the soft hazy
+     *  blue-grey glow of the freesail mockup, rather than a deep clear blue over
+     *  dark water. */
+    turbidity: 18,
     /** Lower rayleigh = less blue scatter, so the sky leans warm not steel-blue.
-     *  Tuned down toward the north-star's peach-at-horizon / blue-above gradient. */
-    rayleigh: 0.9,
+     *  Tuned down toward the north-star's peach-at-horizon / blue-above gradient;
+     *  0.5 pushes the sun side firmly into gold rather than a cool white glare. */
+    rayleigh: 0.5,
     mieCoefficient: 0.005,
     /** Strong forward scatter = a broad warm halo around the low sun. */
     mieDirectionalG: 0.86,
     /** Low warm sun, ahead and to one side: keeps the golden sky + a glitter
      *  path on the water in frame. The boat is back/side-lit (Beken-of-Cowes
      *  golden-hour look); its near side is carried by the warm hemisphere fill. */
-    sunElevationDeg: 7,
+    sunElevationDeg: 11,
     sunAzimuthDeg: 138,
     /** Warm directional key light along the sun ray (the rim/glitter source). */
     sunLightIntensity: 3.2,
@@ -46,41 +53,53 @@ export const RENDER_PARAMS = {
   water: {
     /** Plane extent. Recentered on the boat each frame so it reads infinite. */
     sizeM: 10000,
-    /** Reflection render-target size; clamped low for fill cost (eng review). */
-    textureSize: 512,
-    distortionScale: 3.0,
-    /** Deep saturated blue-teal toward the north-star ocean; richer than the
-     *  prior muddy graphite so the water holds color instead of reading grey. */
-    waterColor: 0x1b3d4f,
-    /** Warm gold sun glint on the water. */
-    sunColor: 0xffe1b0,
-    /** Normal-map scroll speed (texture-space units/sec equivalent). */
-    flowSpeed: 0.7,
+    /** Reflection render-target size. 1024 (up from 512) so the mirrored boat
+     *  reads crisp, not pixel-crawly, in the hero shot ... affordable with
+     *  shadows off. */
+    textureSize: 1024,
+    /** Low distortion so the reflection sits STILL and mirror-like instead of
+     *  swimming. At 3.0 the scrolling normal map tore the boat's reflection
+     *  apart at the waterline; the mockup water is near-glassy. */
+    distortionScale: 0.85,
+    /** Lighter, desaturated steel-blue toward the freesail mockup's water. The
+     *  foreground sees mostly this base color at a steep angle, so it has to be
+     *  this light to read as bright water instead of going navy under the ACES
+     *  toe. */
+    waterColor: 0x5f8294,
+    /** Warm gold sun glint on the water ... amber-gold so the glitter path reads
+     *  as warm sunlight on the water instead of a white hotspot. */
+    sunColor: 0xffca78,
+    /** Normal-map scroll speed (texture-space units/sec equivalent). Slowed so
+     *  the ripples drift gently rather than racing the reflection around. */
+    flowSpeed: 0.4,
   },
 
   fog: {
-    /** Hazy sailcloth horizon that blends the plane edge into the sky. */
-    color: 0xd9c8a6,
-    /** Thinner than before so mid-water keeps its saturation and only the far
-     *  horizon dissolves warm into the sky. */
-    density: 0.00011,
+    /** Warm golden horizon haze that blends the plane edge into the sky ...
+     *  pushed from sand toward amber-gold so the sun side reads warm, not white. */
+    color: 0xe8c182,
+    /** Thicker atmospheric haze toward the freesail mockup ... the soft
+     *  luminous look where the water and sky melt together at the horizon comes
+     *  from this warm haze, not from raw exposure. */
+    density: 0.00019,
   },
 
   camera: {
     fov: 52,
     near: 0.5,
     far: 20000,
-    /** Chase offset in the boat's local frame (m): behind the stern, above, and
-     *  off to one side for a 3/4 quarter view that shows the heeled flank and
-     *  sail shape (a dead-astern view only ever shows the transom). Far enough
-     *  back that the ~10 m masthead fits. */
-    chaseBackM: 22,
-    chaseUpM: 9,
+    /** Chase offset in the boat's local frame (m): only slightly behind the
+     *  beam, well off to the windward side, for the mockup's near-profile view
+     *  ... the bow leads, the sails spread across the frame, and the heeled
+     *  flank + deck both read. Far enough out that the ~10 m masthead fits. */
+    chaseBackM: 7,
+    chaseUpM: 5.5,
     /** Lateral chase offset (- = port/windward quarter, + = starboard). The boat
-     *  heels to leeward (starboard), so the windward quarter shows the deck. */
-    chaseSideM: -10,
+     *  heels to leeward (starboard), so the windward quarter shows the deck.
+     *  Pushed well out for the side-on profile composition of the mockup. */
+    chaseSideM: -15,
     /** Look at a point mid-rig height so the whole boat centers, not the deck. */
-    lookUpM: 3,
+    lookUpM: 3.2,
     /** Position smoothing toward the chase target, per frame (0..1). */
     posLerp: 0.05,
     /** How fast the chase swings around to sit behind a new heading (0..1). */
@@ -105,5 +124,41 @@ export const RENDER_PARAMS = {
     starboardGreen: 0x2fa36b,
     buoyOrange: 0xff6a3d,
     spindrift: 0xeaf4ee,
+    /** Warm-white gelcoat topsides ... the classic keelboat hull that catches
+     *  the golden key light and reads as a real yacht, not a brown plank. */
+    hull: 0xe9e5da,
+    /** Crisp dark boot stripe right at the waterline; the line your eye reads
+     *  as "this is a boat sitting IN the water," not on it. */
+    bootStripe: 0x16222e,
+    /** Muted oxblood antifoul below the boot top (mostly underwater). */
+    bottomPaint: 0x6f3a37,
+    /** Warmer holystoned teak for the side decks and brightwork. */
+    deckTeak: 0x9a6736,
+    /** Brushed-alloy spar grey for mast, boom, and standing rigging. */
+    spar: 0xbcc1c8,
+    /** Smoked cabin-window glazing. */
+    window: 0x0f1519,
+    // --- Classic varnished-wood daysailer (freesail mockup direction) ---
+    /** Rich varnished mahogany topsides ... the glossy warm hull of the mockup. */
+    mahogany: 0x814a26,
+    /** Cream painted deck, light against the wood hull. */
+    creamDeck: 0xddd2bb,
+    /** Off-white cabin trunk / coachroof. */
+    cabinCream: 0xece6d6,
+    /** Cream boot stripe at the waterline (classic on a bright-finished hull). */
+    bootCream: 0xe7dfca,
+    /** Pale varnished spar for the wood mast + boom. */
+    woodSpar: 0xc39a5e,
+    /** Coral wind-cue accent: sail telltales (matches the HUD annotations). */
+    telltale: 0xea7a86,
+  },
+
+  /** Image-based-lighting strength on the boat's PBR materials. The sky is
+   *  baked into an environment map (scene.ts); these scale how much each
+   *  surface picks it up ... gelcoat is glossy and reflective, canvas is matte. */
+  boat: {
+    hullEnvIntensity: 1.0,
+    sparEnvIntensity: 1.1,
+    sailEnvIntensity: 0.7,
   },
 } as const

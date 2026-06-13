@@ -1,9 +1,15 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Vector3 } from 'three'
 import { createDemoSimulator } from '../render/demoDrive'
 import { headingToThreeYaw, simPositionToThree } from '../render/frameAdapter'
 import { createLoop } from '../render/loop'
 import { createScene } from '../render/scene'
+import { Hud, type HudModel } from './Hud'
+
+/** HUD refresh cadence (ms). Decoupled from the 60fps render loop ... the
+ *  instruments only need to read smoothly, not every frame, and a lighter
+ *  React cadence keeps re-renders off the rAF path. */
+const HUD_INTERVAL_MS = 120
 
 /** Drag sensitivity: radians of orbit per pixel of pointer movement. */
 const ORBIT_SENS = 0.005
@@ -27,6 +33,7 @@ const ORBIT_SENS = 0.005
  */
 export function SimCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [hud, setHud] = useState<HudModel | null>(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -34,6 +41,22 @@ export function SimCanvas() {
 
     // The sim survives a context-loss rebuild; only the GPU scene is recreated.
     const sim = createDemoSimulator()
+
+    // Feed the HUD from the live sim on its own light cadence. readouts() is
+    // valid immediately (the demo sim is pre-rolled), so the instruments never
+    // flash empty.
+    const pushHud = (): void => {
+      const r = sim.readouts()
+      setHud({
+        speedKn: r.speedKn,
+        headingDeg: r.headingDeg,
+        twsKn: r.twsKn,
+        twaDeg: r.twaDeg,
+        mainEasePct: (1 - sim.controls.mainSheet) * 100,
+      })
+    }
+    pushHud()
+    const hudTimer = window.setInterval(pushHud, HUD_INTERVAL_MS)
     // Camera seed pose read from the CURRENT sim state. Used at mount AND re-read
     // on every rebuild, so a context-restore after the boat has sailed reseeds
     // the camera where the boat actually is ... not a frozen mount snapshot.
@@ -110,6 +133,7 @@ export function SimCanvas() {
 
     return () => {
       loop.stop()
+      clearInterval(hudTimer)
       window.removeEventListener('resize', onResize)
       canvas.removeEventListener('webglcontextlost', onContextLost)
       canvas.removeEventListener('webglcontextrestored', onContextRestored)
@@ -122,5 +146,10 @@ export function SimCanvas() {
     }
   }, [])
 
-  return <canvas ref={canvasRef} className="sim-canvas" />
+  return (
+    <div className="sim-root">
+      <canvas ref={canvasRef} className="sim-canvas" />
+      {hud && <Hud model={hud} />}
+    </div>
+  )
 }
