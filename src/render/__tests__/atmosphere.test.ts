@@ -3,6 +3,7 @@ import { Vector3 } from 'three'
 import { createSky, createFog } from '../sky'
 import { createWater } from '../water'
 import { createBuoys } from '../buoys'
+import { RENDER_PARAMS } from '../renderParams'
 
 /**
  * Smoke tests for the GL-construction modules. These assert structure only ...
@@ -37,9 +38,10 @@ describe('createBuoys', () => {
 })
 
 describe('createFog', () => {
-  it('returns exponential fog with the configured density', () => {
+  it('returns exponential fog at the configured density (decoupled from tuning)', () => {
     const fog = createFog()
-    expect(fog.density).toBeCloseTo(0.00016, 6)
+    expect(fog.density).toBe(RENDER_PARAMS.fog.density)
+    expect(fog.color.getHex()).toBe(RENDER_PARAMS.fog.color)
   })
 })
 

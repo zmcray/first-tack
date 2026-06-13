@@ -12,31 +12,34 @@ export const RENDER_PARAMS = {
   renderer: {
     /** Cap devicePixelRatio: retina past 2x is wasted fill on this content. */
     maxPixelRatio: 2,
-    /** ACESFilmic exposure. Golden hour reads warm-bright, not crushed/muddy. */
-    toneMappingExposure: 0.92,
+    /** ACESFilmic exposure, pulled down so the blinding low sun maps to peach/
+     *  gold sunset color instead of a white blowout, and the water deepens.
+     *  The boat is kept off-black by the strong warm hemisphere fill below. */
+    toneMappingExposure: 0.66,
     /** Water.js custom shader cannot receive standard shadows (eng review 6A). */
     shadows: false,
   },
 
   sky: {
     /** Higher turbidity = hazier, warmer light. */
-    turbidity: 10,
-    /** Lower rayleigh = less blue scatter, so the sky leans warm not steel-blue. */
-    rayleigh: 1.3,
+    turbidity: 11,
+    /** Lower rayleigh = less blue scatter, so the sky leans warm not steel-blue.
+     *  Tuned down toward the north-star's peach-at-horizon / blue-above gradient. */
+    rayleigh: 0.9,
     mieCoefficient: 0.005,
     /** Strong forward scatter = a broad warm halo around the low sun. */
     mieDirectionalG: 0.86,
     /** Low warm sun, ahead and to one side: keeps the golden sky + a glitter
      *  path on the water in frame. The boat is back/side-lit (Beken-of-Cowes
      *  golden-hour look); its near side is carried by the warm hemisphere fill. */
-    sunElevationDeg: 14,
-    sunAzimuthDeg: 128,
+    sunElevationDeg: 7,
+    sunAzimuthDeg: 138,
     /** Warm directional key light along the sun ray (the rim/glitter source). */
     sunLightIntensity: 3.2,
     /** Strong WARM hemisphere fill (sky tone = warm sailcloth) so the camera-
-     *  facing, sun-shadowed side of the boat reads amber, never black. This is
-     *  what lets the sun stay a backlight while the boat still glows. */
-    hemiIntensity: 1.7,
+     *  facing, sun-shadowed side of the boat reads amber, never black. Pushed up
+     *  to compensate for the lower exposure. */
+    hemiIntensity: 2.2,
   },
 
   water: {
@@ -45,8 +48,9 @@ export const RENDER_PARAMS = {
     /** Reflection render-target size; clamped low for fill cost (eng review). */
     textureSize: 512,
     distortionScale: 3.0,
-    /** Warmer/greener than stock Water.js 0x001e0f; tuned toward graphite-teal. */
-    waterColor: 0x223138,
+    /** Deep saturated blue-teal toward the north-star ocean; richer than the
+     *  prior muddy graphite so the water holds color instead of reading grey. */
+    waterColor: 0x1b3d4f,
     /** Warm gold sun glint on the water. */
     sunColor: 0xffe1b0,
     /** Normal-map scroll speed (texture-space units/sec equivalent). */
@@ -56,7 +60,9 @@ export const RENDER_PARAMS = {
   fog: {
     /** Hazy sailcloth horizon that blends the plane edge into the sky. */
     color: 0xd9c8a6,
-    density: 0.00016,
+    /** Thinner than before so mid-water keeps its saturation and only the far
+     *  horizon dissolves warm into the sky. */
+    density: 0.00011,
   },
 
   camera: {
