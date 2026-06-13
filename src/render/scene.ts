@@ -1,5 +1,5 @@
-import { ACESFilmicToneMapping, Mesh, Scene, WebGLRenderer } from 'three'
-import type { Material, PerspectiveCamera, Vector3 } from 'three'
+import { ACESFilmicToneMapping, Mesh, Scene, Texture, WebGLRenderer } from 'three'
+import type { Material, PerspectiveCamera, ShaderMaterial, Vector3 } from 'three'
 import { createBoatView, type BoatView } from './boat/boatView'
 import { createProceduralSloop } from './boat/proceduralSloop'
 import { CameraRig, createPerspectiveCamera } from './cameraRig'
@@ -32,7 +32,23 @@ const pixelRatio = (): number =>
   Math.min(window.devicePixelRatio || 1, RENDER_PARAMS.renderer.maxPixelRatio)
 
 const disposeMaterial = (material: Material | Material[]): void => {
-  for (const m of Array.isArray(material) ? material : [material]) m.dispose()
+  for (const m of Array.isArray(material) ? material : [material]) {
+    // ShaderMaterials (Water) hold textures in uniforms that m.dispose() does
+    // NOT free: the procedural normal map (normalSampler) and the reflection
+    // render target's color texture (mirrorSampler). Free them here or they leak
+    // GPU memory on every StrictMode remount / context-restore rebuild. (Water's
+    // render-target framebuffer is a closure-local inside the addon with no
+    // public handle, so its small depth/FBO wrapper is the one residual we can't
+    // reach; the dominant cost ... both color textures ... is reclaimed here.)
+    const uniforms = (m as ShaderMaterial).uniforms
+    if (uniforms) {
+      for (const name in uniforms) {
+        const value = uniforms[name]?.value
+        if (value instanceof Texture) value.dispose()
+      }
+    }
+    m.dispose()
+  }
 }
 
 export const createScene = (

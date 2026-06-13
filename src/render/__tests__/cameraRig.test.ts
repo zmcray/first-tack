@@ -166,4 +166,52 @@ describe('CameraRig.update', () => {
     rig.update(0.5, boat, 0)
     expect(rig.current.position.distanceTo(orbitPos)).toBeCloseTo(0, 6)
   })
+
+  it('eases all the way home to the chase pose (exercises the posLerp handoff)', () => {
+    const boat = new Vector3(0, 0, 0)
+    const rig = new CameraRig(boat, 0)
+
+    rig.beginOrbit()
+    rig.updateOrbit(1.2, 0.4)
+    rig.update(1 / 60, boat, 0)
+    rig.endOrbit()
+
+    // Idle past the return window, then run long enough to FULLY converge ...
+    // crossing the 1e-3 reChasing threshold proves the posLerp arm actually ran,
+    // not just the orbitReturnLerp ramp (which only ever gets "closer").
+    rig.update(CAM.orbitIdleReturnMs / 1000 + 0.1, boat, 0)
+    for (let i = 0; i < 800; i++) rig.update(1 / 60, boat, 0)
+
+    const chase = chaseCameraTarget(boat, 0)
+    expect(rig.current.position.distanceTo(chase.position)).toBeLessThan(1e-3)
+    expect(rig.current.lookAt.distanceTo(chase.lookAt)).toBeLessThan(1e-3)
+  })
+
+  it('tracks a moving, turning boat from astern and above (chase steady state)', () => {
+    const rig = new CameraRig(new Vector3(0, 0, 0), 0)
+    let boat = new Vector3(0, 0, 0)
+    for (let i = 0; i < 400; i++) {
+      const t = i / 60
+      boat = new Vector3(0, 0, -t * 3) // sailing forward (-Z) at ~3 m/s
+      const yaw = 0.3 * Math.sin(t * 0.3) // gentle weaving turns
+      rig.update(1 / 60, boat, yaw)
+    }
+
+    // Camera stays in the chase band: not flung off to the plane edge, not on
+    // top of the boat, and above it.
+    const horiz = Math.hypot(
+      rig.current.position.x - boat.x,
+      rig.current.position.z - boat.z,
+    )
+    expect(horiz).toBeGreaterThan(CAM.minDistanceM)
+    expect(rig.current.position.distanceTo(boat)).toBeLessThan(60)
+    expect(rig.current.position.y).toBeGreaterThan(boat.y + 1)
+
+    // lookAt keeps tracking the boat horizontally (the y offset is intentional).
+    const lookHoriz = Math.hypot(
+      rig.current.lookAt.x - boat.x,
+      rig.current.lookAt.z - boat.z,
+    )
+    expect(lookHoriz).toBeLessThan(5)
+  })
 })

@@ -1,4 +1,4 @@
-import type { BoatState, Vec2 } from '../sim'
+import type { Vec2 } from '../sim'
 
 /**
  * Sim -> Three.js coordinate adapter. Pure functions, unit-tested on compass
@@ -48,16 +48,3 @@ export const headingToThreeYaw = (heading: number): number => 0 - heading
  * starboard rail drops (y < 0) only when phi < 0. Hence roll = -heel.
  */
 export const heelToThreeRoll = (heel: number): number => 0 - heel
-
-/** Convenience bundle for a whole boat pose, all in three conventions. */
-export interface BoatPose {
-  readonly position: readonly [number, number, number]
-  readonly yaw: number
-  readonly roll: number
-}
-
-export const boatPose = (state: BoatState): BoatPose => ({
-  position: simPositionToThree(state.pos),
-  yaw: headingToThreeYaw(state.heading),
-  roll: heelToThreeRoll(state.heel),
-})

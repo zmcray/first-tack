@@ -34,11 +34,16 @@ export function SimCanvas() {
 
     // The sim survives a context-loss rebuild; only the GPU scene is recreated.
     const sim = createDemoSimulator()
-    const [ix, iy, iz] = simPositionToThree(sim.state.pos)
-    const initialPos = new Vector3(ix, iy, iz)
-    const initialYaw = headingToThreeYaw(sim.state.heading)
+    // Camera seed pose read from the CURRENT sim state. Used at mount AND re-read
+    // on every rebuild, so a context-restore after the boat has sailed reseeds
+    // the camera where the boat actually is ... not a frozen mount snapshot.
+    const poseNow = (): { pos: Vector3; yaw: number } => {
+      const [px, , pz] = simPositionToThree(sim.state.pos)
+      return { pos: new Vector3(px, 0, pz), yaw: headingToThreeYaw(sim.state.heading) }
+    }
 
-    let handles = createScene(canvas, initialPos, initialYaw)
+    const seed = poseNow()
+    let handles = createScene(canvas, seed.pos, seed.yaw)
     let loop = createLoop(sim, handles)
     handles.resize(window.innerWidth, window.innerHeight)
     loop.start()
@@ -46,7 +51,8 @@ export function SimCanvas() {
     const rebuild = (): void => {
       loop.stop()
       handles.dispose()
-      handles = createScene(canvas, initialPos, initialYaw)
+      const here = poseNow() // live pose, not the stale mount seed
+      handles = createScene(canvas, here.pos, here.yaw)
       loop = createLoop(sim, handles)
       handles.resize(window.innerWidth, window.innerHeight)
       loop.start()
@@ -78,11 +84,15 @@ export function SimCanvas() {
       lastY = e.clientY
       handles.cameraRig.updateOrbit(-dx * ORBIT_SENS, -dy * ORBIT_SENS)
     }
-    const onPointerUp = (e: PointerEvent): void => {
+    // Shared by pointerup AND pointercancel: the browser fires pointercancel
+    // (not pointerup) when it takes over a gesture ... an OS edge-swipe, palm
+    // rejection, a context menu. Without handling it, `dragging` would stay true
+    // forever and the camera would freeze in orbit while the boat sailed away.
+    const finishDrag = (e: PointerEvent): void => {
       if (!dragging) return
       dragging = false
       handles.cameraRig.endOrbit()
-      canvas.releasePointerCapture(e.pointerId)
+      if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
     }
     const onWheel = (e: WheelEvent): void => {
       e.preventDefault()
@@ -94,7 +104,8 @@ export function SimCanvas() {
     canvas.addEventListener('webglcontextrestored', onContextRestored)
     canvas.addEventListener('pointerdown', onPointerDown)
     canvas.addEventListener('pointermove', onPointerMove)
-    canvas.addEventListener('pointerup', onPointerUp)
+    canvas.addEventListener('pointerup', finishDrag)
+    canvas.addEventListener('pointercancel', finishDrag)
     canvas.addEventListener('wheel', onWheel, { passive: false })
 
     return () => {
@@ -104,7 +115,8 @@ export function SimCanvas() {
       canvas.removeEventListener('webglcontextrestored', onContextRestored)
       canvas.removeEventListener('pointerdown', onPointerDown)
       canvas.removeEventListener('pointermove', onPointerMove)
-      canvas.removeEventListener('pointerup', onPointerUp)
+      canvas.removeEventListener('pointerup', finishDrag)
+      canvas.removeEventListener('pointercancel', finishDrag)
       canvas.removeEventListener('wheel', onWheel)
       handles.dispose()
     }

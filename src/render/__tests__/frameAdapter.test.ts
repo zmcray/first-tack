@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { initialState } from '../../sim'
-import {
-  boatPose,
-  headingToThreeYaw,
-  heelToThreeRoll,
-  simPositionToThree,
-} from '../frameAdapter'
+import { headingToThreeYaw, heelToThreeRoll, simPositionToThree } from '../frameAdapter'
 
 const HALF_PI = Math.PI / 2
 
@@ -63,12 +57,3 @@ describe('heelToThreeRoll', () => {
   })
 })
 
-describe('boatPose', () => {
-  it('bundles position, yaw, and roll in three conventions', () => {
-    const state = initialState({ pos: { x: 2, y: 4 }, heading: HALF_PI, heel: 0.2 })
-    const pose = boatPose(state)
-    expect(pose.position).toEqual([2, 0, -4])
-    expect(pose.yaw).toBeCloseTo(-HALF_PI, 12)
-    expect(pose.roll).toBeCloseTo(-0.2, 12)
-  })
-})

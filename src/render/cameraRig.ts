@@ -39,17 +39,22 @@ import { RENDER_PARAMS } from './renderParams'
  * the boat: at yaw 0 the camera sits at boatPos + (0, +5.5, +13), behind and
  * above. lookAt is a point lookUpM above the boat (deck height-ish).
  */
+/** Module-shared up axis; never mutated, so one allocation for the lifetime. */
+const UP = new Vector3(0, 1, 0)
+
 export const chaseCameraTarget = (
   boatPos: Vector3,
   yaw: number,
   params: typeof RENDER_PARAMS.camera = RENDER_PARAMS.camera,
+  outPos: Vector3 = new Vector3(),
+  outLook: Vector3 = new Vector3(),
 ): { position: Vector3; lookAt: Vector3 } => {
-  const offset = new Vector3(0, params.chaseUpM, params.chaseBackM)
-  // Rotate the stern-ward offset by the boat's yaw so it stays astern.
-  offset.applyAxisAngle(new Vector3(0, 1, 0), yaw)
-  const position = new Vector3().addVectors(boatPos, offset)
-  const lookAt = new Vector3(boatPos.x, boatPos.y + params.lookUpM, boatPos.z)
-  return { position, lookAt }
+  // Stern-ward offset rotated by the boat's yaw so it stays astern, then added
+  // to the boat. Writes into the out vectors (the controller passes reused
+  // scratch each frame; callers/tests that omit them get fresh vectors).
+  outPos.set(0, params.chaseUpM, params.chaseBackM).applyAxisAngle(UP, yaw).add(boatPos)
+  outLook.set(boatPos.x, boatPos.y + params.lookUpM, boatPos.z)
+  return { position: outPos, lookAt: outLook }
 }
 
 /** Clamp a camera distance into the zoom range. */
@@ -74,6 +79,7 @@ export const orbitToPosition = (
   azimuth: number,
   elevation: number,
   distance: number,
+  out: Vector3 = new Vector3(),
 ): Vector3 => {
   const safeDistance = Math.max(
     RENDER_PARAMS.camera.minDistanceM,
@@ -86,10 +92,11 @@ export const orbitToPosition = (
   )
   const safeAzimuth = Number.isFinite(azimuth) ? azimuth : 0
   const horizontal = Math.cos(safeElevation) * safeDistance
-  const x = target.x + horizontal * Math.sin(safeAzimuth)
-  const y = target.y + safeDistance * Math.sin(safeElevation)
-  const z = target.z + horizontal * Math.cos(safeAzimuth)
-  return new Vector3(x, y, z)
+  return out.set(
+    target.x + horizontal * Math.sin(safeAzimuth),
+    target.y + safeDistance * Math.sin(safeElevation),
+    target.z + horizontal * Math.cos(safeAzimuth),
+  )
 }
 
 /** Construct the scene's perspective camera from the tuned params. */
@@ -119,6 +126,10 @@ export class CameraRig {
   private azimuth: number
   private elevation: number
   private distance: number
+  /** Reused each frame so update() allocates no vectors in the hot path. */
+  private readonly chasePos = new Vector3()
+  private readonly chaseLook = new Vector3()
+  private readonly orbitPos = new Vector3()
 
   constructor(initialBoatPos: Vector3, initialYaw: number) {
     this.params = RENDER_PARAMS.camera
@@ -180,23 +191,24 @@ export class CameraRig {
   update(dtSeconds: number, boatPos: Vector3, yaw: number): void {
     this.elapsedMs += dtSeconds * 1000
 
-    const chase = chaseCameraTarget(boatPos, yaw, this.params)
+    // Chase pose into reused scratch (no per-frame allocation).
+    chaseCameraTarget(boatPos, yaw, this.params, this.chasePos, this.chaseLook)
     const idleMs = this.elapsedMs - this.lastOrbitMs
     const orbitActive = this.dragging || idleMs < this.params.orbitIdleReturnMs
 
     if (orbitActive) {
       // Track the orbit pose around the boat as it moves; look at the boat.
-      const orbitPos = orbitToPosition(boatPos, this.azimuth, this.elevation, this.distance)
-      this.current.position.copy(orbitPos)
-      this.current.lookAt.copy(chase.lookAt)
+      orbitToPosition(boatPos, this.azimuth, this.elevation, this.distance, this.orbitPos)
+      this.current.position.copy(this.orbitPos)
+      this.current.lookAt.copy(this.chaseLook)
       return
     }
 
     // Ease-back: lerp the position toward the chase pose, and once we are
     // essentially home, keep tracking it with the gentle chase smoothing.
-    const reChasing = this.current.position.distanceTo(chase.position) < 1e-3
+    const reChasing = this.current.position.distanceTo(this.chasePos) < 1e-3
     const posRate = reChasing ? this.params.posLerp : this.params.orbitReturnLerp
-    this.current.position.lerp(chase.position, posRate)
-    this.current.lookAt.lerp(chase.lookAt, this.params.headingLerp)
+    this.current.position.lerp(this.chasePos, posRate)
+    this.current.lookAt.lerp(this.chaseLook, this.params.headingLerp)
   }
 }
