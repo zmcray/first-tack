@@ -80,8 +80,12 @@ export const createScene = (
       renderer.setSize(width, height)
     },
     dispose() {
-      // Release every geometry/material in the graph, then the renderer and its
-      // GL context. Belt and suspenders for StrictMode + context-loss rebuilds.
+      // Release every geometry/material in the graph, then the renderer's GPU
+      // resources. Deliberately NOT forceContextLoss(): React StrictMode (and
+      // the context-restore rebuild) reuse the SAME <canvas>, and force-losing
+      // its context poisons it so the next `new WebGLRenderer` gets a dead
+      // context and throws. dispose() frees resources; the canvas's context
+      // survives for the remount to reuse.
       scene.traverse((obj) => {
         if (obj instanceof Mesh) {
           obj.geometry.dispose()
@@ -90,7 +94,6 @@ export const createScene = (
       })
       scene.clear()
       renderer.dispose()
-      renderer.forceContextLoss()
     },
   }
 }

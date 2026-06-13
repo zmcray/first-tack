@@ -12,21 +12,31 @@ export const RENDER_PARAMS = {
   renderer: {
     /** Cap devicePixelRatio: retina past 2x is wasted fill on this content. */
     maxPixelRatio: 2,
-    /** ACESFilmic exposure, tuned for low-sun warmth without crushing the sky. */
-    toneMappingExposure: 0.62,
+    /** ACESFilmic exposure. Golden hour reads warm-bright, not crushed/muddy. */
+    toneMappingExposure: 0.92,
     /** Water.js custom shader cannot receive standard shadows (eng review 6A). */
     shadows: false,
   },
 
   sky: {
-    turbidity: 8,
-    rayleigh: 2.4,
+    /** Higher turbidity = hazier, warmer light. */
+    turbidity: 10,
+    /** Lower rayleigh = less blue scatter, so the sky leans warm not steel-blue. */
+    rayleigh: 1.3,
     mieCoefficient: 0.005,
-    mieDirectionalG: 0.82,
-    /** Low sun = long golden light. Elevation above the horizon. */
-    sunElevationDeg: 9,
-    /** Azimuth: sun ahead and to one side to match the north-star composition. */
-    sunAzimuthDeg: 148,
+    /** Strong forward scatter = a broad warm halo around the low sun. */
+    mieDirectionalG: 0.86,
+    /** Low warm sun, ahead and to one side: keeps the golden sky + a glitter
+     *  path on the water in frame. The boat is back/side-lit (Beken-of-Cowes
+     *  golden-hour look); its near side is carried by the warm hemisphere fill. */
+    sunElevationDeg: 14,
+    sunAzimuthDeg: 128,
+    /** Warm directional key light along the sun ray (the rim/glitter source). */
+    sunLightIntensity: 3.2,
+    /** Strong WARM hemisphere fill (sky tone = warm sailcloth) so the camera-
+     *  facing, sun-shadowed side of the boat reads amber, never black. This is
+     *  what lets the sun stay a backlight while the boat still glows. */
+    hemiIntensity: 1.7,
   },
 
   water: {
@@ -53,11 +63,12 @@ export const RENDER_PARAMS = {
     fov: 52,
     near: 0.5,
     far: 20000,
-    /** Chase offset in the boat's local frame (m): behind the stern, above. */
-    chaseBackM: 13,
-    chaseUpM: 5.5,
-    /** Look at a point this far above the waterline (deck height-ish). */
-    lookUpM: 1.6,
+    /** Chase offset in the boat's local frame (m): behind the stern, above.
+     *  Far enough back that the ~10 m masthead fits in frame. */
+    chaseBackM: 24,
+    chaseUpM: 8,
+    /** Look at a point mid-rig height so the whole boat centers, not the deck. */
+    lookUpM: 3.5,
     /** Position smoothing toward the chase target, per frame (0..1). */
     posLerp: 0.05,
     /** How fast the chase swings around to sit behind a new heading (0..1). */

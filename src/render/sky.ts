@@ -59,9 +59,10 @@ export const createSky = (): SkyHandles => {
   const sun = new Vector3().setFromSphericalCoords(1, phi, theta)
   uniforms['sunPosition'].value.copy(sun)
 
-  // Warm, low-elevation key light along the sun ray. Modest intensity: the sky
-  // itself contributes most of the apparent illumination at golden hour.
-  const sunLight = new DirectionalLight(new Color(RENDER_PARAMS.water.sunColor), 2.1)
+  // Warm, low-elevation key light along the sun ray. Intensity tuned in
+  // renderParams alongside exposure and the sky so the golden-hour look is one
+  // coherent set of dials.
+  const sunLight = new DirectionalLight(new Color(RENDER_PARAMS.water.sunColor), params.sunLightIntensity)
   sunLight.position.copy(sun).multiplyScalar(SUN_LIGHT_DISTANCE)
   sunLight.castShadow = false
 
@@ -69,7 +70,7 @@ export const createSky = (): SkyHandles => {
   const hemiLight = new HemisphereLight(
     new Color(RENDER_PARAMS.fog.color),
     new Color(RENDER_PARAMS.water.waterColor),
-    0.55,
+    params.hemiIntensity,
   )
   hemiLight.position.set(0, 50, 0)
 
