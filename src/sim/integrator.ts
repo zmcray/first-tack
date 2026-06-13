@@ -1,5 +1,5 @@
-import { MIN_WIND_FOR_LUFF, netForces, type NetForces } from './forces'
-import type { BoatState, Controls, Environment, SimParams } from './types'
+import { boomRender, MIN_WIND_FOR_LUFF, netForces, type NetForces } from './forces'
+import type { BoatState, Controls, Environment, RigPose, SimParams } from './types'
 import { apparentWind, forwardVec, starboardVec, trueWindAngle, type RelativeWind } from './wind'
 import { add, clamp, scale, wrapAngle } from './vec'
 
@@ -20,6 +20,8 @@ export interface SimFrame {
   readonly net: NetForces
   /** The one luffing definition: both sails luffing AND enough wind to matter. */
   readonly luffing: boolean
+  /** Signed spar rest angles for the renderer, from the same boom math. */
+  readonly rig: RigPose
 }
 
 export const computeFrame = (
@@ -35,6 +37,10 @@ export const computeFrame = (
     twa: trueWindAngle(state, env),
     net,
     luffing: env.windSpeedMs > MIN_WIND_FOR_LUFF && net.main.luffing && net.jib.luffing,
+    rig: {
+      mainBoomRad: boomRender(apparent, controls.mainSheet, params.main),
+      jibBoomRad: boomRender(apparent, controls.jibSheet, params.jib),
+    },
   }
 }
 
