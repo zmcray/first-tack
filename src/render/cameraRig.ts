@@ -49,10 +49,14 @@ export const chaseCameraTarget = (
   outPos: Vector3 = new Vector3(),
   outLook: Vector3 = new Vector3(),
 ): { position: Vector3; lookAt: Vector3 } => {
-  // Stern-ward offset rotated by the boat's yaw so it stays astern, then added
-  // to the boat. Writes into the out vectors (the controller passes reused
-  // scratch each frame; callers/tests that omit them get fresh vectors).
-  outPos.set(0, params.chaseUpM, params.chaseBackM).applyAxisAngle(UP, yaw).add(boatPos)
+  // Stern-quarter offset (side, up, back) rotated by the boat's yaw so it stays
+  // astern-and-to-one-side, then added to the boat. Writes into the out vectors
+  // (the controller passes reused scratch each frame; callers/tests that omit
+  // them get fresh vectors).
+  outPos
+    .set(params.chaseSideM, params.chaseUpM, params.chaseBackM)
+    .applyAxisAngle(UP, yaw)
+    .add(boatPos)
   outLook.set(boatPos.x, boatPos.y + params.lookUpM, boatPos.z)
   return { position: outPos, lookAt: outLook }
 }

@@ -36,10 +36,11 @@ export const RENDER_PARAMS = {
     sunAzimuthDeg: 138,
     /** Warm directional key light along the sun ray (the rim/glitter source). */
     sunLightIntensity: 3.2,
-    /** Strong WARM hemisphere fill (sky tone = warm sailcloth) so the camera-
-     *  facing, sun-shadowed side of the boat reads amber, never black. Pushed up
-     *  to compensate for the lower exposure. */
-    hemiIntensity: 2.2,
+    /** Strong WARM hemisphere fill (sky tone = warm sailcloth). Only lights the
+     *  boat meshes (the water + sky are their own shaders), so this is the clean
+     *  lever to lift the sloop's sun-shadowed near side toward warm cream without
+     *  touching the water/sky grade. */
+    hemiIntensity: 2.6,
   },
 
   water: {
@@ -69,12 +70,17 @@ export const RENDER_PARAMS = {
     fov: 52,
     near: 0.5,
     far: 20000,
-    /** Chase offset in the boat's local frame (m): behind the stern, above.
-     *  Far enough back that the ~10 m masthead fits in frame. */
-    chaseBackM: 24,
-    chaseUpM: 8,
+    /** Chase offset in the boat's local frame (m): behind the stern, above, and
+     *  off to one side for a 3/4 quarter view that shows the heeled flank and
+     *  sail shape (a dead-astern view only ever shows the transom). Far enough
+     *  back that the ~10 m masthead fits. */
+    chaseBackM: 22,
+    chaseUpM: 9,
+    /** Lateral chase offset (- = port/windward quarter, + = starboard). The boat
+     *  heels to leeward (starboard), so the windward quarter shows the deck. */
+    chaseSideM: -10,
     /** Look at a point mid-rig height so the whole boat centers, not the deck. */
-    lookUpM: 3.5,
+    lookUpM: 3,
     /** Position smoothing toward the chase target, per frame (0..1). */
     posLerp: 0.05,
     /** How fast the chase swings around to sit behind a new heading (0..1). */

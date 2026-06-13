@@ -18,15 +18,18 @@ import { createSimulator, type Simulator } from '../sim'
  * helm/auto-trim is the controls issue's job.
  */
 
-/** ~20 s of settling at the fixed 60 Hz physics step. */
-const PREROLL_STEPS = 20 * 60
+/** ~8 s of settling at the fixed 60 Hz physics step: long enough to be up to
+ *  speed and heeled on the beam reach, short enough that the unsteered weather
+ *  helm has not yet rounded the boat up toward the wind (which bleeds off heel).
+ */
+const PREROLL_STEPS = 8 * 60
 
 export const createDemoSimulator = (): Simulator => {
   const sim = createSimulator({
     // Heading east (pi/2) against a wind from the north -> wind on the port
     // beam: a beam reach, the curriculum's fastest point of sail.
     initial: { heading: Math.PI / 2 },
-    env: { windFromRad: 0, windSpeedMs: 6 }, // ~12 kn true from the north
+    env: { windFromRad: 0, windSpeedMs: 8 }, // ~16 kn true from the north (a spirited heel)
     controls: { rudder: 0, mainSheet: 0.5, jibSheet: 0.5 },
   })
   sim.stepN(PREROLL_STEPS)

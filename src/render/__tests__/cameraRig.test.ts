@@ -15,23 +15,23 @@ const isFiniteVec = (v: Vector3): boolean =>
   Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)
 
 describe('chaseCameraTarget', () => {
-  it('sits behind (+Z) and above (+Y) at yaw 0', () => {
+  it('sits behind (+Z), above (+Y), and off to the quarter (X) at yaw 0', () => {
     const { position, lookAt } = chaseCameraTarget(new Vector3(0, 0, 0), 0)
     expect(position.z).toBeGreaterThan(0)
     expect(position.y).toBeGreaterThan(0)
     expect(position.z).toBeCloseTo(CAM.chaseBackM, 6)
     expect(position.y).toBeCloseTo(CAM.chaseUpM, 6)
-    expect(position.x).toBeCloseTo(0, 6)
+    expect(position.x).toBeCloseTo(CAM.chaseSideM, 6) // quarter offset
     expect(lookAt.x).toBeCloseTo(0, 6)
     expect(lookAt.y).toBeCloseTo(CAM.lookUpM, 6)
     expect(lookAt.z).toBeCloseTo(0, 6)
   })
 
-  it('swings the offset onto the x-axis at yaw pi/2 (stays astern)', () => {
+  it('rotates the stern-quarter offset with the boat at yaw pi/2', () => {
     const { position } = chaseCameraTarget(new Vector3(0, 0, 0), HALF_PI)
-    // Horizontal offset is now dominated by X, with Z ~ 0.
+    // The back offset rotates onto X (dominant) and the side offset onto Z.
     expect(Math.abs(position.x)).toBeCloseTo(CAM.chaseBackM, 6)
-    expect(Math.abs(position.z)).toBeCloseTo(0, 6)
+    expect(Math.abs(position.z)).toBeCloseTo(Math.abs(CAM.chaseSideM), 6)
     expect(Math.abs(position.x)).toBeGreaterThan(Math.abs(position.z))
     expect(position.y).toBeCloseTo(CAM.chaseUpM, 6)
   })
@@ -39,7 +39,7 @@ describe('chaseCameraTarget', () => {
   it('rides along when the boat translates', () => {
     const boat = new Vector3(10, 0, -20)
     const { position, lookAt } = chaseCameraTarget(boat, 0)
-    expect(position.x).toBeCloseTo(10, 6)
+    expect(position.x).toBeCloseTo(10 + CAM.chaseSideM, 6)
     expect(position.z).toBeCloseTo(-20 + CAM.chaseBackM, 6)
     expect(lookAt.x).toBeCloseTo(10, 6)
     expect(lookAt.z).toBeCloseTo(-20, 6)
