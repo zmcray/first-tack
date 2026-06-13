@@ -55,19 +55,65 @@ const canvas = (): MeshStandardMaterial =>
     side: DoubleSide,
   })
 
+type P3 = readonly [number, number, number]
+const lerp3 = (a: P3, b: P3, t: number): P3 => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+]
+
 /**
- * A flat triangular sail from three corner points in the XY/XZ plane. Built as
- * a single-face BufferGeometry so a sail is one cheap, double-sided mesh.
+ * A wind-filled triangular sail with camber (draft) so it reads as curved
+ * canvas, not a flat plane. Corners are tack (foot/luff), head (apex), clew
+ * (foot/leech). The surface is a grid lofted between the luff (tack->head) and
+ * the leech (clew->head); each interior point bulges to leeward (local +X *
+ * bulgeSign) by a parabolic chord profile that tapers to zero at the luff,
+ * leech, and apex. Camber is baked in local space, so it rides the boom pivot.
+ *
+ *   head ●
+ *        |\
+ *   luff | \  leech     draft bulges out of the page (leeward)
+ *        |  \
+ *   tack ●---● clew
+ *        foot
  */
-const triangle = (
-  ax: number, ay: number, az: number,
-  bx: number, by: number, bz: number,
-  cx: number, cy: number, cz: number,
+const curvedSail = (
+  tack: P3,
+  head: P3,
+  clew: P3,
+  segments: number,
+  camberMax: number,
+  bulgeSign: number,
 ): BufferGeometry => {
+  const grid: P3[][] = []
+  for (let i = 0; i <= segments; i++) {
+    const s = i / segments // 0 at the foot, 1 at the head
+    const luffPt = lerp3(tack, head, s)
+    const leechPt = lerp3(clew, head, s)
+    const row: P3[] = []
+    for (let j = 0; j <= segments; j++) {
+      const c = j / segments // 0 at the luff, 1 at the leech
+      const p = lerp3(luffPt, leechPt, c)
+      // Parabolic draft, max mid-chord, easing off toward the head.
+      const draft = camberMax * (4 * c * (1 - c)) * (1 - s * 0.4)
+      row.push([p[0] + bulgeSign * draft, p[1], p[2]])
+    }
+    grid.push(row)
+  }
+
+  const positions: number[] = []
+  for (let i = 0; i < segments; i++) {
+    for (let j = 0; j < segments; j++) {
+      const a = grid[i][j]
+      const b = grid[i][j + 1]
+      const c = grid[i + 1][j]
+      const d = grid[i + 1][j + 1]
+      positions.push(...a, ...b, ...c, ...b, ...d, ...c)
+    }
+  }
+
   const geo = new BufferGeometry()
-  const verts = new Float32Array([ax, ay, az, bx, by, bz, cx, cy, cz])
-  geo.setAttribute('position', new BufferAttribute(verts, 3))
-  geo.setIndex([0, 1, 2])
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
   geo.computeVertexNormals()
   return geo
 }
@@ -139,7 +185,7 @@ export const createProceduralSloop = (): BoatRig => {
   //   clew  at the boom end             (0, 0, +boomLength)
   const mainLuff = mastHeight - 1.4
   const mainsail = new Mesh(
-    triangle(0, 0, 0, 0, mainLuff, 0, 0, 0, boomLength),
+    curvedSail([0, 0, 0], [0, mainLuff, 0], [0, 0, boomLength], 8, 0.6, 1),
     canvas(),
   )
   boom.add(mainsail)
@@ -156,7 +202,7 @@ export const createProceduralSloop = (): BoatRig => {
   const jibLuff = 6.5
   const jibFoot = 2.3
   const jibSail = new Mesh(
-    triangle(0, 0, 0, 0, jibLuff, 0, 0, 0.4, jibFoot),
+    curvedSail([0, 0, 0], [0, jibLuff, 0], [0, 0.4, jibFoot], 8, 0.4, 1),
     canvas(),
   )
   jib.add(jibSail)
