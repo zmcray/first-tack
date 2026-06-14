@@ -80,7 +80,9 @@ export function SimCanvas() {
         headingDeg: r.headingDeg,
         twsKn: r.twsKn,
         twaDeg: r.twaDeg,
+        rudder: sim.controls.rudder,
         mainEasePct: (1 - sim.controls.mainSheet) * 100,
+        jibEasePct: (1 - sim.controls.jibSheet) * 100,
       })
     }
     pushHud()
