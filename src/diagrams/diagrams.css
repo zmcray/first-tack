@@ -6,7 +6,8 @@
  * two reconcile on merge. Decoration is minimal (Mayer coherence): every mark
  * teaches.
  */
-.diagrams {
+.diagrams,
+.diagram {
   --coral: #ea7a86;
   --sailcloth: #f5eddc;
   --nogo: #d94f46;
@@ -148,6 +149,11 @@
   gap: 40px;
   justify-content: center;
   padding: 32px;
+  /* Light reading surface — the diagrams use dark ink, matching the lesson
+   * context they'll be embedded in (not the dev scaffold's dark body). */
+  background: var(--sailcloth);
+  min-height: 100vh;
+  box-sizing: border-box;
 }
 .diagram-gallery > section {
   display: flex;
