@@ -8,6 +8,9 @@
  * to the canvas; only the Logbook control opts back in.
  */
 
+import type { WindLayer } from '../render/windViz'
+import { WIND_LAYERS } from './windToggles'
+
 export interface HudModel {
   readonly speedKn: number
   readonly headingDeg: number
@@ -24,13 +27,37 @@ const heading3 = (deg: number): string =>
     .toString()
     .padStart(3, '0')
 
-export function Hud({ model }: { model: HudModel }) {
+export function Hud({
+  model,
+  windLayers,
+  onToggleLayer,
+}: {
+  model: HudModel
+  windLayers: Record<WindLayer, boolean>
+  onToggleLayer: (layer: WindLayer) => void
+}) {
   return (
     <div className="hud">
       <header className="hud-brand">
         <h1 className="hud-wordmark">First Tack</h1>
         <p className="hud-tagline">the sailing game that teaches you to sail</p>
       </header>
+
+      {/* Wind-cue toggles. The HUD layer is pointer-events:none; this panel opts
+          back in (like the Logbook control) so the buttons are clickable. */}
+      <div className="hud-wind-toggles" role="group" aria-label="Wind cues">
+        {WIND_LAYERS.map(({ layer, label }) => (
+          <button
+            key={layer}
+            type="button"
+            className={`hud-toggle${windLayers[layer] ? ' is-on' : ''}`}
+            aria-pressed={windLayers[layer]}
+            onClick={() => onToggleLayer(layer)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       <div className="hud-wind">
         <svg className="hud-wind-arrow" viewBox="0 0 24 24" style={{ transform: `rotate(${model.twaDeg}deg)` }}>

@@ -59,7 +59,7 @@ export interface WindVizHandles {
  * hero look) ... while the heavier, more explicit overlays (wind arrows, drifting
  * particles) are opt-in via the HUD.
  */
-const DEFAULT_LAYERS: Record<WindLayer, boolean> = {
+export const DEFAULT_WIND_LAYERS: Record<WindLayer, boolean> = {
   wedge: true,
   telltales: true,
   arrows: false,
@@ -77,7 +77,7 @@ export const createWindViz = (scene: Scene, rig: BoatRig): WindVizHandles => {
     createWindParticlesCue(scene),
   ]
 
-  const on: Record<WindLayer, boolean> = { ...DEFAULT_LAYERS }
+  const on: Record<WindLayer, boolean> = { ...DEFAULT_WIND_LAYERS }
   const applyVisibility = (): void => {
     for (const cue of cues) cue.setVisible(on[cue.layer])
   }
