@@ -1,0 +1,176 @@
+/*
+ * Self-contained styling for the interactive lesson diagrams (MCR-173).
+ * Deliberately NOT in src/index.css: this branches off main while the M1 chain
+ * (which owns the palette in index.css) is unmerged, so keeping diagram styles
+ * here avoids a merge conflict. Palette tokens mirror the M1 maritime hex so the
+ * two reconcile on merge. Decoration is minimal (Mayer coherence): every mark
+ * teaches.
+ */
+.diagrams,
+.diagram {
+  --coral: #ea7a86;
+  --sailcloth: #f5eddc;
+  --nogo: #d94f46;
+  --ink: #16222e;
+  --muted: rgba(22, 34, 46, 0.45);
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ink);
+}
+
+.diagram {
+  margin: 0;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Coral wind cue (marker dot / "wind" label), routed through the one --coral
+ * token so an M1 palette reconciliation only has to touch one definition. */
+.diagram-wind-cue {
+  fill: var(--coral);
+}
+
+/* --- Points-of-sail wheel --- */
+.pos-wheel {
+  width: 240px;
+  height: 240px;
+  touch-action: none; /* let pointer-drag own the gesture, not the browser */
+}
+.pos-wheel.is-interactive {
+  cursor: grab;
+}
+.pos-sector {
+  stroke: rgba(255, 255, 255, 0.4);
+  stroke-width: 0.5;
+  transition: opacity 0.12s ease;
+  opacity: 0.7;
+}
+.pos-sector.is-active {
+  opacity: 1;
+  stroke: var(--ink);
+  stroke-width: 1.2;
+}
+.pos-nogo {
+  fill: none;
+  stroke: var(--nogo);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  opacity: 0.85;
+}
+.pos-boat {
+  fill: var(--sailcloth);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.pos-wind-line {
+  stroke: var(--coral);
+  stroke-width: 2;
+}
+.pos-wind-marker {
+  fill: var(--coral);
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+.pos-label {
+  fill: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* --- Trim diagram --- */
+.trim-svg {
+  width: 240px;
+  height: 200px;
+}
+.trim-hull {
+  fill: var(--sailcloth);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.trim-sail {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  fill: rgba(127, 178, 217, 0.35);
+}
+.trim-sail.is-luffing {
+  fill: none;
+  stroke-dasharray: 4 3;
+  stroke: var(--nogo);
+}
+.trim-wind-arrow {
+  stroke: var(--coral);
+  stroke-width: 2;
+  fill: none;
+  stroke-linecap: round;
+}
+.trim-state {
+  fill: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.trim-range {
+  accent-color: var(--coral);
+  width: 200px;
+}
+
+/* --- Maneuver stepper --- */
+.stepper-svg {
+  width: 200px;
+  height: 200px;
+}
+.stepper-controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 8px;
+}
+.stepper-btn {
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid var(--muted);
+  background: transparent;
+  border-radius: 999px;
+  padding: 5px 14px;
+  color: var(--ink);
+}
+.stepper-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.stepper-caption {
+  font-size: 13px;
+  color: var(--ink);
+  max-width: 220px;
+  text-align: center;
+}
+
+/* --- Dev gallery --- */
+.diagram-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px;
+  justify-content: center;
+  padding: 32px;
+  /* Light reading surface — the diagrams use dark ink, matching the lesson
+   * context they'll be embedded in (not the dev scaffold's dark body). */
+  background: var(--sailcloth);
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+.diagram-gallery > section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.diagram-gallery h2 {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0;
+}
