@@ -1,3 +1,5 @@
+import { clamp, type Controls } from '../sim'
+
 /**
  * Boat controls (MCR-170): keyboard input → the sim's rudder + sheets. The DOM
  * wiring (window keydown/keyup) lives in SimCanvas and only calls press()/
@@ -59,5 +61,54 @@ export const isActionHeld = (pressed: ReadonlySet<string>, action: ControlAction
   return false
 }
 
-// applyControlInput (U2) and createControls (U3) are appended below as those
-// units land — see docs/plans/plan-2026-06-14-boat-controls.md.
+/** Ease a value toward 0 by `step`, never crossing — snaps to exactly +0 once
+ *  within a step (so an auto-centering rudder settles dead-center, no jitter). */
+const easeToZero = (value: number, step: number): number => {
+  if (value > 0) return Math.max(0, value - step)
+  if (value < 0) return Math.min(0, value + step)
+  return 0
+}
+
+/**
+ * Pure control-update step: given the current controls, the pressed key codes,
+ * the frame dt, and the feel rates, return the next controls. No DOM, no sim,
+ * no mutation of the input — the unit-tested heart of the control feel.
+ *
+ * Rudder: slews toward +1 (starboard) / -1 (port) while exactly one steer key
+ * is held; otherwise (neither, or both — which cancel) eases back toward center.
+ * Sheets: trim in/out only while their key is held; they do NOT auto-center.
+ * Everything is rate * dt (framerate-independent) and clamped to its range.
+ */
+export const applyControlInput = (
+  current: Controls,
+  pressed: ReadonlySet<string>,
+  dt: number,
+  rates: ControlRates,
+): Controls => {
+  const portHeld = isActionHeld(pressed, 'rudder-port')
+  const starboardHeld = isActionHeld(pressed, 'rudder-starboard')
+  let rudder: number
+  if (starboardHeld === portHeld) {
+    // neither, or both (cancel): no net steering input → ease to center
+    rudder = easeToZero(current.rudder, rates.rudderAutoCenterPerSec * dt)
+  } else {
+    const dir = starboardHeld ? 1 : -1
+    rudder = clamp(current.rudder + dir * rates.rudderSlewPerSec * dt, -1, 1)
+  }
+
+  const trim = (value: number, inAction: ControlAction, easeAction: ControlAction): number => {
+    const inHeld = isActionHeld(pressed, inAction)
+    const easeHeld = isActionHeld(pressed, easeAction)
+    if (inHeld === easeHeld) return value // neither or both: hold (sheets don't self-center)
+    const dir = inHeld ? 1 : -1
+    return clamp(value + dir * rates.sheetTrimPerSec * dt, 0, 1)
+  }
+
+  return {
+    rudder,
+    mainSheet: trim(current.mainSheet, 'main-in', 'main-ease'),
+    jibSheet: trim(current.jibSheet, 'jib-in', 'jib-ease'),
+  }
+}
+
+// createControls (U3) is appended below.
