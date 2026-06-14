@@ -24,6 +24,9 @@ export function TrimDiagram({
   initialTrim?: number
   readOnly?: boolean
 }) {
+  // `initialTrim` seeds local state once (uncontrolled-from-prop). A lesson that
+  // resets the diagram should remount with a React `key`; a controlled mode is
+  // deferred to the Lessons engine (MCR-175).
   const [trim, setTrim] = useState(initialTrim)
   const sliderId = useId()
 

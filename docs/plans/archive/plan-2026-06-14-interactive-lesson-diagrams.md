@@ -189,3 +189,23 @@ Test-first (flow:standard): write the failing test before each unit's pure logic
 - Codebase seams (on `main`): `src/sim/telemetry.ts` (`pointOfSail`, `NO_GO_HALF_ANGLE_RAD`, band thresholds), `src/sim/vec.ts` (`toDeg`/`toRad`/`wrapAngle`), `src/sim/forces.ts` (`boomAngleForSheet` + luff grace band — for the trim model where it maps cleanly), `src/app/Hud.tsx` (inline-SVG patterns: wind arrow, compass ticks), `src/app/SimCanvas.tsx` (pointer-capture drag pattern), `src/index.css` (maritime palette + `.hud-*` conventions).
 - Branch note: built off `main` (physics core MCR-167 + scaffold), independent of the unmerged M1 3D chain.
 - Institutional learnings: `docs/solutions/2026-06-14-render-sim-patterns.md` (sign-convention discipline, pure-helper + thin-wiring pattern, sim-as-single-source-of-truth) applies directly to the angle/geometry math here.
+
+---
+
+## Outcome
+
+**Shipped** as PR [#5](https://github.com/zmcray/first-tack/pull/5) (base `main`), MCR-173 → In Review. All 5 units landed test-first across 8 commits:
+
+- `src/diagrams/` — `geometry.ts`, `trim.ts`, `maneuvers.ts` (pure, tested), `PointsOfSailWheel.tsx`, `TrimDiagram.tsx`, `ManeuverStepper.tsx`, `DiagramGallery.tsx`, self-contained `diagrams.css`; `?gallery` flag in `main.tsx`.
+- **70 tests** green; `tsc -b`, ESLint, `vite build` clean. Browser-verified in the gallery (drag reclassifies, trim flips, steppers cross). No CI in repo — local gates are the bar.
+
+**What the plan got right:** single-source-of-truth (sectors derived from `pointOfSail`), the pure-helper/thin-wiring split, branch-off-`main` + self-contained CSS, and the dev-gallery hosting decision all held through review.
+
+**What the plan missed** (caught by the 6-persona review, fixed in `8271509`):
+- Sampling the classifier put sector edges up to `0.5°` past the true threshold — needed **bisection to the exact crossing** so the painted wedge matches the label.
+- Reusable-component robustness at the *entry points*: clamp `initialFrame`, guard non-finite props (`clamp(NaN)` passes through), center the boom in irons.
+- The pointer drag was the **stuck-input bug class** again (cf. MCR-170): needed lost-capture reset, button-less-move recovery, primary-button guard, center deadzone.
+
+**Residuals:** MCR-204 (dynamic-embedding hardening for MCR-175), MCR-205 (gallery out of the prod bundle).
+
+**Learnings captured:** `docs/solutions/2026-06-14-lesson-diagram-patterns.md`.

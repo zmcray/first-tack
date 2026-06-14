@@ -27,6 +27,8 @@ export function ManeuverStepper({
 }) {
   // Clamp the initial index — it's the one entry point not already bounded by
   // the disabled prev/next buttons (a lesson could pass an out-of-range frame).
+  // `initialFrame` seeds local state once (uncontrolled-from-prop): to reset or
+  // re-seed, remount with a React `key`; a controlled mode is deferred to MCR-175.
   const [i, setI] = useState(() => stepFrame(initialFrame, 0, maneuver.frames.length))
   const frame = maneuver.frames[i]
   const tip = boomTip(frame.boomSide)
