@@ -4,6 +4,7 @@ import type { BoatRig } from './boat/rigContract'
 import { createNoGoWedgeCue } from './wind/noGoWedge'
 import { createWindArrowsCue } from './wind/windArrows'
 import { createSailTelltalesCue } from './wind/sailTelltales'
+import { createWindParticlesCue } from './wind/windParticles'
 
 /**
  * The wind visualization layer (MCR-169): the cues that make the invisible wind
@@ -73,7 +74,7 @@ export const createWindViz = (scene: Scene, rig: BoatRig): WindVizHandles => {
     createNoGoWedgeCue(scene),
     createWindArrowsCue(rig),
     createSailTelltalesCue(rig),
-    // particles populated by U6
+    createWindParticlesCue(scene),
   ]
 
   const on: Record<WindLayer, boolean> = { ...DEFAULT_LAYERS }

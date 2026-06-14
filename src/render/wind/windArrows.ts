@@ -72,7 +72,7 @@ export const createWindArrowsCue = (rig: BoatRig): WindCue => {
       trueArrow.visible = on
       apparentArrow.visible = on
     },
-    update(_dt, frame, env, _boatPos) {
+    update(_dt, frame, env) {
       trueArrow.rotation.y = windFromToThreeYaw(env.windFromRad)
       apparentArrow.rotation.y = apparentBowAngleToLocalYaw(frame.apparent.angleRad)
       // Apparent arrow grows with apparent wind speed (a felt-wind cue).

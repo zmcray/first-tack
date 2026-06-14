@@ -34,7 +34,7 @@ export const createSailTelltalesCue = (rig: BoatRig): WindCue => {
     setVisible(on) {
       for (const t of telltales) t.visible = on
     },
-    update(_dt, frame, _env, _boatPos) {
+    update(_dt, frame) {
       const streamYaw = apparentBowAngleToLocalYaw(frame.apparent.angleRad) * P.streamFactor
       const liftX = frame.luffing ? -luffLiftRad : 0
       for (const t of telltales) {
