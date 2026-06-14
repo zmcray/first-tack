@@ -56,9 +56,14 @@ export function PointsOfSailWheel({
   initialWindRad?: number
   readOnly?: boolean
 }) {
+  // `initialWindRad` seeds local state once (uncontrolled-from-prop). To reset or
+  // drive the marker from a lesson step, remount with a React `key` rather than
+  // mutating the prop — a controlled mode is deferred to the Lessons engine (MCR-175).
   const [windRad, setWindRad] = useState(initialWindRad)
   const svgRef = useRef<SVGSVGElement>(null)
-  const dragging = useRef(false)
+  // Track the pointer id that owns the drag (not a boolean): with multi-touch a
+  // second pointer must not move the marker or release the wrong capture.
+  const activePointer = useRef<number | null>(null)
 
   const sectors = bandSectors()
   // windRad is already the exact wind angle; classify it straight through the
@@ -80,27 +85,40 @@ export function PointsOfSailWheel({
     setWindRad(windReadingFromPointer(dx, dy).angleRad)
   }
 
+  const endDrag = (pointerId: number): void => {
+    activePointer.current = null
+    const svg = svgRef.current
+    if (svg?.hasPointerCapture(pointerId)) svg.releasePointerCapture(pointerId)
+  }
+
   const onPointerDown = (e: React.PointerEvent): void => {
-    if (readOnly || e.button !== 0) return // primary button only
-    dragging.current = true
+    // primary button only; ignore a second pointer while one already owns the drag.
+    if (readOnly || e.button !== 0 || activePointer.current !== null) return
+    activePointer.current = e.pointerId
     svgRef.current?.setPointerCapture(e.pointerId)
     updateFromEvent(e)
   }
   const onPointerMove = (e: React.PointerEvent): void => {
-    if (!dragging.current) return
+    if (e.pointerId !== activePointer.current) return // only the owning pointer drives
+    // readOnly can flip true under the finger (a lesson step locking the diagram
+    // mid-drag); abandon the in-flight drag rather than keep updating.
+    if (readOnly) {
+      endDrag(e.pointerId)
+      return
+    }
     if (e.buttons === 0) {
-      dragging.current = false // missed the pointerup — recover rather than drag button-less
+      endDrag(e.pointerId) // missed the pointerup — recover rather than drag button-less
       return
     }
     updateFromEvent(e)
   }
   const onPointerUp = (e: React.PointerEvent): void => {
-    dragging.current = false
-    if (svgRef.current?.hasPointerCapture(e.pointerId)) svgRef.current.releasePointerCapture(e.pointerId)
+    if (e.pointerId !== activePointer.current) return
+    endDrag(e.pointerId)
   }
   // Capture can drop without a pointerup (OS gesture, context menu); never get stuck.
   const onLostPointerCapture = (): void => {
-    dragging.current = false
+    activePointer.current = null
   }
 
   return (
