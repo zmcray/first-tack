@@ -102,6 +102,9 @@ const telltale = (x: number, y: number, z: number): Mesh => {
     new MeshBasicMaterial({ color: new Color(P.telltale), side: DoubleSide }),
   )
   m.position.set(x, y, z)
+  // Named so the wind layer (MCR-169) can find and animate these from the sim
+  // frame; they stay children of the boom/jib so they ride the sail.
+  m.name = 'telltale'
   return m
 }
 

@@ -3,6 +3,7 @@ import type { Environment, SimFrame } from '../sim'
 import type { BoatRig } from './boat/rigContract'
 import { createNoGoWedgeCue } from './wind/noGoWedge'
 import { createWindArrowsCue } from './wind/windArrows'
+import { createSailTelltalesCue } from './wind/sailTelltales'
 
 /**
  * The wind visualization layer (MCR-169): the cues that make the invisible wind
@@ -50,11 +51,17 @@ export interface WindVizHandles {
   dispose(): void
 }
 
-/** Default-minimal start state: only the no-go wedge is on (coherence principle). */
+/**
+ * Default-minimal start state (Mayer's coherence principle): the two low-clutter
+ * cues are on ... the no-go wedge (highest teaching value) and the sail telltales
+ * (also a boat detail carried over from the scene, so this preserves the approved
+ * hero look) ... while the heavier, more explicit overlays (wind arrows, drifting
+ * particles) are opt-in via the HUD.
+ */
 const DEFAULT_LAYERS: Record<WindLayer, boolean> = {
   wedge: true,
+  telltales: true,
   arrows: false,
-  telltales: false,
   particles: false,
 }
 
@@ -65,7 +72,8 @@ export const createWindViz = (scene: Scene, rig: BoatRig): WindVizHandles => {
   const cues: WindCue[] = [
     createNoGoWedgeCue(scene),
     createWindArrowsCue(rig),
-    // telltales, particles populated by U5-U6
+    createSailTelltalesCue(rig),
+    // particles populated by U6
   ]
 
   const on: Record<WindLayer, boolean> = { ...DEFAULT_LAYERS }
