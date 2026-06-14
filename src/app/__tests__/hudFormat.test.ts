@@ -23,4 +23,9 @@ describe('helmBar', () => {
     expect(helmBar(2)).toEqual({ leftPct: 50, widthPct: 50 })
     expect(helmBar(-2)).toEqual({ leftPct: 0, widthPct: 50 })
   })
+
+  it('collapses to centered for non-finite input (never emits NaN%)', () => {
+    expect(helmBar(NaN)).toEqual({ leftPct: 50, widthPct: 0 })
+    expect(helmBar(Infinity)).toEqual({ leftPct: 50, widthPct: 0 })
+  })
 })

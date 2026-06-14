@@ -52,6 +52,19 @@ export interface ControlRates {
 }
 
 /**
+ * Whether a keydown should be ignored: OS key-repeat (we drive off held-state +
+ * dt, not repeat count) and modifier combos (so browser/OS shortcuts like Cmd-R
+ * or Cmd-Tab don't also steer). Pure + tested; the DOM handler just forwards the
+ * event's flags. keyup is never filtered — releasing must always clean up.
+ */
+export const shouldIgnoreKey = (e: {
+  readonly repeat: boolean
+  readonly metaKey: boolean
+  readonly ctrlKey: boolean
+  readonly altKey: boolean
+}): boolean => e.repeat || e.metaKey || e.ctrlKey || e.altKey
+
+/**
  * Whether any pressed key maps to the given action. Allocation-free scan over
  * the (tiny) pressed set, so it is safe to call several times per frame.
  */
@@ -147,6 +160,10 @@ export const createControls = (sim: Simulator): ControlsHandle => {
       pressed.clear()
     },
     update(dt) {
+      // Share sim.tick's dt contract: never fold a non-finite or non-positive dt
+      // into the controls. A NaN dt would write NaN into sim.controls and, since
+      // we read it back each frame, poison the rudder permanently.
+      if (!Number.isFinite(dt) || dt <= 0) return
       sim.setControls(applyControlInput(sim.controls, pressed, dt, rates))
     },
   }

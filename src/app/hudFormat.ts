@@ -10,7 +10,9 @@
  * Center (0) is a zero-width fill at 50%; ±1 fills a full half toward that side.
  */
 export const helmBar = (rudder: number): { leftPct: number; widthPct: number } => {
-  const r = Math.max(-1, Math.min(1, rudder)) // clamp defensively
+  // Clamp defensively; a non-finite rudder collapses to centered rather than
+  // emitting `left:NaN%` (which the browser drops, hiding the indicator).
+  const r = Number.isFinite(rudder) ? Math.max(-1, Math.min(1, rudder)) : 0
   const widthPct = Math.abs(r) * 50
   const leftPct = r >= 0 ? 50 : 50 - widthPct
   return { leftPct, widthPct }

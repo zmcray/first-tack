@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Vector3 } from 'three'
 import { createSeededSimulator } from '../render/seedSimulator'
-import { createControls } from '../render/controls'
+import { createControls, shouldIgnoreKey } from '../render/controls'
 import { headingToThreeYaw, simPositionToThree } from '../render/frameAdapter'
 import { createLoop } from '../render/loop'
 import { createScene } from '../render/scene'
@@ -168,14 +168,20 @@ export function SimCanvas() {
     // loop folds them into the sim each frame. Ignore key-repeat and modifier
     // combos so browser shortcuts (Cmd-R, etc.) don't also steer.
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
+      if (shouldIgnoreKey(e)) return
       controls.press(e.code)
     }
     const onKeyUp = (e: KeyboardEvent): void => controls.release(e.code)
+    // Flush held keys whenever focus leaves the window: keyup is NOT delivered
+    // when the page loses focus mid-hold (Cmd-Tab, or macOS swallowing keyup
+    // under Cmd), which would otherwise strand a steer key and pin the rudder to
+    // hardover — the keyboard analogue of the camera's pointercancel guard.
+    const onBlur = (): void => controls.clear()
 
     window.addEventListener('resize', onResize)
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
     canvas.addEventListener('webglcontextlost', onContextLost)
     canvas.addEventListener('webglcontextrestored', onContextRestored)
     canvas.addEventListener('pointerdown', onPointerDown)
@@ -191,6 +197,7 @@ export function SimCanvas() {
       window.removeEventListener('resize', onResize)
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
       canvas.removeEventListener('webglcontextlost', onContextLost)
       canvas.removeEventListener('webglcontextrestored', onContextRestored)
       canvas.removeEventListener('pointerdown', onPointerDown)

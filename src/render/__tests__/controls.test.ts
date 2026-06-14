@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createSimulator, type Controls } from '../../sim'
-import { applyControlInput, createControls, type ControlRates } from '../controls'
+import { applyControlInput, createControls, shouldIgnoreKey, type ControlRates } from '../controls'
+import { createSeededSimulator } from '../seedSimulator'
 
 const DT = 1 / 60
 
@@ -39,6 +40,33 @@ describe('applyControlInput — rudder', () => {
     const both = applyControlInput({ ...CENTERED, rudder: 0.5 }, keys('KeyA', 'KeyD'), 0.1, RATES)
     const none = applyControlInput({ ...CENTERED, rudder: 0.5 }, keys(), 0.1, RATES)
     expect(both.rudder).toBeCloseTo(none.rudder, 12)
+  })
+
+  it('is a no-op at dt=0 (the loop\'s first frame): controls unchanged', () => {
+    const start: Controls = { rudder: 0.4, mainSheet: 0.3, jibSheet: 0.7 }
+    expect(applyControlInput(start, keys('KeyD'), 0, RATES)).toEqual(start)
+    expect(applyControlInput(start, keys(), 0, RATES)).toEqual(start)
+  })
+})
+
+describe('shouldIgnoreKey', () => {
+  const ev = (o: Partial<{ repeat: boolean; metaKey: boolean; ctrlKey: boolean; altKey: boolean }>) => ({
+    repeat: false,
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    ...o,
+  })
+  it('accepts a plain key press', () => {
+    expect(shouldIgnoreKey(ev({}))).toBe(false)
+  })
+  it('ignores OS key-repeat', () => {
+    expect(shouldIgnoreKey(ev({ repeat: true }))).toBe(true)
+  })
+  it('ignores modifier combos (so Cmd-R / Cmd-Tab don\'t steer)', () => {
+    expect(shouldIgnoreKey(ev({ metaKey: true }))).toBe(true)
+    expect(shouldIgnoreKey(ev({ ctrlKey: true }))).toBe(true)
+    expect(shouldIgnoreKey(ev({ altKey: true }))).toBe(true)
   })
 })
 
@@ -124,5 +152,28 @@ describe('createControls — handle (drives a real sim via setControls)', () => 
     controls.press('KeyW')
     for (let i = 0; i < 10; i++) controls.update(DT)
     expect(sim.controls.mainSheet).toBeGreaterThan(0.5)
+  })
+
+  it('ignores a non-finite dt (never writes a NaN control)', () => {
+    const sim = createSimulator({ controls: { rudder: 0.5 } })
+    const controls = createControls(sim)
+    controls.press('KeyD')
+    controls.update(NaN)
+    controls.update(0)
+    expect(sim.controls.rudder).toBe(0.5) // unchanged: bad dt skipped
+  })
+
+  it('steers the boat to starboard end-to-end when the starboard key is held (named bug class)', () => {
+    // A moving boat (the seeded beam reach) so the rudder has authority; +rudder
+    // must yaw the bow to starboard, i.e. heading increases from ~east toward south.
+    const sim = createSeededSimulator()
+    const controls = createControls(sim)
+    const h0 = sim.state.heading
+    controls.press('KeyD')
+    for (let i = 0; i < 60; i++) {
+      controls.update(DT)
+      sim.stepN(1)
+    }
+    expect(sim.state.heading).toBeGreaterThan(h0)
   })
 })
