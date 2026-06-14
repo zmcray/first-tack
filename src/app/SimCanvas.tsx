@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Vector3 } from 'three'
 import { createSeededSimulator } from '../render/seedSimulator'
+import { createControls } from '../render/controls'
 import { headingToThreeYaw, simPositionToThree } from '../render/frameAdapter'
 import { createLoop } from '../render/loop'
 import { createScene } from '../render/scene'
@@ -30,8 +31,9 @@ const ORBIT_SENS = 0.005
  *    path (Water.js render targets do not survive restoration in place), so a
  *    GPU reset never leaves a permanently black ocean.
  *
- * Input here is camera INSPECTION only (drag-orbit, scroll-zoom). Sailing
- * controls (rudder, sheets) are MCR-170 and deliberately absent.
+ * Input: keyboard sailing controls (rudder + sheets, MCR-170) plus camera
+ * inspection (pointer drag-orbit, scroll-zoom). The boat controls flow through
+ * a createControls handle into sim.setControls; the mouse stays the camera.
  */
 export function SimCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -63,6 +65,11 @@ export function SimCanvas() {
     // The sim survives a context-loss rebuild; only the GPU scene is recreated.
     const sim = createSeededSimulator()
 
+    // Controls are created ONCE (like the sim) so the player's in-flight helm +
+    // trim survive a context-restore rebuild — the recreated loop is handed this
+    // same handle. The DOM key listeners below only call press/release on it.
+    const controls = createControls(sim)
+
     // Feed the HUD from the live sim on its own light cadence. readouts() is
     // valid immediately (the demo sim is pre-rolled), so the instruments never
     // flash empty.
@@ -88,7 +95,7 @@ export function SimCanvas() {
 
     const seed = poseNow()
     let handles = createScene(canvas, seed.pos, seed.yaw)
-    let loop = createLoop(sim, handles)
+    let loop = createLoop(sim, handles, controls)
     handles.resize(window.innerWidth, window.innerHeight)
     // Point the toggle handler at this scene's windViz and push the current
     // layer state onto it (a fresh windViz starts at DEFAULT_WIND_LAYERS, so this
@@ -107,7 +114,7 @@ export function SimCanvas() {
       handles.dispose()
       const here = poseNow() // live pose, not the stale mount seed
       handles = createScene(canvas, here.pos, here.yaw)
-      loop = createLoop(sim, handles)
+      loop = createLoop(sim, handles, controls)
       handles.resize(window.innerWidth, window.innerHeight)
       applyWindLayers()
       loop.start()
@@ -154,7 +161,19 @@ export function SimCanvas() {
       handles.cameraRig.zoom(e.deltaY)
     }
 
+    // Sailing controls: keyboard, on window (sailing keys aren't canvas-focused).
+    // press/release just toggle membership in the controls handle's key set; the
+    // loop folds them into the sim each frame. Ignore key-repeat and modifier
+    // combos so browser shortcuts (Cmd-R, etc.) don't also steer.
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
+      controls.press(e.code)
+    }
+    const onKeyUp = (e: KeyboardEvent): void => controls.release(e.code)
+
     window.addEventListener('resize', onResize)
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
     canvas.addEventListener('webglcontextlost', onContextLost)
     canvas.addEventListener('webglcontextrestored', onContextRestored)
     canvas.addEventListener('pointerdown', onPointerDown)
@@ -166,7 +185,10 @@ export function SimCanvas() {
     return () => {
       loop.stop()
       clearInterval(hudTimer)
+      controls.clear() // drop any held keys so a teardown can't leave one stuck
       window.removeEventListener('resize', onResize)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
       canvas.removeEventListener('webglcontextlost', onContextLost)
       canvas.removeEventListener('webglcontextrestored', onContextRestored)
       canvas.removeEventListener('pointerdown', onPointerDown)
