@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NO_GO_HALF_ANGLE_RAD, pointOfSail, toRad } from '../../sim'
-import { bandSectors, pointOfSailAt, polarToSvg, svgVectorToAngle } from '../geometry'
+import { bandSectors, pointOfSailAt, polarToSvg, svgVectorToAngle, windReadingFromPointer } from '../geometry'
 
 const C = { x: 100, y: 100 }
 const HALF_PI = Math.PI / 2
@@ -77,5 +77,27 @@ describe('pointOfSailAt', () => {
     expect(pointOfSailAt(0)).toBe('no-go')
     expect(pointOfSailAt(HALF_PI)).toBe('beam-reach')
     expect(pointOfSailAt(Math.PI)).toBe('run')
+  })
+})
+
+describe('windReadingFromPointer', () => {
+  it('reads dead-ahead (up) as no-go', () => {
+    const r = windReadingFromPointer(0, -50)
+    expect(r.angleRad).toBeCloseTo(0, 9)
+    expect(r.band).toBe('no-go')
+  })
+  it('reads abeam-starboard (right) as a beam reach', () => {
+    const r = windReadingFromPointer(50, 0)
+    expect(r.angleRad).toBeCloseTo(HALF_PI, 9)
+    expect(r.band).toBe('beam-reach')
+  })
+  it('reads dead-astern (down) as a run', () => {
+    expect(windReadingFromPointer(0, 50).band).toBe('run')
+  })
+  it('reads just inside the no-go half-angle as no-go (port side)', () => {
+    // a small vector up and slightly left → within the no-go wedge, port side
+    const r = windReadingFromPointer(-5, -50)
+    expect(r.band).toBe('no-go')
+    expect(r.angleRad).toBeLessThan(0) // port = negative
   })
 })

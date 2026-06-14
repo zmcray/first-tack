@@ -62,6 +62,16 @@ export const bandSectors = (stepRad: number = toRad(0.5)): BandSector[] => {
 /** Classify a wind angle off the bow (signed rad, + = starboard) — delegates to the sim. */
 export const pointOfSailAt = (twaRad: number): PointOfSail => pointOfSail(twaRad)
 
+/**
+ * The points-of-sail wheel's core interaction, pure: a pointer vector from the
+ * wheel center → the wind angle off the bow + its point of sail. The marker is
+ * constrained to the rim by the caller (radius fixed); only the angle varies.
+ */
+export const windReadingFromPointer = (dx: number, dy: number): { angleRad: number; band: PointOfSail } => {
+  const angleRad = wrapAngle(svgVectorToAngle(dx, dy))
+  return { angleRad, band: pointOfSail(angleRad) }
+}
+
 /** Clamp a trim value to its range (default 0 eased .. 1 sheeted hard). */
 export const clampTrim = (value: number, min = 0, max = 1): number => clamp(value, min, max)
 
