@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import { NO_GO_HALF_ANGLE_RAD, pointOfSail, toRad } from '../../sim'
+import { bandSectors, pointOfSailAt, polarToSvg, svgVectorToAngle } from '../geometry'
+
+const C = { x: 100, y: 100 }
+const HALF_PI = Math.PI / 2
+
+describe('polarToSvg', () => {
+  // Angle 0 = straight up (bow/north); + = clockwise; SVG y grows downward.
+  it('places angle 0 straight up from center (smaller y)', () => {
+    const p = polarToSvg(0, 50, C)
+    expect(p.x).toBeCloseTo(100, 9)
+    expect(p.y).toBeCloseTo(50, 9)
+  })
+  it('places +pi/2 (clockwise) to the right / starboard (+x)', () => {
+    const p = polarToSvg(HALF_PI, 50, C)
+    expect(p.x).toBeCloseTo(150, 9)
+    expect(p.y).toBeCloseTo(100, 9)
+  })
+  it('places pi straight down', () => {
+    const p = polarToSvg(Math.PI, 50, C)
+    expect(p.x).toBeCloseTo(100, 9)
+    expect(p.y).toBeCloseTo(150, 9)
+  })
+  it('places -pi/2 to the left / port (-x)', () => {
+    const p = polarToSvg(-HALF_PI, 50, C)
+    expect(p.x).toBeCloseTo(50, 9)
+    expect(p.y).toBeCloseTo(100, 9)
+  })
+})
+
+describe('svgVectorToAngle', () => {
+  it('inverts polarToSvg across quadrants', () => {
+    for (const a of [0, HALF_PI, Math.PI * 0.75, -HALF_PI, -Math.PI * 0.5]) {
+      const p = polarToSvg(a, 50, C)
+      expect(svgVectorToAngle(p.x - C.x, p.y - C.y)).toBeCloseTo(a, 9)
+    }
+  })
+  it('maps an up vector to 0 and a right vector to +pi/2', () => {
+    expect(svgVectorToAngle(0, -10)).toBeCloseTo(0, 9)
+    expect(svgVectorToAngle(10, 0)).toBeCloseTo(HALF_PI, 9)
+  })
+})
+
+describe('bandSectors — derived by sampling the sim (single source of truth)', () => {
+  const sectors = bandSectors()
+  it('covers [0, PI] contiguously, starting at no-go', () => {
+    expect(sectors[0].band).toBe('no-go')
+    expect(sectors[0].startRad).toBe(0)
+    expect(sectors[sectors.length - 1].endRad).toBeCloseTo(Math.PI, 9)
+    for (let i = 1; i < sectors.length; i++) {
+      expect(sectors[i].startRad).toBeCloseTo(sectors[i - 1].endRad, 9)
+    }
+  })
+  it('classifies each sector midpoint as its own band (no re-implementation)', () => {
+    for (const s of sectors) {
+      expect(pointOfSail((s.startRad + s.endRad) / 2)).toBe(s.band)
+    }
+  })
+  it('puts the no-go edge at the sim NO_GO_HALF_ANGLE_RAD (within sampling resolution)', () => {
+    expect(Math.abs(sectors[0].endRad - NO_GO_HALF_ANGLE_RAD)).toBeLessThanOrEqual(toRad(0.5) + 1e-9)
+  })
+  it('produces the expected ordered bands', () => {
+    expect(sectors.map((s) => s.band)).toEqual([
+      'no-go',
+      'close-hauled',
+      'close-reach',
+      'beam-reach',
+      'broad-reach',
+      'run',
+    ])
+  })
+})
+
+describe('pointOfSailAt', () => {
+  it('delegates to the sim classifier', () => {
+    expect(pointOfSailAt(0)).toBe('no-go')
+    expect(pointOfSailAt(HALF_PI)).toBe('beam-reach')
+    expect(pointOfSailAt(Math.PI)).toBe('run')
+  })
+})
