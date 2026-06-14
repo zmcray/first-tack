@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Vector3 } from 'three'
-import { createDemoSimulator } from '../render/demoDrive'
+import { createSeededSimulator } from '../render/seedSimulator'
 import { headingToThreeYaw, simPositionToThree } from '../render/frameAdapter'
 import { createLoop } from '../render/loop'
 import { createScene } from '../render/scene'
@@ -61,7 +61,7 @@ export function SimCanvas() {
     if (!canvas) return
 
     // The sim survives a context-loss rebuild; only the GPU scene is recreated.
-    const sim = createDemoSimulator()
+    const sim = createSeededSimulator()
 
     // Feed the HUD from the live sim on its own light cadence. readouts() is
     // valid immediately (the demo sim is pre-rolled), so the instruments never
