@@ -74,6 +74,17 @@ body,
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
 }
 
+/* Mode label: names the current mode (Free Sail is the only one for now; the
+ * lessons/drills modes arrive in M2). A small coral-accent chip under the brand. */
+.hud-mode {
+  margin: 10px 0 0;
+  font-size: clamp(10px, 0.95vw, 12px);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(233, 156, 120, 0.92); /* coral accent */
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+}
+
 .hud-wind {
   position: absolute;
   left: clamp(20px, 3vw, 40px);
@@ -255,6 +266,32 @@ body,
 .hud-logbook:hover {
   background: rgba(20, 28, 30, 0.6);
   border-color: rgba(245, 237, 220, 0.5);
+}
+
+/* Relaunch: stacked just above Logbook, same pill styling. Opts into pointer
+ * events (the HUD layer is otherwise click-through). */
+.hud-relaunch {
+  position: absolute;
+  left: clamp(20px, 3vw, 40px);
+  bottom: calc(clamp(18px, 3vh, 30px) + 46px);
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  color: #f5eddc;
+  background: rgba(20, 28, 30, 0.42);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+  border: 1px solid rgba(234, 122, 134, 0.4); /* faint coral edge ties it to the helm accent */
+  border-radius: 999px;
+  padding: 9px 20px;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.hud-relaunch:hover {
+  background: rgba(60, 30, 32, 0.55);
+  border-color: rgba(234, 122, 134, 0.7);
 }
 
 /* Wind-cue toggles: a small stack of pills, bottom-right (opposite Logbook).

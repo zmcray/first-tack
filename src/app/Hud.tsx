@@ -36,16 +36,19 @@ export function Hud({
   model,
   windLayers,
   onToggleLayer,
+  onRelaunch,
 }: {
   model: HudModel
   windLayers: Record<WindLayer, boolean>
   onToggleLayer: (layer: WindLayer) => void
+  onRelaunch: () => void
 }) {
   return (
     <div className="hud">
       <header className="hud-brand">
         <h1 className="hud-wordmark">First Tack</h1>
         <p className="hud-tagline">the sailing game that teaches you to sail</p>
+        <p className="hud-mode">Free Sail</p>
       </header>
 
       {/* Wind-cue toggles. The HUD layer is pointer-events:none; this panel opts
@@ -121,6 +124,12 @@ export function Hud({
 
       <button className="hud-logbook" type="button">
         Logbook
+      </button>
+
+      {/* Relaunch: re-seed the boat to the under-sail start (start over / recover
+          from irons). Opts back into pointer events like Logbook; `R` also fires it. */}
+      <button className="hud-relaunch" type="button" onClick={onRelaunch}>
+        Relaunch
       </button>
     </div>
   )
