@@ -85,6 +85,19 @@ export interface SailForceResult {
   readonly luffing: boolean
 }
 
+/**
+ * Visual rig geometry for the renderer: signed rest angles of the spars,
+ * derived from the same boom math the force model uses (one source of truth).
+ * Lives on SimFrame, NOT on SailForceResult, so aerodynamic output and visual
+ * pose stay separate concerns. + = spar lies over the starboard side.
+ */
+export interface RigPose {
+  /** Main boom angle off centerline, signed rad (+ = over starboard). */
+  readonly mainBoomRad: number
+  /** Jib clew angle off centerline, signed rad (+ = over starboard). */
+  readonly jibBoomRad: number
+}
+
 export interface Readouts {
   readonly speedKn: number
   readonly headingDeg: number

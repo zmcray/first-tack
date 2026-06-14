@@ -26,7 +26,15 @@ export {
   type FoilProfile,
   type FoilCoeffs,
 } from './foil'
-export { sailForce, keelForce, netForces, MIN_WIND_FOR_LUFF, type NetForces } from './forces'
+export {
+  sailForce,
+  keelForce,
+  netForces,
+  boomRender,
+  boomAngleForSheet,
+  MIN_WIND_FOR_LUFF,
+  type NetForces,
+} from './forces'
 export { step, computeFrame, initialState, FIXED_DT, type SimFrame } from './integrator'
 export { DEFAULT_PARAMS } from './params'
 export {
@@ -60,6 +68,12 @@ export interface Simulator {
   /** Advance exactly n fixed steps (headless/test convenience). */
   stepN(n: number): void
   onEvent(listener: SimEventListener): () => void
+  /**
+   * The last computed SimFrame ... the render layer's single source of truth
+   * for boom pose, luffing, apparent wind. Lazily computes one if no step has
+   * run yet, so the very first render frame is never empty.
+   */
+  frame(): SimFrame
   readouts(): Readouts
 }
 
@@ -122,6 +136,9 @@ export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
     },
     onEvent(listener) {
       return telemetry.subscribe(listener)
+    },
+    frame(): SimFrame {
+      return lastFrame ?? computeFrame(state, controls, env, params)
     },
     readouts(): Readouts {
       const frame = lastFrame ?? computeFrame(state, controls, env, params)

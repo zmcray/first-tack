@@ -33,6 +33,30 @@ const foilForce = (
 }
 
 /**
+ * Boom angle limit (unsigned, off centerline) for a sheet setting. Sheet 0
+ * fully eased -> boomMaxRad; sheet 1 hard -> boomMinRad. The single source for
+ * both the aerodynamic angle of attack and the rendered boom pose.
+ */
+export const boomAngleForSheet = (sheet: number, sail: SailParams): number => {
+  const s = clamp(sheet, 0, 1)
+  return sail.boomMaxRad + (sail.boomMinRad - sail.boomMaxRad) * s
+}
+
+/**
+ * Signed boom rest angle for rendering (+ = boom over the starboard side).
+ * The boom lies to LEEWARD: apparent wind from starboard (angleRad > 0) drives
+ * the boom to port (negative), matching the sail's side force. When the sail is
+ * filled the boom sits at the sheet limit; when luffing (wind forward of the
+ * limit) it weathervanes toward the apparent-wind line (magnitude = |angle|),
+ * which stays continuous as the bow crosses the eye of the wind during a tack.
+ */
+export const boomRender = (apparent: RelativeWind, sheet: number, sail: SailParams): number => {
+  const limit = boomAngleForSheet(sheet, sail)
+  const mag = Math.min(limit, Math.abs(apparent.angleRad))
+  return -Math.sign(apparent.angleRad) * mag
+}
+
+/**
  * Sail force in body frame. The sheet maps to a boom angle limit; effective
  * angle of attack is the apparent wind angle minus the boom angle. Easing
  * past the wind luffs the sail (alpha <= 0, zero force). Heel scales the
@@ -45,8 +69,7 @@ export const sailForce = (
   rhoAir: number,
   heelRad: number,
 ): SailForceResult => {
-  const s = clamp(sheet, 0, 1)
-  const boom = sail.boomMaxRad + (sail.boomMinRad - sail.boomMaxRad) * s
+  const boom = boomAngleForSheet(sheet, sail)
   const alpha = Math.abs(apparent.angleRad) - boom
   const luffing = alpha <= LUFF_ALPHA_RAD
   if (alpha <= 0 || apparent.speed < MIN_FLOW_MS) {

@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest'
+import { boomAngleForSheet, boomRender, createSimulator, DEFAULT_PARAMS } from '../index'
+import type { RelativeWind } from '../wind'
+
+const sail = DEFAULT_PARAMS.main
+const wind = (angleRad: number): RelativeWind => ({ speed: 6, angleRad })
+
+describe('boomAngleForSheet', () => {
+  it('eases fully open at sheet 0', () => {
+    expect(boomAngleForSheet(0, sail)).toBeCloseTo(sail.boomMaxRad, 12)
+  })
+
+  it('hauls to the min angle at sheet 1', () => {
+    expect(boomAngleForSheet(1, sail)).toBeCloseTo(sail.boomMinRad, 12)
+  })
+
+  it('is monotonic: more sheet means less boom angle', () => {
+    expect(boomAngleForSheet(0.25, sail)).toBeGreaterThan(boomAngleForSheet(0.75, sail))
+  })
+
+  it('clamps out-of-range sheet inputs', () => {
+    expect(boomAngleForSheet(-1, sail)).toBeCloseTo(sail.boomMaxRad, 12)
+    expect(boomAngleForSheet(2, sail)).toBeCloseTo(sail.boomMinRad, 12)
+  })
+})
+
+describe('boomRender (signed, leeward)', () => {
+  const limit = boomAngleForSheet(0.5, sail)
+
+  it('centers the boom head-to-wind', () => {
+    expect(boomRender(wind(0), 0.5, sail)).toBeCloseTo(0, 12)
+  })
+
+  it('throws the boom to PORT (negative) when wind is from starboard', () => {
+    // filled: |angle| well past the sheet limit -> boom sits at the limit, leeward
+    const r = boomRender(wind(limit + 0.4), 0.5, sail)
+    expect(r).toBeLessThan(0)
+    expect(Math.abs(r)).toBeCloseTo(limit, 12)
+  })
+
+  it('throws the boom to STARBOARD (positive) when wind is from port', () => {
+    const r = boomRender(wind(-(limit + 0.4)), 0.5, sail)
+    expect(r).toBeGreaterThan(0)
+    expect(Math.abs(r)).toBeCloseTo(limit, 12)
+  })
+
+  it('is symmetric across the two tacks', () => {
+    expect(boomRender(wind(1.2), 0.5, sail)).toBeCloseTo(-boomRender(wind(-1.2), 0.5, sail), 12)
+  })
+
+  it('weathervanes to the apparent-wind line when luffing (angle inside the limit)', () => {
+    const pinch = limit * 0.5 // wind forward of the boom limit -> sail luffs
+    expect(Math.abs(boomRender(wind(pinch), 0.5, sail))).toBeCloseTo(pinch, 12)
+  })
+
+  it('eased boom (low sheet) swings wider than a hauled one when filled', () => {
+    const beam = wind(Math.PI / 2)
+    expect(Math.abs(boomRender(beam, 0.1, sail))).toBeGreaterThan(
+      Math.abs(boomRender(beam, 0.9, sail)),
+    )
+  })
+})
+
+describe('Simulator.frame()', () => {
+  it('lazily returns a frame with rig pose before any step', () => {
+    const sim = createSimulator()
+    const f = sim.frame()
+    expect(f.rig).toBeDefined()
+    expect(Number.isFinite(f.rig.mainBoomRad)).toBe(true)
+    expect(Number.isFinite(f.rig.jibBoomRad)).toBe(true)
+  })
+
+  it('returns the stepped frame, and rig matches the boom helper (one source of truth)', () => {
+    const sim = createSimulator({
+      initial: { heading: Math.PI / 2 },
+      env: { windFromRad: 0, windSpeedMs: 6 },
+      controls: { rudder: 0, mainSheet: 0.5, jibSheet: 0.5 },
+    })
+    sim.stepN(1)
+    const f = sim.frame()
+    expect(f.rig.mainBoomRad).toBeCloseTo(boomRender(f.apparent, 0.5, sim.params.main), 12)
+    expect(f.rig.jibBoomRad).toBeCloseTo(boomRender(f.apparent, 0.5, sim.params.jib), 12)
+  })
+
+  it('keeps the boom to leeward on a settled beam reach', () => {
+    // Heading east, wind from the north: wind is over the port bow, so the
+    // boom must lie to starboard (positive). Sail a few seconds to settle.
+    const sim = createSimulator({
+      initial: { heading: Math.PI / 2 },
+      env: { windFromRad: 0, windSpeedMs: 6 },
+      controls: { rudder: 0, mainSheet: 0.5, jibSheet: 0.5 },
+    })
+    sim.stepN(120)
+    const f = sim.frame()
+    // wind stays over the port bow (negative apparent angle)...
+    expect(f.apparent.angleRad).toBeLessThan(0)
+    // ...so the boom lies to starboard (positive), i.e. to leeward.
+    expect(f.rig.mainBoomRad).toBeGreaterThan(0)
+  })
+})

@@ -1,111 +1,200 @@
+/*
+ * Minimal full-bleed reset. The simulator canvas IS the page for now; lesson and
+ * logbook surfaces (M2+) bring their own type and layout. Background is Tar
+ * (DESIGN.md) ... never pure black ... so any pre-render frame reads intentional.
+ */
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
+html,
+body,
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #1c2422; /* Tar */
+}
+
+.sim-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.sim-canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  /* Let pointer drags orbit the camera instead of triggering browser gestures. */
+  touch-action: none;
+}
+
+/*
+ * Free-sail HUD (freesail mockup). The layer never eats pointer events ... camera
+ * drags pass through ... except the Logbook control, which opts back in. Type is
+ * an elegant serif wordmark over warm "instrument" readouts; everything carries a
+ * soft shadow so it stays legible over both the bright sky and the dark water.
+ */
+.hud {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  user-select: none;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.hud-brand {
+  position: absolute;
+  top: clamp(20px, 3vh, 34px);
+  left: clamp(20px, 3vw, 40px);
+}
+
+.hud-wordmark {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  font-size: clamp(22px, 2.6vw, 34px);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  /* Warm cream so the wordmark stays legible over the dark upper sky as the
+   *  composition shifts; a soft dark shadow carries it over bright areas too. */
+  color: #f1ead7;
+  text-shadow: 0 1px 16px rgba(0, 0, 0, 0.5);
+}
+
+.hud-tagline {
+  margin: 6px 0 0;
+  font-size: clamp(10px, 1vw, 12.5px);
+  font-style: italic;
+  letter-spacing: 0.03em;
+  color: rgba(241, 234, 215, 0.78);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+}
+
+.hud-wind {
+  position: absolute;
+  left: clamp(20px, 3vw, 40px);
+  top: 39%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-wind-arrow {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: #ea9a72; /* coral accent */
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55));
+  transition: transform 0.5s ease;
+}
+
+.hud-wind-label {
+  font-size: clamp(11px, 1.05vw, 13px);
+  letter-spacing: 0.08em;
+  font-style: italic;
+  color: #ea9a72; /* coral accent */
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+}
+
+.hud-readouts {
+  position: absolute;
+  right: clamp(22px, 3vw, 44px);
+  top: 33%;
   display: flex;
   flex-direction: column;
-  box-sizing: border-box;
+  align-items: flex-end;
+  gap: 14px;
 }
 
-body {
-  margin: 0;
+.hud-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
+.hud-stat-label {
+  font-size: 11px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: rgba(233, 156, 120, 0.82); /* coral annotation accent (mockup) */
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
+}
+
+.hud-stat-value {
+  font-family: Georgia, 'Times New Roman', serif;
   font-weight: 500;
-  color: var(--text-h);
+  font-style: italic; /* hand-annotation feel from the mockup */
+  font-size: clamp(20px, 2.1vw, 28px);
+  color: #ea9a72; /* coral */
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
+.hud-stat-unit {
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: rgba(233, 156, 120, 0.82);
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+.hud-trim {
+  position: absolute;
+  right: clamp(22px, 3vw, 44px);
+  bottom: clamp(20px, 3vh, 32px);
+  font-size: clamp(11px, 1.05vw, 13px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(233, 156, 120, 0.9); /* coral */
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+.hud-compass {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 300px;
+  opacity: 0.55;
+}
+
+.hud-compass .tick {
+  stroke: rgba(244, 236, 214, 0.55);
+  stroke-width: 1;
+}
+
+.hud-compass .tick-major {
+  stroke: rgba(233, 156, 120, 0.8); /* coral accent on the long ticks */
+  stroke-width: 1.4;
+}
+
+.hud-logbook {
+  position: absolute;
+  left: clamp(20px, 3vw, 40px);
+  bottom: clamp(18px, 3vh, 30px);
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  color: #f5eddc;
+  background: rgba(20, 28, 30, 0.42);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+  border: 1px solid rgba(245, 237, 220, 0.28);
+  border-radius: 999px;
+  padding: 9px 20px;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.hud-logbook:hover {
+  background: rgba(20, 28, 30, 0.6);
+  border-color: rgba(245, 237, 220, 0.5);
 }

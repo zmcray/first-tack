@@ -1,0 +1,155 @@
+import { useEffect, useRef, useState } from 'react'
+import { Vector3 } from 'three'
+import { createDemoSimulator } from '../render/demoDrive'
+import { headingToThreeYaw, simPositionToThree } from '../render/frameAdapter'
+import { createLoop } from '../render/loop'
+import { createScene } from '../render/scene'
+import { Hud, type HudModel } from './Hud'
+
+/** HUD refresh cadence (ms). Decoupled from the 60fps render loop ... the
+ *  instruments only need to read smoothly, not every frame, and a lighter
+ *  React cadence keeps re-renders off the rAF path. */
+const HUD_INTERVAL_MS = 120
+
+/** Drag sensitivity: radians of orbit per pixel of pointer movement. */
+const ORBIT_SENS = 0.005
+
+/**
+ * The single React component that owns the Three.js renderer. Everything below
+ * is imperative; React's only jobs are to give us a canvas and to tell us when
+ * to tear down.
+ *
+ * Hardened for two lifecycles:
+ *  - StrictMode double-mount (dev): the effect mounts, the cleanup disposes
+ *    fully, then it mounts again. Without the complete dispose path this would
+ *    run two rAF loops driving one sim at double speed.
+ *  - WebGL context loss (prod): on `webglcontextlost` the loop stops; on
+ *    `webglcontextrestored` the scene is rebuilt through the same dispose+init
+ *    path (Water.js render targets do not survive restoration in place), so a
+ *    GPU reset never leaves a permanently black ocean.
+ *
+ * Input here is camera INSPECTION only (drag-orbit, scroll-zoom). Sailing
+ * controls (rudder, sheets) are MCR-170 and deliberately absent.
+ */
+export function SimCanvas() {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [hud, setHud] = useState<HudModel | null>(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+
+    // The sim survives a context-loss rebuild; only the GPU scene is recreated.
+    const sim = createDemoSimulator()
+
+    // Feed the HUD from the live sim on its own light cadence. readouts() is
+    // valid immediately (the demo sim is pre-rolled), so the instruments never
+    // flash empty.
+    const pushHud = (): void => {
+      const r = sim.readouts()
+      setHud({
+        speedKn: r.speedKn,
+        headingDeg: r.headingDeg,
+        twsKn: r.twsKn,
+        twaDeg: r.twaDeg,
+        mainEasePct: (1 - sim.controls.mainSheet) * 100,
+      })
+    }
+    pushHud()
+    const hudTimer = window.setInterval(pushHud, HUD_INTERVAL_MS)
+    // Camera seed pose read from the CURRENT sim state. Used at mount AND re-read
+    // on every rebuild, so a context-restore after the boat has sailed reseeds
+    // the camera where the boat actually is ... not a frozen mount snapshot.
+    const poseNow = (): { pos: Vector3; yaw: number } => {
+      const [px, , pz] = simPositionToThree(sim.state.pos)
+      return { pos: new Vector3(px, 0, pz), yaw: headingToThreeYaw(sim.state.heading) }
+    }
+
+    const seed = poseNow()
+    let handles = createScene(canvas, seed.pos, seed.yaw)
+    let loop = createLoop(sim, handles)
+    handles.resize(window.innerWidth, window.innerHeight)
+    loop.start()
+
+    const rebuild = (): void => {
+      loop.stop()
+      handles.dispose()
+      const here = poseNow() // live pose, not the stale mount seed
+      handles = createScene(canvas, here.pos, here.yaw)
+      loop = createLoop(sim, handles)
+      handles.resize(window.innerWidth, window.innerHeight)
+      loop.start()
+    }
+
+    const onResize = (): void => handles.resize(window.innerWidth, window.innerHeight)
+    const onContextLost = (e: Event): void => {
+      e.preventDefault() // required, or the context never fires `restored`
+      loop.stop()
+    }
+    const onContextRestored = (): void => rebuild()
+
+    // Camera-inspection input.
+    let dragging = false
+    let lastX = 0
+    let lastY = 0
+    const onPointerDown = (e: PointerEvent): void => {
+      dragging = true
+      lastX = e.clientX
+      lastY = e.clientY
+      handles.cameraRig.beginOrbit()
+      canvas.setPointerCapture(e.pointerId)
+    }
+    const onPointerMove = (e: PointerEvent): void => {
+      if (!dragging) return
+      const dx = e.clientX - lastX
+      const dy = e.clientY - lastY
+      lastX = e.clientX
+      lastY = e.clientY
+      handles.cameraRig.updateOrbit(-dx * ORBIT_SENS, -dy * ORBIT_SENS)
+    }
+    // Shared by pointerup AND pointercancel: the browser fires pointercancel
+    // (not pointerup) when it takes over a gesture ... an OS edge-swipe, palm
+    // rejection, a context menu. Without handling it, `dragging` would stay true
+    // forever and the camera would freeze in orbit while the boat sailed away.
+    const finishDrag = (e: PointerEvent): void => {
+      if (!dragging) return
+      dragging = false
+      handles.cameraRig.endOrbit()
+      if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
+    }
+    const onWheel = (e: WheelEvent): void => {
+      e.preventDefault()
+      handles.cameraRig.zoom(e.deltaY)
+    }
+
+    window.addEventListener('resize', onResize)
+    canvas.addEventListener('webglcontextlost', onContextLost)
+    canvas.addEventListener('webglcontextrestored', onContextRestored)
+    canvas.addEventListener('pointerdown', onPointerDown)
+    canvas.addEventListener('pointermove', onPointerMove)
+    canvas.addEventListener('pointerup', finishDrag)
+    canvas.addEventListener('pointercancel', finishDrag)
+    canvas.addEventListener('wheel', onWheel, { passive: false })
+
+    return () => {
+      loop.stop()
+      clearInterval(hudTimer)
+      window.removeEventListener('resize', onResize)
+      canvas.removeEventListener('webglcontextlost', onContextLost)
+      canvas.removeEventListener('webglcontextrestored', onContextRestored)
+      canvas.removeEventListener('pointerdown', onPointerDown)
+      canvas.removeEventListener('pointermove', onPointerMove)
+      canvas.removeEventListener('pointerup', finishDrag)
+      canvas.removeEventListener('pointercancel', finishDrag)
+      canvas.removeEventListener('wheel', onWheel)
+      handles.dispose()
+    }
+  }, [])
+
+  return (
+    <div className="sim-root">
+      <canvas ref={canvasRef} className="sim-canvas" />
+      {hud && <Hud model={hud} />}
+    </div>
+  )
+}
