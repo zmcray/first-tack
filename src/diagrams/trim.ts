@@ -21,7 +21,9 @@ const LUFF_GRACE_RAD = toRad(12)
 
 /** Boom angle (rad off centerline) for a trim value: 0 = fully eased, 1 = hard. */
 export const boomAngleForTrim = (trim: number): number => {
-  const t = clamp(trim, 0, 1)
+  // A non-finite trim (e.g. a malformed lesson prop) falls back to fully eased
+  // rather than poisoning the SVG coords with NaN.
+  const t = Number.isFinite(trim) ? clamp(trim, 0, 1) : 0
   return BOOM_MAX_RAD + (BOOM_MIN_RAD - BOOM_MAX_RAD) * t
 }
 
@@ -32,7 +34,20 @@ export const boomAngleForTrim = (trim: number): number => {
  * otherwise. Sign-independent (port = starboard).
  */
 export const sailState = (windAngleRad: number, trim: number): SailState => {
+  if (!Number.isFinite(windAngleRad)) return 'luffing' // malformed input → safe (not-drawing) state
   const wind = Math.abs(windAngleRad)
   if (wind < NO_GO_HALF_ANGLE_RAD) return 'luffing' // in irons — can't fill at any trim
   return boomAngleForTrim(trim) > wind - LUFF_GRACE_RAD ? 'luffing' : 'attached'
+}
+
+/**
+ * Leeward side the boom swings to for a wind angle off the bow: -1 = port,
+ * +1 = starboard, 0 = centered. Wind from starboard (+) pushes the boom to
+ * port; head-to-wind (inside the no-go zone) there is no leeward side, so the
+ * boom flogs on the centerline. Sign math is quarantined + unit-tested here —
+ * the project's named bug class.
+ */
+export const boomSideForWind = (windAngleRad: number): -1 | 0 | 1 => {
+  if (!Number.isFinite(windAngleRad) || Math.abs(windAngleRad) < NO_GO_HALF_ANGLE_RAD) return 0
+  return windAngleRad > 0 ? -1 : 1
 }

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { NO_GO_HALF_ANGLE_RAD, type PointOfSail } from '../sim'
+import { NO_GO_HALF_ANGLE_RAD, pointOfSail, type PointOfSail } from '../sim'
 import { bandSectors, type Point, polarToSvg, windReadingFromPointer } from './geometry'
 
 /**
@@ -16,6 +16,8 @@ const CENTER: Point = { x: SIZE / 2, y: SIZE / 2 }
 const RIM = 104
 const SECTOR_OUTER = 96
 const SECTOR_INNER = 26
+/** Pointer-to-center distance (px²) below which the angle is ill-defined (atan2(0,0)). */
+const CENTER_DEADZONE_SQ = 12 * 12
 
 /** Muted maritime fills per point of sail (matches the M1 palette family). */
 const BAND_FILL: Record<PointOfSail, string> = {
@@ -59,7 +61,9 @@ export function PointsOfSailWheel({
   const dragging = useRef(false)
 
   const sectors = bandSectors()
-  const reading = windReadingFromPointer(...windVector(windRad))
+  // windRad is already the exact wind angle; classify it straight through the
+  // sim (single source of truth) rather than round-tripping via an SVG vector.
+  const band = pointOfSail(windRad)
   const marker = polarToSvg(windRad, RIM, CENTER)
 
   const updateFromEvent = (e: { clientX: number; clientY: number }): void => {
@@ -70,21 +74,33 @@ export function PointsOfSailWheel({
     // angle is scale-independent. windReadingFromPointer maps it to an angle.
     const dx = e.clientX - (rect.left + rect.width / 2)
     const dy = e.clientY - (rect.top + rect.height / 2)
+    // Near the hub the angle is ill-defined (atan2(0,0) snaps to dead-astern);
+    // ignore updates inside a small deadzone so the marker doesn't jump.
+    if (dx * dx + dy * dy < CENTER_DEADZONE_SQ) return
     setWindRad(windReadingFromPointer(dx, dy).angleRad)
   }
 
   const onPointerDown = (e: React.PointerEvent): void => {
-    if (readOnly) return
+    if (readOnly || e.button !== 0) return // primary button only
     dragging.current = true
     svgRef.current?.setPointerCapture(e.pointerId)
     updateFromEvent(e)
   }
   const onPointerMove = (e: React.PointerEvent): void => {
-    if (dragging.current) updateFromEvent(e)
+    if (!dragging.current) return
+    if (e.buttons === 0) {
+      dragging.current = false // missed the pointerup — recover rather than drag button-less
+      return
+    }
+    updateFromEvent(e)
   }
   const onPointerUp = (e: React.PointerEvent): void => {
     dragging.current = false
     if (svgRef.current?.hasPointerCapture(e.pointerId)) svgRef.current.releasePointerCapture(e.pointerId)
+  }
+  // Capture can drop without a pointerup (OS gesture, context menu); never get stuck.
+  const onLostPointerCapture = (): void => {
+    dragging.current = false
   }
 
   return (
@@ -94,18 +110,19 @@ export function PointsOfSailWheel({
         className={`pos-wheel${readOnly ? '' : ' is-interactive'}`}
         viewBox={`0 0 ${SIZE} ${SIZE}`}
         role="img"
-        aria-label={`Points of sail wheel. Wind is a ${BAND_LABEL[reading.band]}.`}
+        aria-label={`Points of sail wheel. Wind is a ${BAND_LABEL[band]}.`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onLostPointerCapture={onLostPointerCapture}
       >
         {/* Band sectors, drawn on both the starboard (+) and port (-) halves. */}
         {sectors.flatMap((s) =>
           [1, -1].map((side) => {
             const a0 = side === 1 ? s.startRad : -s.endRad
             const a1 = side === 1 ? s.endRad : -s.startRad
-            const active = s.band === reading.band
+            const active = s.band === band
             return (
               <path
                 key={`${s.band}-${side}`}
@@ -131,15 +148,9 @@ export function PointsOfSailWheel({
         <circle cx={marker.x} cy={marker.y} r={9} className="pos-wind-marker" />
 
         <text x={CENTER.x} y={SIZE - 10} className="pos-label" textAnchor="middle">
-          {BAND_LABEL[reading.band]}
+          {BAND_LABEL[band]}
         </text>
       </svg>
     </figure>
   )
-}
-
-/** A representative SVG vector for a wind angle (for the read-back label). */
-function windVector(angleRad: number): [number, number] {
-  const p = polarToSvg(angleRad, RIM, CENTER)
-  return [p.x - CENTER.x, p.y - CENTER.y]
 }

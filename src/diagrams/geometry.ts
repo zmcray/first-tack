@@ -1,4 +1,4 @@
-import { clamp, pointOfSail, toRad, wrapAngle, type PointOfSail } from '../sim'
+import { pointOfSail, toRad, wrapAngle, type PointOfSail } from '../sim'
 
 /**
  * Pure geometry + angle helpers shared by the lesson diagrams. All angle math
@@ -43,24 +43,41 @@ export interface BandSector {
  * with the boat the learner sails — change a sim threshold and the sectors move,
  * with nothing re-hardcoded here. Mirror across the centerline for the port half.
  */
+/**
+ * Refine a detected band boundary to the exact sim crossing. `lo` classifies as
+ * `band` and `hi` does not; bisect to the angle where `pointOfSail` leaves
+ * `band`. Without this, the sector edge lands on the coarse sampling grid and
+ * can sit up to `stepRad` past the true threshold — enough to desync the
+ * painted wedge from the marker's (sim-exact) label near a band boundary.
+ */
+const refineBoundary = (lo: number, hi: number, band: PointOfSail): number => {
+  for (let k = 0; k < 40; k++) {
+    const mid = (lo + hi) / 2
+    if (pointOfSail(mid) === band) lo = mid
+    else hi = mid
+  }
+  return hi
+}
+
 export const bandSectors = (stepRad: number = toRad(0.5)): BandSector[] => {
   const sectors: BandSector[] = []
   let start = 0
   let band = pointOfSail(0)
+  let prev = 0
   for (let a = stepRad; a <= Math.PI + 1e-9; a += stepRad) {
-    const here = pointOfSail(Math.min(a, Math.PI))
+    const angle = Math.min(a, Math.PI)
+    const here = pointOfSail(angle)
     if (here !== band) {
-      sectors.push({ band, startRad: start, endRad: a })
-      start = a
+      const edge = refineBoundary(prev, angle, band)
+      sectors.push({ band, startRad: start, endRad: edge })
+      start = edge
       band = here
     }
+    prev = angle
   }
   sectors.push({ band, startRad: start, endRad: Math.PI })
   return sectors
 }
-
-/** Classify a wind angle off the bow (signed rad, + = starboard) — delegates to the sim. */
-export const pointOfSailAt = (twaRad: number): PointOfSail => pointOfSail(twaRad)
 
 /**
  * The points-of-sail wheel's core interaction, pure: a pointer vector from the
@@ -71,8 +88,3 @@ export const windReadingFromPointer = (dx: number, dy: number): { angleRad: numb
   const angleRad = wrapAngle(svgVectorToAngle(dx, dy))
   return { angleRad, band: pointOfSail(angleRad) }
 }
-
-/** Clamp a trim value to its range (default 0 eased .. 1 sheeted hard). */
-export const clampTrim = (value: number, min = 0, max = 1): number => clamp(value, min, max)
-
-export { clamp, wrapAngle, type PointOfSail }

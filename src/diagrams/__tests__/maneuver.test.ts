@@ -44,4 +44,20 @@ describe('maneuver frame data', () => {
     const headings = JIBE.frames.map((f) => Math.abs(f.headingDeg))
     expect(Math.max(...headings)).toBeGreaterThanOrEqual(170) // a frame near dead-downwind
   })
+
+  it('the boom-crossing (centered) frame sits at the through-the-wind heading, not before it', () => {
+    for (const { maneuver, through } of [
+      { maneuver: TACK, through: 0 }, // head to wind
+      { maneuver: JIBE, through: 180 }, // dead downwind
+    ]) {
+      const centers = maneuver.frames.filter((f) => f.boomSide === 'center')
+      expect(centers).toHaveLength(1)
+      // the centered frame must be the one whose heading is closest to `through` —
+      // guards against an authored typo that flips a side at the wrong heading.
+      const closest = maneuver.frames.reduce((a, b) =>
+        Math.abs(Math.abs(b.headingDeg) - through) < Math.abs(Math.abs(a.headingDeg) - through) ? b : a,
+      )
+      expect(closest.boomSide).toBe('center')
+    }
+  })
 })

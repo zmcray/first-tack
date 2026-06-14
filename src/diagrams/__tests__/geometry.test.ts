@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { NO_GO_HALF_ANGLE_RAD, pointOfSail, toRad } from '../../sim'
-import { bandSectors, pointOfSailAt, polarToSvg, svgVectorToAngle, windReadingFromPointer } from '../geometry'
+import { NO_GO_HALF_ANGLE_RAD, pointOfSail } from '../../sim'
+import { bandSectors, polarToSvg, svgVectorToAngle, windReadingFromPointer } from '../geometry'
 
 const C = { x: 100, y: 100 }
 const HALF_PI = Math.PI / 2
@@ -31,7 +31,7 @@ describe('polarToSvg', () => {
 
 describe('svgVectorToAngle', () => {
   it('inverts polarToSvg across quadrants', () => {
-    for (const a of [0, HALF_PI, Math.PI * 0.75, -HALF_PI, -Math.PI * 0.5]) {
+    for (const a of [0, HALF_PI, Math.PI * 0.75, -HALF_PI, -Math.PI * 0.75]) {
       const p = polarToSvg(a, 50, C)
       expect(svgVectorToAngle(p.x - C.x, p.y - C.y)).toBeCloseTo(a, 9)
     }
@@ -57,8 +57,16 @@ describe('bandSectors — derived by sampling the sim (single source of truth)',
       expect(pointOfSail((s.startRad + s.endRad) / 2)).toBe(s.band)
     }
   })
-  it('puts the no-go edge at the sim NO_GO_HALF_ANGLE_RAD (within sampling resolution)', () => {
-    expect(Math.abs(sectors[0].endRad - NO_GO_HALF_ANGLE_RAD)).toBeLessThanOrEqual(toRad(0.5) + 1e-9)
+  it('pins the no-go edge to the exact sim NO_GO_HALF_ANGLE_RAD (boundary refined, not just sampled)', () => {
+    expect(sectors[0].endRad).toBeCloseTo(NO_GO_HALF_ANGLE_RAD, 6)
+  })
+  it('pins every interior sector edge to the exact sim crossing (painted wedge agrees with the label)', () => {
+    const EPS = 1e-4
+    for (let i = 0; i < sectors.length - 1; i++) {
+      const edge = sectors[i].endRad
+      expect(pointOfSail(edge - EPS)).toBe(sectors[i].band)
+      expect(pointOfSail(edge + EPS)).toBe(sectors[i + 1].band)
+    }
   })
   it('produces the expected ordered bands', () => {
     expect(sectors.map((s) => s.band)).toEqual([
@@ -69,14 +77,6 @@ describe('bandSectors — derived by sampling the sim (single source of truth)',
       'broad-reach',
       'run',
     ])
-  })
-})
-
-describe('pointOfSailAt', () => {
-  it('delegates to the sim classifier', () => {
-    expect(pointOfSailAt(0)).toBe('no-go')
-    expect(pointOfSailAt(HALF_PI)).toBe('beam-reach')
-    expect(pointOfSailAt(Math.PI)).toBe('run')
   })
 })
 

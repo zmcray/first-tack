@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { toRad } from '../sim'
-import { boomAngleForTrim, sailState } from './trim'
+import { boomAngleForTrim, boomSideForWind, sailState } from './trim'
 
 /**
  * Live trim diagram: a top-down boat (bow up) with a sail the learner trims via
@@ -30,13 +30,14 @@ export function TrimDiagram({
   const state = sailState(windAngleRad, trim)
   const luffing = state === 'luffing'
   const boom = boomAngleForTrim(trim)
-  // Leeward is the side away from the wind: wind from starboard (+) → boom to port (-x).
-  const side = windAngleRad >= 0 ? -1 : 1
+  // Leeward sign (port/starboard/centered) is the quarantined, tested sign math.
+  const side = boomSideForWind(windAngleRad)
   // Boom extends aft (down, +y) from the mast, swung out toward leeward by `boom`.
-  const tip = {
-    x: MAST.x + side * BOOM_LEN * Math.sin(boom),
-    y: MAST.y + BOOM_LEN * Math.cos(boom),
-  }
+  // In irons (side 0) there is no leeward side, so it flogs straight aft.
+  const tip =
+    side === 0
+      ? { x: MAST.x, y: MAST.y + BOOM_LEN }
+      : { x: MAST.x + side * BOOM_LEN * Math.sin(boom), y: MAST.y + BOOM_LEN * Math.cos(boom) }
   // A wind arrow coming FROM the wind direction toward the boat (top of the diagram).
   const windFrom = {
     x: W / 2 + 90 * Math.sin(windAngleRad),
@@ -48,7 +49,7 @@ export function TrimDiagram({
       <svg className="trim-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Trim diagram. The sail is ${state}.`}>
         {/* Wind arrow: from the wind's direction in toward the boat. */}
         <line className="trim-wind-arrow" x1={windFrom.x} y1={windFrom.y} x2={W / 2} y2={H / 2} />
-        <circle cx={windFrom.x} cy={windFrom.y} r={3} fill="#ea7a86" />
+        <circle className="diagram-wind-cue" cx={windFrom.x} cy={windFrom.y} r={3} />
 
         {/* Hull, bow up. */}
         <polygon

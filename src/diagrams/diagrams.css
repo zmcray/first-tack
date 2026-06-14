@@ -12,7 +12,6 @@
   --sailcloth: #f5eddc;
   --nogo: #d94f46;
   --ink: #16222e;
-  --line: rgba(22, 34, 46, 0.55);
   --muted: rgba(22, 34, 46, 0.45);
   font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--ink);
@@ -23,6 +22,12 @@
   display: inline-flex;
   flex-direction: column;
   align-items: center;
+}
+
+/* Coral wind cue (marker dot / "wind" label), routed through the one --coral
+ * token so an M1 palette reconciliation only has to touch one definition. */
+.diagram-wind-cue {
+  fill: var(--coral);
 }
 
 /* --- Points-of-sail wheel --- */

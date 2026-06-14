@@ -25,7 +25,9 @@ export function ManeuverStepper({
   maneuver: Maneuver
   initialFrame?: number
 }) {
-  const [i, setI] = useState(initialFrame)
+  // Clamp the initial index — it's the one entry point not already bounded by
+  // the disabled prev/next buttons (a lesson could pass an out-of-range frame).
+  const [i, setI] = useState(() => stepFrame(initialFrame, 0, maneuver.frames.length))
   const frame = maneuver.frames[i]
   const tip = boomTip(frame.boomSide)
 
@@ -34,7 +36,7 @@ export function ManeuverStepper({
       <svg className="stepper-svg" viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={`${maneuver.name}, step ${i + 1} of ${maneuver.frames.length}: ${frame.caption}`}>
         {/* Wind, fixed from the top. */}
         <line className="trim-wind-arrow" x1={C} y1={10} x2={C} y2={34} />
-        <text x={C} y={8} textAnchor="middle" fontSize={9} fill="#ea7a86">wind</text>
+        <text className="diagram-wind-cue" x={C} y={8} textAnchor="middle" fontSize={9}>wind</text>
 
         {/* Boat rotated by the frame heading; boom on the leeward side. */}
         <g transform={`rotate(${frame.headingDeg} ${C} ${C})`}>
