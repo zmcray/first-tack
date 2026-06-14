@@ -51,12 +51,17 @@ export const heelToThreeRoll = (heel: number): number => 0 - heel
 
 /**
  * Wind FROM-direction (compass rad, 0 = from north, + clockwise) to a three yaw
- * about +Y for a WORLD-anchored cue whose local forward is -Z. The wind's FROM
- * azimuth lives in the same convention as boat heading, so it maps to a three
- * yaw exactly as headingToThreeYaw does: a -Z-forward object rotated by -windFrom
- * points back toward where the wind comes from. Used to aim the no-go wedge and
- * the true-wind arrow (both heading-independent — they show world direction).
- * Kept distinct from headingToThreeYaw so the wind-cue intent is explicit and
+ * about +Y for a WORLD-anchored cue. The wind's FROM azimuth lives in the same
+ * convention as boat heading, so it maps to a three yaw exactly as
+ * headingToThreeYaw does. Both heading-independent wind cues use this single
+ * helper; which way the cue points is decided by ITS geometry's forward axis,
+ * NOT by this function:
+ *   - the no-go wedge's bisector is built along local -Z, so this yaw aims it
+ *     AT the wind source (upwind);
+ *   - the true-wind arrow's tip is built along local +Z, so the same yaw points
+ *     it DOWNWIND (flying with the wind).
+ * Do not "fix" one consumer by negating here ... that flips the other 180°. Kept
+ * distinct from headingToThreeYaw so the wind-cue intent is explicit and
  * independently tested. `0 - n` keeps a zero input at +0, never -0.
  */
 export const windFromToThreeYaw = (windFromRad: number): number => 0 - windFromRad

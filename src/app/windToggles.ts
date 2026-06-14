@@ -13,3 +13,14 @@ export const WIND_LAYERS: ReadonlyArray<{ readonly layer: WindLayer; readonly la
   { layer: 'telltales', label: 'Telltales' },
   { layer: 'particles', label: 'Wind field' },
 ]
+
+/**
+ * Pure toggle reducer: flip one layer, return the next state. Extracted from the
+ * SimCanvas handler so the flip is unit-testable and so the React state updater
+ * stays pure (the imperative windViz.setLayer side effect lives in the handler,
+ * not inside setState ... which StrictMode double-invokes).
+ */
+export const toggleWindLayer = (
+  current: Record<WindLayer, boolean>,
+  layer: WindLayer,
+): Record<WindLayer, boolean> => ({ ...current, [layer]: !current[layer] })

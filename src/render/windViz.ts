@@ -97,7 +97,17 @@ export const createWindViz = (scene: Scene, rig: BoatRig): WindVizHandles => {
       return on[layer]
     },
     dispose() {
-      for (const cue of cues) cue.dispose()
+      // Isolate each cue: one cue's dispose() throwing must not strand the
+      // others' GPU resources, nor abort the scene.ts dispose sweep that runs
+      // after this (windViz.dispose is the first step there). Freeing the
+      // particle Points system is the whole reason this seam exists.
+      for (const cue of cues) {
+        try {
+          cue.dispose()
+        } catch (err) {
+          console.error('windViz: a wind cue failed to dispose', err)
+        }
+      }
     },
   }
 }

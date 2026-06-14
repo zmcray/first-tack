@@ -199,10 +199,10 @@ export const RENDER_PARAMS = {
       apparentColor: 0xea7a86, // coral ... the apparent wind (ties to telltales)
     },
     telltale: {
-      /** Kick-up angle (deg) the streamer lifts to when the sail is luffing. */
+      /** Kick-up angle (deg) the streamer lifts to when the sail is luffing. The
+       *  streamers ride the boom/jib, so they already stream aft along the trimmed
+       *  sail; this is the only sim-driven motion the cue adds. */
       luffLiftDeg: 42,
-      /** Fraction of the apparent-wind angle the streamer yaws toward when flying. */
-      streamFactor: 0.45,
     },
     wedge: {
       /** Radius (m) of the no-go sector fanning upwind from the boat. */

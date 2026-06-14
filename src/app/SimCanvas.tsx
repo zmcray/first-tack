@@ -6,6 +6,7 @@ import { createLoop } from '../render/loop'
 import { createScene } from '../render/scene'
 import { DEFAULT_WIND_LAYERS, type WindLayer, type WindVizHandles } from '../render/windViz'
 import { Hud, type HudModel } from './Hud'
+import { toggleWindLayer } from './windToggles'
 
 /** HUD refresh cadence (ms). Decoupled from the 60fps render loop ... the
  *  instruments only need to read smoothly, not every frame, and a lighter
@@ -45,12 +46,14 @@ export function SimCanvas() {
   const layersRef = useRef(windLayers)
 
   const toggleLayer = useCallback((layer: WindLayer) => {
-    setWindLayers((prev) => {
-      const next = { ...prev, [layer]: !prev[layer] }
-      layersRef.current = next
-      vizRef.current?.setLayer(layer, next[layer])
-      return next
-    })
+    // Compute next from the ref (kept in lockstep with state), do the imperative
+    // mirror once, then set state with a plain value. The setState updater stays
+    // pure ... StrictMode double-invokes updaters, which would double-fire the
+    // imperative setLayer if it lived inside one.
+    const next = toggleWindLayer(layersRef.current, layer)
+    layersRef.current = next
+    vizRef.current?.setLayer(layer, next[layer])
+    setWindLayers(next)
   }, [])
 
   useEffect(() => {

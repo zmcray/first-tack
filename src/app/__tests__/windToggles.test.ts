@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_WIND_LAYERS, type WindLayer } from '../../render/windViz'
-import { WIND_LAYERS } from '../windToggles'
+import { toggleWindLayer, WIND_LAYERS } from '../windToggles'
 
 const ALL_LAYERS: WindLayer[] = ['wedge', 'arrows', 'telltales', 'particles']
 
@@ -22,5 +22,15 @@ describe('wind toggle panel wiring', () => {
       arrows: false,
       particles: false,
     })
+  })
+
+  it('toggleWindLayer flips exactly one layer purely (input untouched, reversible)', () => {
+    const next = toggleWindLayer(DEFAULT_WIND_LAYERS, 'arrows')
+    expect(next.arrows).toBe(true) // flipped on
+    expect(next.wedge).toBe(DEFAULT_WIND_LAYERS.wedge) // others untouched
+    expect(next.telltales).toBe(DEFAULT_WIND_LAYERS.telltales)
+    expect(next.particles).toBe(DEFAULT_WIND_LAYERS.particles)
+    expect(DEFAULT_WIND_LAYERS.arrows).toBe(false) // input not mutated
+    expect(toggleWindLayer(next, 'arrows').arrows).toBe(false) // flipping twice restores
   })
 })

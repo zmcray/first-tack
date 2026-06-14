@@ -10,6 +10,7 @@ import type { WindCue } from '../windViz'
  */
 export const wrapParticleZ = (z: number, fieldRadiusM: number): number => {
   const span = 2 * fieldRadiusM
+  if (span <= 0) return z // degenerate field: don't divide by zero into NaN
   return ((((z + fieldRadiusM) % span) + span) % span) - fieldRadiusM
 }
 
@@ -74,11 +75,16 @@ export const createWindParticlesCue = (scene: Scene): WindCue => {
     },
     update(dt, _frame, env, boatPos) {
       const deltaZ = env.windSpeedMs * P.speedScale * dt
-      for (let i = 0; i < P.count; i++) {
-        const zi = i * 3 + 2
-        positions[zi] = wrapParticleZ(positions[zi] + deltaZ, R)
+      // Guard the advance: a non-finite drift (a bad/NaN env from a future gust
+      // model) would write NaN into the buffer, and NaN + anything stays NaN, so
+      // one bad frame would poison the pool permanently. Skip the advance instead.
+      if (Number.isFinite(deltaZ)) {
+        for (let i = 0; i < P.count; i++) {
+          const zi = i * 3 + 2
+          positions[zi] = wrapParticleZ(positions[zi] + deltaZ, R)
+        }
+        attr.needsUpdate = true
       }
-      attr.needsUpdate = true
       points.position.set(boatPos.x, 0, boatPos.z)
       points.rotation.y = windFromToThreeYaw(env.windFromRad)
     },

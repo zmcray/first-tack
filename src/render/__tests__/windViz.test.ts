@@ -40,6 +40,20 @@ describe('createWindViz', () => {
     viz.dispose()
   })
 
+  it('drives each cue object visibility from the layer state', () => {
+    const scene = new Scene()
+    const viz = createWindViz(scene, createProceduralSloop())
+    const wedge = scene.getObjectByName('no-go-wedge')!
+    const particles = scene.getObjectByName('wind-particles')!
+    expect(wedge.visible).toBe(true) // wedge default on
+    expect(particles.visible).toBe(false) // particles default off
+    viz.setLayer('wedge', false)
+    viz.setLayer('particles', true)
+    expect(wedge.visible).toBe(false)
+    expect(particles.visible).toBe(true)
+    viz.dispose()
+  })
+
   it('update does not throw on a real sim frame', () => {
     const viz = createWindViz(new Scene(), createProceduralSloop())
     const { frame, env } = freshFrame()

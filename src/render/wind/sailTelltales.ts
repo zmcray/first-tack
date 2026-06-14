@@ -1,6 +1,5 @@
 import type { Object3D } from 'three'
 import { toRad } from '../../sim'
-import { apparentBowAngleToLocalYaw } from '../frameAdapter'
 import { RENDER_PARAMS } from '../renderParams'
 import type { BoatRig } from '../boat/rigContract'
 import type { WindCue } from '../windViz'
@@ -8,21 +7,22 @@ import type { WindCue } from '../windViz'
 /**
  * Sim-driven sail telltales. The procedural sloop places small coral streamers
  * (named 'telltale') on the main and jib; this cue animates the ones it finds
- * from the live frame rather than adding a parallel set:
- *   - flying  ... they stream aft, yawing gently toward the apparent-wind side
- *                 (apparentBowAngleToLocalYaw, scaled down so shifts read
- *                 without the streamers swinging wildly).
- *   - luffing ... they break and lift (rotation.x kicks the tip up) the instant
- *                 frame.luffing is true ... the visual the sailor reads as "ease
- *                 or bear off."
+ * from the live frame rather than adding a parallel set.
+ *
+ * The streamers are children of the boom / jib, which boatView already swings to
+ * the trimmed (apparent-wind-derived) angle, so they STREAM AFT along the sail
+ * for free. Adding a bow-relative yaw on top would double-count that swing (the
+ * boom rotation plus the apparent angle), aiming the streamer across the sail
+ * rather than along the airflow. So this cue applies only the dynamic teaching
+ * signal: the telltale breaks and lifts (rotation.x kicks the tip up) the instant
+ * frame.luffing is true ... the cue the sailor reads as "ease or bear off."
  *
  * The streamers belong to the boat rig (created in proceduralSloop, freed by the
  * scene's dispose sweep); this cue owns no GPU resources, it only drives their
  * rotation. Reads only frame state, never recomputes wind.
  */
 export const createSailTelltalesCue = (rig: BoatRig): WindCue => {
-  const P = RENDER_PARAMS.windViz.telltale
-  const luffLiftRad = toRad(P.luffLiftDeg)
+  const luffLiftRad = toRad(RENDER_PARAMS.windViz.telltale.luffLiftDeg)
 
   const telltales: Object3D[] = []
   rig.root.traverse((o) => {
@@ -35,12 +35,9 @@ export const createSailTelltalesCue = (rig: BoatRig): WindCue => {
       for (const t of telltales) t.visible = on
     },
     update(_dt, frame) {
-      const streamYaw = apparentBowAngleToLocalYaw(frame.apparent.angleRad) * P.streamFactor
+      // Flying: lie aft along the sail (rotation.x 0). Luffing: break upward.
       const liftX = frame.luffing ? -luffLiftRad : 0
-      for (const t of telltales) {
-        t.rotation.y = streamYaw
-        t.rotation.x = liftX
-      }
+      for (const t of telltales) t.rotation.x = liftX
     },
     dispose() {
       // Telltale meshes are owned by the boat rig and freed by scene.ts's

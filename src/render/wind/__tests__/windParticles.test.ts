@@ -42,6 +42,11 @@ describe('wrapParticleZ', () => {
       expect(w).toBeLessThan(R)
     }
   })
+
+  it('returns z unchanged for a degenerate (zero or negative) field radius (no NaN)', () => {
+    expect(wrapParticleZ(5, 0)).toBe(5)
+    expect(wrapParticleZ(5, -10)).toBe(5)
+  })
 })
 
 describe('wind particles', () => {
@@ -73,6 +78,14 @@ describe('wind particles', () => {
     expect(attr.array[2]).toBeCloseTo(expected, 4)
     // needsUpdate is a write-only setter that bumps .version; assert the bump.
     expect(attr.version).toBeGreaterThan(v0)
+  })
+
+  it('does not poison the particle buffer when the wind is non-finite', () => {
+    const { cue, points } = mount()
+    const attr = points.geometry.getAttribute('position') as BufferAttribute
+    cue.update(1 / 60, aFrame(), { windSpeedMs: NaN, windFromRad: 0 }, new Vector3())
+    // A NaN drift must be skipped: NaN in the buffer would be permanent.
+    expect((attr.array as Float32Array).every(Number.isFinite)).toBe(true)
   })
 
   it('frees its geometry + material on dispose (the Points sweep trap)', () => {

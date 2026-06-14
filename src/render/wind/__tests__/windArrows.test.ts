@@ -1,7 +1,7 @@
-import { Group, Vector3 } from 'three'
+import { Group, Quaternion, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { createSimulator } from '../../../sim'
-import { apparentBowAngleToLocalYaw, windFromToThreeYaw } from '../../frameAdapter'
+import { apparentBowAngleToLocalYaw, headingToThreeYaw, windFromToThreeYaw } from '../../frameAdapter'
 import { createProceduralSloop } from '../../boat/proceduralSloop'
 import { createWindArrowsCue } from '../windArrows'
 
@@ -44,20 +44,28 @@ describe('wind arrows', () => {
     expect(apparentArrow.rotation.y).toBeCloseTo(apparentBowAngleToLocalYaw(frame.apparent.angleRad), 12)
   })
 
-  it('turning the boat swings the apparent arrow but not the true arrow world yaw', () => {
-    const { cue, trueArrow, apparentArrow } = mount()
-    const wind = HALF_PI
+  it('decouples via parenting: turning the boat rotates the apparent arrow, not the true arrow', () => {
+    // Set both arrows once, then rotate the yaw group directly (simulating a
+    // heading change) WITHOUT re-running update. This isolates the parenting
+    // effect: the true arrow (under root) must hold its world bearing, the
+    // apparent arrow (under yaw) must swing with the hull. Asserting world
+    // orientation would pass even if both were parented wrong only if we also
+    // re-updated — here we don't, so the parenting is what's under test.
+    const { rig, cue, trueArrow, apparentArrow } = mount()
+    const worldYaw = (o: Group): Quaternion => {
+      rig.root.updateMatrixWorld(true)
+      return o.getWorldQuaternion(new Quaternion())
+    }
 
-    const a = frameAtHeading(0, wind)
+    const a = frameAtHeading(0, HALF_PI)
     cue.update(1 / 60, a.frame, a.env, new Vector3())
-    const trueYawA = trueArrow.rotation.y
-    const apparentYawA = apparentArrow.rotation.y
+    const trueBefore = worldYaw(trueArrow)
+    const apparentBefore = worldYaw(apparentArrow)
 
-    const b = frameAtHeading(HALF_PI, wind) // same wind, different heading
-    cue.update(1 / 60, b.frame, b.env, new Vector3())
+    rig.yaw.rotation.y = headingToThreeYaw(HALF_PI) // boat turns 90 deg, no re-update
 
-    expect(trueArrow.rotation.y).toBeCloseTo(trueYawA, 12) // unchanged: world direction
-    expect(apparentArrow.rotation.y).not.toBeCloseTo(apparentYawA, 6) // changed: bow-relative
+    expect(worldYaw(trueArrow).angleTo(trueBefore)).toBeCloseTo(0, 6) // true: not under yaw
+    expect(worldYaw(apparentArrow).angleTo(apparentBefore)).toBeGreaterThan(0.1) // apparent: under yaw
   })
 
   it('grows the apparent arrow with apparent wind speed', () => {
