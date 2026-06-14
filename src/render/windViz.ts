@@ -1,6 +1,7 @@
 import type { Vector3, Scene } from 'three'
 import type { Environment, SimFrame } from '../sim'
 import type { BoatRig } from './boat/rigContract'
+import { createNoGoWedgeCue } from './wind/noGoWedge'
 
 /**
  * The wind visualization layer (MCR-169): the cues that make the invisible wind
@@ -61,11 +62,11 @@ export const createWindViz = (scene: Scene, rig: BoatRig): WindVizHandles => {
   // at construction. Cues are filled in across MCR-169's units (wedge, arrows,
   // telltales, particles); the composer below is agnostic to which exist.
   const cues: WindCue[] = [
-    // populated by U3-U6
+    createNoGoWedgeCue(scene),
+    // arrows, telltales, particles populated by U4-U6
   ]
-  // void the constructor args until cues consume them (keeps the skeleton honest
-  // about its dependencies without a lint error while cues land incrementally).
-  void scene
+  // void the rig until the boat-anchored cues (arrows, telltales) consume it,
+  // so the skeleton stays honest about its dependencies as cues land.
   void rig
 
   const on: Record<WindLayer, boolean> = { ...DEFAULT_LAYERS }
