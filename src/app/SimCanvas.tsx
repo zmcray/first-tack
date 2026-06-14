@@ -138,7 +138,11 @@ export function SimCanvas() {
     // reseeds the camera from the now-reset pose (poseNow reads the new sim), so
     // the camera lands on the boat instead of swooping in from wherever it sailed.
     const relaunch = (): void => {
-      controls.clear() // no held key carries into the fresh sim
+      // Clean reset: drop held keys and bind a fresh handle to the new sim. A key
+      // still physically down at relaunch is intentionally NOT re-applied (its
+      // later keyup is a harmless no-op on the new handle) — the player re-presses
+      // to resume steering.
+      controls.clear()
       sim = createSeededSimulator()
       controls = createControls(sim)
       rebuild()
