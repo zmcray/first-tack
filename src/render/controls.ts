@@ -1,4 +1,5 @@
-import { clamp, type Controls } from '../sim'
+import { clamp, type Controls, type Simulator } from '../sim'
+import { RENDER_PARAMS } from './renderParams'
 
 /**
  * Boat controls (MCR-170): keyboard input → the sim's rudder + sheets. The DOM
@@ -111,4 +112,42 @@ export const applyControlInput = (
   }
 }
 
-// createControls (U3) is appended below.
+/**
+ * The stateful controls handle. Holds the set of currently-pressed (bound) keys
+ * and, each frame, folds them into the sim via the pure step above. Created ONCE
+ * per session (like the sim) so it survives a context-restore rebuild; the DOM
+ * layer calls press/release/clear, the render loop calls update(dt).
+ *
+ * The only write path to the boat's controls is sim.setControls here — the
+ * renderer reads controls back off the sim, so input and physics never diverge.
+ */
+export interface ControlsHandle {
+  /** Register a key as held (no-op for unbound codes; idempotent under key-repeat). */
+  press(code: string): void
+  /** Release a held key. */
+  release(code: string): void
+  /** Drop all held keys (e.g. on unmount, so a teardown can't leave a key stuck). */
+  clear(): void
+  /** Fold the held keys into the sim for this frame. Call BEFORE sim.tick(dt). */
+  update(dt: number): void
+}
+
+export const createControls = (sim: Simulator): ControlsHandle => {
+  const pressed = new Set<string>() // allocated once; only bound codes ever enter it
+  const rates = RENDER_PARAMS.controls
+
+  return {
+    press(code) {
+      if (KEY_BINDINGS[code]) pressed.add(code)
+    },
+    release(code) {
+      pressed.delete(code)
+    },
+    clear() {
+      pressed.clear()
+    },
+    update(dt) {
+      sim.setControls(applyControlInput(sim.controls, pressed, dt, rates))
+    },
+  }
+}

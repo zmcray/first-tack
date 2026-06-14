@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Controls } from '../../sim'
-import { applyControlInput, type ControlRates } from '../controls'
+import { createSimulator, type Controls } from '../../sim'
+import { applyControlInput, createControls, type ControlRates } from '../controls'
+
+const DT = 1 / 60
 
 // Round test rates so the arithmetic is obvious: rate * dt with dt=0.5 → step 1.
 const RATES: ControlRates = { rudderSlewPerSec: 2, rudderAutoCenterPerSec: 2, sheetTrimPerSec: 1 }
@@ -74,5 +76,53 @@ describe('applyControlInput — framerate independence', () => {
     r = applyControlInput(r, keys('KeyD'), 0.1, RATES)
     r = applyControlInput(r, keys('KeyD'), 0.1, RATES)
     expect(r.rudder).toBeCloseTo(oneStep, 12)
+  })
+})
+
+describe('createControls — handle (drives a real sim via setControls)', () => {
+  it('holding starboard steers the sim to starboard; releasing auto-centers to exactly 0', () => {
+    const sim = createSimulator()
+    const controls = createControls(sim)
+    controls.press('KeyD')
+    for (let i = 0; i < 10; i++) controls.update(DT)
+    expect(sim.controls.rudder).toBeGreaterThan(0)
+
+    controls.release('KeyD')
+    for (let i = 0; i < 120; i++) controls.update(DT)
+    expect(sim.controls.rudder).toBe(0) // settles dead-center
+  })
+
+  it('ignores unbound keys', () => {
+    const sim = createSimulator()
+    const controls = createControls(sim)
+    controls.press('Space')
+    controls.update(DT)
+    expect(sim.controls.rudder).toBe(0)
+  })
+
+  it('clear() drops held keys so the next update only auto-centers', () => {
+    const sim = createSimulator({ controls: { rudder: 0.5 } })
+    const controls = createControls(sim)
+    controls.press('KeyD')
+    controls.clear()
+    controls.update(DT)
+    expect(sim.controls.rudder).toBeLessThan(0.5) // eased toward 0, not slewed up
+  })
+
+  it('press then release of the same key leaves no residual steering', () => {
+    const sim = createSimulator()
+    const controls = createControls(sim)
+    controls.press('KeyA')
+    controls.release('KeyA')
+    controls.update(DT)
+    expect(sim.controls.rudder).toBe(0)
+  })
+
+  it('trims the mainsheet through the sim while held', () => {
+    const sim = createSimulator() // mainSheet 0.5
+    const controls = createControls(sim)
+    controls.press('KeyW')
+    for (let i = 0; i < 10; i++) controls.update(DT)
+    expect(sim.controls.mainSheet).toBeGreaterThan(0.5)
   })
 })
