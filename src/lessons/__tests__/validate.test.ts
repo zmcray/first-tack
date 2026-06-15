@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest'
+import { NO_GO_HALF_ANGLE_RAD } from '../../sim'
+import { normalizeDiagramRef, validateCourse, validateLesson } from '../validate'
+import type { Course, Lesson, LessonBlock } from '../schema'
+
+const prose = (id: string): LessonBlock => ({ kind: 'prose', id, body: 'text' })
+
+const mc = (id: string, checkpointId: string): LessonBlock => ({
+  kind: 'checkpoint',
+  id,
+  checkpoint: {
+    id: checkpointId,
+    prompt: 'q',
+    question: {
+      kind: 'multiple-choice',
+      options: [
+        { id: 'a', label: 'A' },
+        { id: 'b', label: 'B' },
+      ],
+      answerId: 'a',
+    },
+  },
+})
+
+const lesson = (over: Partial<Lesson> = {}): Lesson => ({
+  id: 'l1',
+  order: 1,
+  title: 'Lesson One',
+  objectives: ['learn'],
+  blocks: [prose('p1'), mc('c1', 'cp1')],
+  ...over,
+})
+
+const course = (lessons: Lesson[]): Course => ({ id: 'first-tack-v1', version: 1, lessons })
+
+describe('validateCourse / validateLesson', () => {
+  it('accepts a valid single-lesson course', () => {
+    expect(validateCourse(course([lesson()]))).toEqual([])
+  })
+
+  it('flags a duplicate block id within a lesson', () => {
+    const errs = validateLesson(lesson({ blocks: [prose('dup'), prose('dup')] }))
+    expect(errs.some((e) => e.message.includes('duplicate block id "dup"'))).toBe(true)
+  })
+
+  it('flags a duplicate checkpoint id across the course', () => {
+    const l1 = lesson({ id: 'l1', order: 1, blocks: [mc('b1', 'shared')] })
+    const l2 = lesson({ id: 'l2', order: 2, blocks: [mc('b2', 'shared')] })
+    const errs = validateCourse(course([l1, l2]))
+    expect(errs.some((e) => e.message.includes('duplicate checkpoint id "shared"'))).toBe(true)
+  })
+
+  it('flags a duplicate lesson id and a duplicate order', () => {
+    const errs = validateCourse(course([lesson({ id: 'x', order: 1 }), lesson({ id: 'x', order: 1 })]))
+    expect(errs.some((e) => e.message.includes('duplicate lesson id "x"'))).toBe(true)
+    expect(errs.some((e) => e.message.includes('duplicate lesson order 1'))).toBe(true)
+  })
+
+  it('flags a duplicate option id and an answerId not in the options', () => {
+    const bad: LessonBlock = {
+      kind: 'checkpoint',
+      id: 'b',
+      checkpoint: {
+        id: 'cp',
+        prompt: 'q',
+        question: {
+          kind: 'identify',
+          options: [
+            { id: 'dup', label: 'A' },
+            { id: 'dup', label: 'B' },
+          ],
+          answerId: 'missing',
+        },
+      },
+    }
+    const errs = validateLesson(lesson({ blocks: [bad] }))
+    expect(errs.some((e) => e.message.includes('duplicate option id "dup"'))).toBe(true)
+    expect(errs.some((e) => e.message.includes('answerId "missing"'))).toBe(true)
+  })
+
+  it('flags an unknown lesson in `requires`', () => {
+    const errs = validateCourse(course([lesson({ id: 'l1', order: 1, requires: ['ghost'] })]))
+    expect(errs.some((e) => e.message.includes('requires unknown lesson "ghost"'))).toBe(true)
+  })
+
+  it('carries reserved EMT fields through without error', () => {
+    const withEmt: LessonBlock = {
+      kind: 'checkpoint',
+      id: 'b',
+      checkpoint: {
+        id: 'cp',
+        prompt: 'q',
+        question: { kind: 'point-of-sail', windRad: 1 },
+        expectations: [{ id: 'e1', text: 'names the band' }],
+        misconceptions: [{ id: 'm1', text: 'thinks downwind is calm' }],
+      },
+    }
+    expect(validateLesson(lesson({ blocks: [withEmt] }))).toEqual([])
+  })
+})
+
+describe('normalizeDiagramRef', () => {
+  it('clamps trim into [0,1] and drops NaN to undefined', () => {
+    expect(normalizeDiagramRef({ type: 'trim', initialTrim: 1.5 })).toMatchObject({ initialTrim: 1 })
+    expect(normalizeDiagramRef({ type: 'trim', initialTrim: -0.2 })).toMatchObject({ initialTrim: 0 })
+    expect(normalizeDiagramRef({ type: 'trim', initialTrim: NaN }).type === 'trim' && normalizeDiagramRef({ type: 'trim', initialTrim: NaN })).toMatchObject({ initialTrim: undefined })
+  })
+
+  it('drops a non-finite points-of-sail wind angle to undefined', () => {
+    const out = normalizeDiagramRef({ type: 'points-of-sail', initialWindRad: Number.POSITIVE_INFINITY })
+    expect(out).toMatchObject({ type: 'points-of-sail', initialWindRad: undefined })
+  })
+
+  it('clamps an out-of-range maneuver frame into the sequence', () => {
+    const out = normalizeDiagramRef({ type: 'maneuver', maneuver: 'tack', initialFrame: 999 })
+    if (out.type !== 'maneuver') throw new Error('expected maneuver')
+    expect(out.initialFrame).toBeGreaterThanOrEqual(0)
+    expect(out.initialFrame).toBeLessThan(99)
+  })
+
+  it('keeps a valid wind angle (sanity-check the sim boundary constant is importable)', () => {
+    const out = normalizeDiagramRef({ type: 'points-of-sail', initialWindRad: NO_GO_HALF_ANGLE_RAD })
+    expect(out).toMatchObject({ initialWindRad: NO_GO_HALF_ANGLE_RAD })
+  })
+})
