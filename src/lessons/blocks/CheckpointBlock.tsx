@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { PointsOfSailWheel } from '../../diagrams/PointsOfSailWheel'
 import type { PointOfSail } from '../../sim'
 import { scoreCheckpoint, type CheckpointScore } from '../checkpoint'
 import { now } from '../clock'
@@ -56,12 +55,10 @@ function Affordance({
     case 'identify':
       return <Choices options={question.options} selected={selected} onSelect={onSelect} />
     case 'point-of-sail':
-      return (
-        <div className="lesson-pos-question">
-          <PointsOfSailWheel initialWindRad={question.windRad} readOnly />
-          <Choices options={POS_BANDS} selected={selected} onSelect={onSelect} />
-        </div>
-      )
+      // No wheel here — the wheel labels the band, which would give away the
+      // answer. The scenario lives in the authored prompt; the band is scored
+      // against the sim classifier (KTD-3). The teaching wheel is its own block.
+      return <Choices options={POS_BANDS} selected={selected} onSelect={onSelect} />
     default:
       // Safe fallback: a future EMT/tutor question kind (MCR-174) must not crash v1.
       return <p className="lesson-checkpoint-unsupported">This question type isn’t available yet.</p>
