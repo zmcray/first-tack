@@ -1,0 +1,94 @@
+import { CheckpointBlock } from './blocks/CheckpointBlock'
+import { DiagramBlock } from './blocks/DiagramBlock'
+import { DrillLinkBlock } from './blocks/DrillLinkBlock'
+import { ProseBlock } from './blocks/ProseBlock'
+import type { CheckpointAttempt, CheckpointId, Lesson, LessonProgress } from './schema'
+
+/**
+ * Renders one lesson: its head (objectives), its blocks in order, and prev/next
+ * navigation. Stateless about progress — it raises checkpoint attempts to the
+ * owner (LessonView) and reflects completion via `progress`.
+ */
+export function LessonPlayer({
+  lesson,
+  progress,
+  onAttempt,
+  onLaunchDrill,
+  onBack,
+  onPrev,
+  onNext,
+}: {
+  lesson: Lesson
+  progress?: LessonProgress
+  onAttempt: (checkpointId: CheckpointId, attempt: CheckpointAttempt) => void
+  onLaunchDrill: () => void
+  onBack: () => void
+  onPrev?: () => void
+  onNext?: () => void
+}) {
+  return (
+    <article className="lesson">
+      <header className="lesson-head">
+        <button type="button" className="lesson-back" onClick={onBack}>
+          ← Contents
+        </button>
+        <p className="lesson-eyebrow">
+          Lesson {lesson.order}
+          {progress?.status === 'complete' ? <span className="lesson-complete-tick"> · complete</span> : null}
+        </p>
+        <h1 className="lesson-title">{lesson.title}</h1>
+        {lesson.subtitle ? <p className="lesson-subtitle">{lesson.subtitle}</p> : null}
+        <ul className="lesson-objectives">
+          {lesson.objectives.map((o, i) => (
+            <li key={i}>{o}</li>
+          ))}
+        </ul>
+      </header>
+
+      <div className="lesson-body">
+        {lesson.blocks.map((block) => {
+          switch (block.kind) {
+            case 'prose':
+              return <ProseBlock key={block.id} body={block.body} margin={block.margin} />
+            case 'diagram':
+              return (
+                <DiagramBlock
+                  key={block.id}
+                  diagram={block.diagram}
+                  caption={block.caption}
+                  resetKey={`${lesson.id}:${block.id}`}
+                />
+              )
+            case 'checkpoint':
+              return (
+                <CheckpointBlock
+                  key={block.id}
+                  checkpoint={block.checkpoint}
+                  onAttempt={(attempt) => onAttempt(block.checkpoint.id, attempt)}
+                />
+              )
+            case 'drill':
+              return <DrillLinkBlock key={block.id} drill={block.drill} onLaunch={onLaunchDrill} />
+          }
+        })}
+      </div>
+
+      <nav className="lesson-nav">
+        {onPrev ? (
+          <button type="button" className="lesson-nav-btn" onClick={onPrev}>
+            ← Previous
+          </button>
+        ) : (
+          <span />
+        )}
+        {onNext ? (
+          <button type="button" className="lesson-nav-btn" onClick={onNext}>
+            Next →
+          </button>
+        ) : (
+          <span />
+        )}
+      </nav>
+    </article>
+  )
+}
