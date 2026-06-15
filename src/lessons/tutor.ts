@@ -55,7 +55,7 @@ function matchMisconception(checkpoint: Checkpoint, answer: CheckpointAnswer): M
 }
 
 /** The rung for a turn: clamp to [1,4], map to the ladder (turn 4+ → `tell`). */
-function rungForTurn(turn: number): TutorRung {
+export function rungForTurn(turn: number): TutorRung {
   const clamped = Math.min(Math.max(Math.floor(turn), 1), TUTOR_RUNGS.length)
   return TUTOR_RUNGS[clamped - 1]
 }
