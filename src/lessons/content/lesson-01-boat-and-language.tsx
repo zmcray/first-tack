@@ -115,8 +115,20 @@ export const lesson01: Lesson = {
         },
         expectations: [{ id: 'l1-e-halyard', text: 'Halyards raise sails; sheets trim them.' }],
         misconceptions: [
-          { id: 'l1-m-standing', text: 'Confusing standing rigging (shroud/forestay) with running rigging (halyard/sheet).' },
+          {
+            id: 'l1-m-standing',
+            text: 'Confusing standing rigging (shroud/forestay) with running rigging (halyard/sheet).',
+            triggers: { optionIds: ['shroud', 'forestay'] },
+            remediation:
+              'That one is standing rigging — fixed wire that holds the mast up. It never moves a sail. You want running rigging: the line that hauls a sail aloft.',
+          },
         ],
+        tutor: {
+          pump: 'What makes you say that? Picture the line doing the job — does it lift the sail up the mast, or just hold the rig in place?',
+          hint: 'Lines split into two families: running rigging that moves sails, and standing rigging that holds the mast. You want the one that hauls a sail up.',
+          prompt: 'The line that raises a sail runs up the mast and is named for that haul. Which option is the hauling line, not a stay or a trimming line?',
+          tell: 'A halyard raises a sail — it hauls it up the mast. Sheets only trim a sail once it is up; shrouds and the forestay are standing rigging that holds the mast.',
+        },
       },
     },
     {
