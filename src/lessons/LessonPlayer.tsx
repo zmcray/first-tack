@@ -2,6 +2,7 @@ import { CheckpointBlock } from './blocks/CheckpointBlock'
 import { DiagramBlock } from './blocks/DiagramBlock'
 import { DrillLinkBlock } from './blocks/DrillLinkBlock'
 import { ProseBlock } from './blocks/ProseBlock'
+import type { TutorStrategy } from './tutor'
 import type { CheckpointAttempt, CheckpointId, Lesson, LessonProgress } from './schema'
 
 /**
@@ -17,6 +18,7 @@ export function LessonPlayer({
   onBack,
   onPrev,
   onNext,
+  tutor,
 }: {
   lesson: Lesson
   progress?: LessonProgress
@@ -25,6 +27,8 @@ export function LessonPlayer({
   onBack: () => void
   onPrev?: () => void
   onNext?: () => void
+  /** Tutor strategy for checkpoint coaching. Defaults to the scripted tutor; MCR-181 injects an LLM here. */
+  tutor?: TutorStrategy
 }) {
   return (
     <article className="lesson">
@@ -60,6 +64,7 @@ export function LessonPlayer({
                   key={block.id}
                   checkpoint={block.checkpoint}
                   onAttempt={(attempt) => onAttempt(block.checkpoint.id, attempt)}
+                  tutor={tutor}
                 />
               )
             case 'drill':

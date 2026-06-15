@@ -358,6 +358,51 @@
   color: var(--tar);
 }
 
+/* Socratic tutor coach panel — a margin-note voice the learner reasons with,
+   not a verdict. Bronze edge so it reads as guidance, not pass/fail. */
+.lesson-tutor {
+  margin-top: 14px;
+  padding: 12px 16px;
+  background: var(--sailcloth);
+  border-left: 2px solid var(--bronze);
+  border-radius: 2px;
+  max-width: 60ch;
+  animation: tutor-rise 120ms ease-out;
+}
+.lesson-tutor-echo {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lesson-tutor-text {
+  margin: 0;
+  line-height: 1.5;
+}
+/* The reveal rung carries a touch more weight — the answer is finally on the table. */
+.lesson-tutor-tell {
+  border-left-color: var(--teak);
+}
+.lesson-tutor-tell .lesson-tutor-text {
+  font-weight: 520;
+}
+.lesson-tutor-thinking {
+  margin-top: 14px;
+  font-family: 'B612', sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+@keyframes tutor-rise {
+  from {
+    transform: translateY(3px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
 /* Drill CTA */
 .lesson-drill {
   margin: 32px 0;
