@@ -1,0 +1,422 @@
+/*
+ * Lessons surface — editorial-maritime "pilot book" per DESIGN.md. Loaded ONLY
+ * from the lazy LessonView, so these styles + fonts code-split out of the
+ * Free-Sail/3D path (MCR-205). Palette tokens mirror DESIGN.md / diagrams.css;
+ * everything is scoped under .lessons-shell so it never leaks onto the sim or
+ * into the diagram internals (.pos-wheel / .diagram / .stepper-svg).
+ */
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,480..700&family=Literata:ital,opsz,wght@0,7..72,400..600;1,7..72,400..520&family=B612:wght@400;700&display=swap');
+
+.lessons-shell {
+  --tar: #1c2422;
+  --sailcloth: #f5eddc;
+  --sailcloth-2: #f1ead7;
+  --teak: #8f5b33;
+  --bronze: #a98948;
+  --port: #b5382f;
+  --starboard: #1f7a4d;
+  --buoy: #ff6a3d;
+  --muted: #6b6457;
+
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  background-color: var(--sailcloth);
+  color: var(--tar);
+  font-family: 'Literata', Georgia, serif;
+  font-size: 17px;
+  line-height: 1.62;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* --- Table of contents --- */
+.lessons-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 48px 32px 24px;
+  border-bottom: 1px solid rgba(28, 36, 34, 0.16);
+}
+.lessons-wordmark {
+  margin: 0;
+  font-family: 'B612', sans-serif;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-size: 22px;
+}
+.lessons-tagline {
+  margin: 6px 0 0;
+  font-style: italic;
+  color: var(--muted);
+  font-size: 14px;
+}
+.lessons-exit,
+.lessons-toc-item,
+.lesson-back,
+.lesson-nav-btn {
+  font-family: 'B612', sans-serif;
+}
+.lessons-exit {
+  flex: none;
+  border: 1px solid rgba(28, 36, 34, 0.28);
+  background: transparent;
+  color: var(--tar);
+  border-radius: 2px;
+  padding: 8px 14px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.lessons-exit:hover {
+  border-color: var(--buoy);
+}
+
+.lessons-toc {
+  list-style: none;
+  margin: 0 auto;
+  padding: 16px 32px 64px;
+  max-width: 1080px;
+}
+.lessons-toc li {
+  border-bottom: 1px solid rgba(28, 36, 34, 0.12);
+}
+.lessons-toc-item {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  text-align: left;
+  padding: 20px 4px;
+  cursor: pointer;
+  color: inherit;
+}
+.lessons-toc-item:hover .lessons-toc-title {
+  color: var(--buoy);
+}
+.lessons-toc-num {
+  font-family: 'Fraunces', serif;
+  font-size: 30px;
+  font-variation-settings: 'SOFT' 0, 'WONK' 0;
+  color: var(--teak);
+  width: 44px;
+  flex: none;
+}
+.lessons-toc-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.lessons-toc-title {
+  font-family: 'Fraunces', serif;
+  font-variation-settings: 'SOFT' 0, 'WONK' 0;
+  font-size: 21px;
+  font-weight: 560;
+}
+.lessons-toc-sub {
+  color: var(--muted);
+  font-size: 14px;
+  font-style: italic;
+}
+.lessons-toc-tick {
+  flex: none;
+  color: var(--bronze);
+  font-size: 20px;
+}
+.lessons-toc-status {
+  flex: none;
+  font-family: 'B612', sans-serif;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* --- A lesson page --- */
+.lesson {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 32px 32px 80px;
+}
+.lesson-back {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  padding: 8px 0;
+}
+.lesson-back:hover {
+  color: var(--buoy);
+}
+.lesson-eyebrow {
+  margin: 16px 0 4px;
+  font-family: 'B612', sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--teak);
+}
+.lesson-complete-tick {
+  color: var(--bronze);
+}
+.lesson-title {
+  font-family: 'Fraunces', serif;
+  font-variation-settings: 'SOFT' 0, 'WONK' 0;
+  font-weight: 560;
+  font-size: 42px;
+  line-height: 1.1;
+  margin: 0 0 8px;
+}
+.lesson-subtitle {
+  font-style: italic;
+  color: var(--muted);
+  font-size: 18px;
+  margin: 0 0 20px;
+  max-width: 60ch;
+}
+.lesson-objectives {
+  margin: 0 0 8px;
+  padding: 16px 20px;
+  list-style: none;
+  background: var(--sailcloth-2);
+  border-left: 2px solid var(--teak);
+  border-radius: 2px;
+}
+.lesson-objectives li {
+  font-size: 15px;
+  padding: 3px 0;
+}
+.lesson-objectives li::before {
+  content: '·';
+  color: var(--teak);
+  margin-right: 10px;
+}
+
+.lesson-body {
+  margin-top: 16px;
+}
+
+/* Prose with optional marginalia gutter */
+.lesson-prose {
+  margin: 24px 0;
+}
+.lesson-prose.has-margin {
+  display: grid;
+  grid-template-columns: minmax(0, 68ch) 220px;
+  gap: 32px;
+  align-items: start;
+}
+.lesson-prose-body {
+  max-width: 68ch;
+}
+.lesson-prose-body p {
+  margin: 0 0 14px;
+}
+.lesson-margin {
+  font-style: italic;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+  border-top: 1px solid var(--bronze);
+  padding-top: 10px;
+}
+.lesson-margin p {
+  margin: 0;
+}
+
+/* Diagram embed */
+.lesson-diagram {
+  margin: 28px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.lesson-diagram-caption {
+  font-style: italic;
+  font-size: 14px;
+  color: var(--muted);
+  max-width: 56ch;
+  text-align: center;
+}
+
+/* Checkpoint */
+.lesson-checkpoint {
+  margin: 28px 0;
+  max-width: 68ch;
+  padding: 20px 22px;
+  background: var(--sailcloth-2);
+  border: 1px solid rgba(28, 36, 34, 0.14);
+  border-radius: 2px;
+}
+.lesson-checkpoint-prompt {
+  font-weight: 520;
+  margin-bottom: 14px;
+}
+.lesson-checkpoint-prompt p {
+  margin: 0;
+}
+.lesson-pos-question {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+}
+.lesson-choices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lesson-choice {
+  font-family: 'B612', sans-serif;
+  font-size: 13px;
+  background: var(--sailcloth);
+  border: 1px solid rgba(28, 36, 34, 0.3);
+  border-radius: 2px;
+  padding: 8px 12px;
+  cursor: pointer;
+  color: var(--tar);
+}
+.lesson-choice.is-selected {
+  border-color: var(--buoy);
+  box-shadow: inset 0 0 0 1px var(--buoy);
+}
+.lesson-checkpoint-submit {
+  margin-top: 14px;
+  font-family: 'B612', sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: var(--buoy);
+  color: var(--tar);
+  border: none;
+  border-radius: 2px;
+  padding: 9px 18px;
+  cursor: pointer;
+}
+.lesson-checkpoint-submit:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.lesson-checkpoint-unsupported {
+  font-style: italic;
+  color: var(--muted);
+}
+
+/* Verdict stamp — Port (wrong) / Starboard (right), 2deg off-axis, quick settle */
+.lesson-verdict {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.lesson-verdict-stamp {
+  font-family: 'Fraunces', serif;
+  font-variation-settings: 'SOFT' 0, 'WONK' 0;
+  font-weight: 600;
+  font-size: 20px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 12px;
+  border: 2px solid currentColor;
+  border-radius: 2px;
+  transform: rotate(-2deg);
+  animation: verdict-settle 80ms ease-out;
+}
+.lesson-verdict.is-starboard .lesson-verdict-stamp {
+  color: var(--starboard);
+}
+.lesson-verdict.is-port .lesson-verdict-stamp {
+  color: var(--port);
+}
+@keyframes verdict-settle {
+  from {
+    transform: rotate(-2deg) scale(1.08);
+    opacity: 0.4;
+  }
+  to {
+    transform: rotate(-2deg) scale(1);
+    opacity: 1;
+  }
+}
+.lesson-checkpoint-retry {
+  background: transparent;
+  border: 1px solid rgba(28, 36, 34, 0.3);
+  border-radius: 2px;
+  font-family: 'B612', sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 7px 12px;
+  cursor: pointer;
+  color: var(--tar);
+}
+
+/* Drill CTA */
+.lesson-drill {
+  margin: 32px 0;
+  text-align: center;
+}
+.lesson-drill-cta {
+  font-family: 'B612', sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  background: var(--buoy);
+  color: var(--tar);
+  border: none;
+  border-radius: 2px;
+  padding: 12px 22px;
+  cursor: pointer;
+}
+.lesson-drill-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--muted);
+}
+
+/* Prev / next */
+.lesson-nav {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 48px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(28, 36, 34, 0.16);
+}
+.lesson-nav-btn {
+  background: transparent;
+  border: 1px solid rgba(28, 36, 34, 0.28);
+  border-radius: 2px;
+  padding: 9px 16px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  color: var(--tar);
+}
+.lesson-nav-btn:hover {
+  border-color: var(--buoy);
+}
+
+@media (max-width: 900px) {
+  .lesson-prose.has-margin {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lesson-margin {
+    border-top: none;
+    border-left: 1px solid var(--bronze);
+    padding: 0 0 0 14px;
+  }
+}
