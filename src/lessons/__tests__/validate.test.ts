@@ -122,4 +122,47 @@ describe('normalizeDiagramRef', () => {
     const out = normalizeDiagramRef({ type: 'points-of-sail', initialWindRad: NO_GO_HALF_ANGLE_RAD })
     expect(out).toMatchObject({ initialWindRad: NO_GO_HALF_ANGLE_RAD })
   })
+
+  it('clamps a negative maneuver frame to 0', () => {
+    const out = normalizeDiagramRef({ type: 'maneuver', maneuver: 'tack', initialFrame: -5 })
+    if (out.type !== 'maneuver') throw new Error('expected maneuver')
+    expect(out.initialFrame).toBe(0)
+  })
+
+  it('drops a non-finite trim windAngleRad to undefined', () => {
+    expect(normalizeDiagramRef({ type: 'trim', windAngleRad: NaN })).toMatchObject({ windAngleRad: undefined })
+  })
+})
+
+describe('validation edge cases', () => {
+  it('rejects a non-finite point-of-sail windRad (the graded answer key)', () => {
+    const block: LessonBlock = {
+      kind: 'checkpoint',
+      id: 'b',
+      checkpoint: { id: 'cp', prompt: 'q', question: { kind: 'point-of-sail', windRad: NaN } },
+    }
+    const errs = validateLesson(lesson({ blocks: [block] }))
+    expect(errs.some((e) => e.message.includes('windRad must be a finite number'))).toBe(true)
+  })
+
+  it('accepts a finite point-of-sail windRad', () => {
+    const block: LessonBlock = {
+      kind: 'checkpoint',
+      id: 'b',
+      checkpoint: { id: 'cp', prompt: 'q', question: { kind: 'point-of-sail', windRad: 1.4 } },
+    }
+    expect(validateLesson(lesson({ blocks: [block] }))).toEqual([])
+  })
+
+  it('flags a missing course id', () => {
+    const errs = validateCourse({ id: '', version: 1, lessons: [] })
+    expect(errs.some((e) => e.message.includes('course id is required'))).toBe(true)
+  })
+
+  it('flags missing required lesson fields (title, order, objectives)', () => {
+    const errs = validateLesson(lesson({ title: '', order: NaN, objectives: [] }))
+    expect(errs.some((e) => e.message.includes('title is required'))).toBe(true)
+    expect(errs.some((e) => e.message.includes('order must be a finite number'))).toBe(true)
+    expect(errs.some((e) => e.message.includes('at least one objective'))).toBe(true)
+  })
 })

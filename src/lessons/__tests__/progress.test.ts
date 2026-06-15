@@ -8,7 +8,7 @@ import {
 } from '../progress'
 import { PROGRESS_VERSION } from '../schema'
 import type { Progress } from '../schema'
-import type { CheckpointAttempt, Course, StorageLike } from '../progress'
+import type { CheckpointAttempt, CompletionCourse, StorageLike } from '../progress'
 
 // ---------------------------------------------------------------------------
 // Fakes: a Map-backed StorageLike + a fixed clock so the whole module is
@@ -52,7 +52,7 @@ const course = {
     { id: 'l1', checkpointIds: ['c1', 'c2'] },
     { id: 'l2', checkpointIds: ['c3'] },
   ],
-} satisfies Course
+} satisfies CompletionCourse
 
 function freshProgress(): Progress {
   return emptyProgress(COURSE_ID, COURSE_VERSION)
@@ -273,6 +273,44 @@ describe('loadProgress', () => {
     expect(loaded.lessons.l3.lastVisitedAt).toBe(FIXED_NOW + 2)
     expect(loaded.lessons.l3.checkpoints.cX.attempts[0].correct).toBe(true)
     expect(loaded.lessons.l2).toBeUndefined()
+  })
+
+  it('getItem throws → emptyProgress, no throw', () => {
+    const throwing: StorageLike = {
+      getItem: () => {
+        throw new DOMException('blocked', 'SecurityError')
+      },
+      setItem: () => {},
+      removeItem: () => {},
+    }
+    expect(() => loadProgress(COURSE_ID, COURSE_VERSION, { storage: throwing, now })).not.toThrow()
+    expect(loadProgress(COURSE_ID, COURSE_VERSION, { storage: throwing, now })).toEqual(
+      emptyProgress(COURSE_ID, COURSE_VERSION),
+    )
+  })
+
+  it('stale courseVersion (content rewritten) → backup + reset, even at the current schema version', () => {
+    const key = storageKey(COURSE_ID)
+    const raw = JSON.stringify({
+      version: PROGRESS_VERSION,
+      courseId: COURSE_ID,
+      courseVersion: 1,
+      lessons: { l1: { status: 'complete', lastVisitedAt: 1, checkpoints: {} } },
+    })
+    const storage = fakeStorage({ [key]: raw })
+    // Load against a BUMPED courseVersion (2): the documented reset lever must fire.
+    const p = loadProgress(COURSE_ID, 2, { storage, now })
+    expect(p).toEqual(emptyProgress(COURSE_ID, 2))
+    expect([...storage.map.keys()].some((k) => k.includes(':backup:'))).toBe(true)
+  })
+
+  it('structurally corrupt but version-1 payload → backup + reset, never reaches the reducer', () => {
+    const key = storageKey(COURSE_ID)
+    const raw = JSON.stringify({ version: PROGRESS_VERSION, courseId: COURSE_ID, courseVersion: COURSE_VERSION })
+    const storage = fakeStorage({ [key]: raw }) // no `lessons` key
+    const p = loadProgress(COURSE_ID, COURSE_VERSION, { storage, now })
+    expect(p).toEqual(emptyProgress(COURSE_ID, COURSE_VERSION))
+    expect([...storage.map.keys()].some((k) => k.includes(':backup:'))).toBe(true)
   })
 })
 

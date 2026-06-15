@@ -11,24 +11,24 @@ import '../../diagrams/diagrams.css'
 
 /**
  * Renders a diagram from its typed descriptor. Numeric props are finite-guarded
- * (normalizeDiagramRef); `resetKey` drives key-remount reset (the sanctioned
- * reset path — the components are uncontrolled-from-prop). Locking is via
- * `readOnly` on the wheel/trim only; ManeuverStepper has no readOnly.
+ * (normalizeDiagramRef); locking is via `readOnly` on the wheel/trim only
+ * (ManeuverStepper has no readOnly). Reset is PARENT-controlled: LessonPlayer
+ * keys this block by `${lessonId}:${blockId}` — change that key (e.g. append an
+ * attempt counter) to remount and re-seed the diagram. A key on the single inner
+ * child would be inert, so the remount seam lives on the block element itself.
  */
-export function DiagramBlock({ diagram, resetKey, caption }: { diagram: DiagramRef; resetKey: string; caption?: ReactNode }) {
+export function DiagramBlock({ diagram, caption }: { diagram: DiagramRef; caption?: ReactNode }) {
   const ref = normalizeDiagramRef(diagram)
   let figure: ReactNode
   switch (ref.type) {
     case 'points-of-sail':
-      figure = <PointsOfSailWheel key={resetKey} initialWindRad={ref.initialWindRad} readOnly={ref.readOnly} />
+      figure = <PointsOfSailWheel initialWindRad={ref.initialWindRad} readOnly={ref.readOnly} />
       break
     case 'trim':
-      figure = (
-        <TrimDiagram key={resetKey} windAngleRad={ref.windAngleRad} initialTrim={ref.initialTrim} readOnly={ref.readOnly} />
-      )
+      figure = <TrimDiagram windAngleRad={ref.windAngleRad} initialTrim={ref.initialTrim} readOnly={ref.readOnly} />
       break
     case 'maneuver':
-      figure = <ManeuverStepper key={resetKey} maneuver={MANEUVERS[ref.maneuver]} initialFrame={ref.initialFrame} />
+      figure = <ManeuverStepper maneuver={MANEUVERS[ref.maneuver]} initialFrame={ref.initialFrame} />
       break
   }
   return (

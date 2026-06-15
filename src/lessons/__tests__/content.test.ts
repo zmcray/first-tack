@@ -30,4 +30,10 @@ describe('shipped COURSE', () => {
     expect(l1).toBeDefined()
     expect((l1?.blocks.length ?? 0)).toBeGreaterThan(4)
   })
+
+  it('ships all three M2 lessons (1-3)', () => {
+    expect(COURSE.lessons.length).toBeGreaterThanOrEqual(3)
+    expect(COURSE.lessons.find((l) => l.order === 2)).toBeDefined()
+    expect(COURSE.lessons.find((l) => l.order === 3)).toBeDefined()
+  })
 })

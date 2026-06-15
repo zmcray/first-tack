@@ -66,26 +66,27 @@ function resolveNow(env?: ProgressEnv): () => number {
 // ---------------------------------------------------------------------------
 
 /**
- * The checkpoint ids a lesson owns — the minimal course shape `completeLesson`
- * needs to derive completion. The full `Course` from schema.ts satisfies this
- * (lessons expose their checkpoint ids); callers may also pass a lightweight
- * descriptor.
+ * The checkpoint ids each lesson owns — the minimal course shape `completeLesson`
+ * needs to derive completion. Deliberately DECOUPLED from the content `Course`
+ * (schema.ts) so the reducer never depends on the full lesson/block shape; the
+ * player maps the content course to this view. Named distinctly so there is no
+ * second `Course` type in this package.
  */
-export interface CourseLessonShape {
+export interface LessonCheckpointIds {
   readonly id: LessonId
   readonly checkpointIds: readonly CheckpointId[]
 }
 
-export interface Course {
+export interface CompletionCourse {
   readonly id: CourseId
   readonly version: number
-  readonly lessons: readonly CourseLessonShape[]
+  readonly lessons: readonly LessonCheckpointIds[]
 }
 
 export type ProgressAction =
   | { type: 'visitLesson'; lessonId: LessonId; at: number }
   | { type: 'recordAttempt'; lessonId: LessonId; checkpointId: CheckpointId; attempt: CheckpointAttempt }
-  | { type: 'completeLesson'; lessonId: LessonId; course: Course }
+  | { type: 'completeLesson'; lessonId: LessonId; course: CompletionCourse }
 
 const EMPTY_LESSON_PROGRESS = (at: number): LessonProgress => ({
   status: 'in-progress',
@@ -141,6 +142,10 @@ export function progressReducer(state: Progress, action: ProgressAction): Progre
     case 'completeLesson': {
       const lesson = state.lessons[action.lessonId]
       if (!lesson) return state
+      // Freeze the first completion. completeLesson fires on every checkpoint
+      // submit; once complete, recomputing completedAt would drift it forward and
+      // churn state. MCR-178 reads a stable completion timestamp.
+      if (lesson.status === 'complete') return state
       const meta = action.course.lessons.find((l) => l.id === action.lessonId)
       const checkpointIds = meta?.checkpointIds ?? []
 
@@ -203,6 +208,24 @@ export function migrate(raw: unknown, fromVersion: number): Progress | null {
   return null
 }
 
+/**
+ * Structural guard for a same-schema-version payload. Trusted only when the
+ * envelope matches (courseId + courseVersion) and `lessons` is a plain object.
+ * This makes a COURSE_VERSION bump actually reset progress (the documented lever)
+ * and stops a corrupt-but-versioned object (e.g. `{version:1}` with no lessons)
+ * from reaching — and crashing — the reducer / player.
+ */
+function isWellFormedProgress(parsed: unknown, courseId: CourseId, courseVersion: number): boolean {
+  if (typeof parsed !== 'object' || parsed === null) return false
+  const p = parsed as Record<string, unknown>
+  return (
+    p.courseId === courseId &&
+    p.courseVersion === courseVersion &&
+    typeof p.lessons === 'object' &&
+    p.lessons !== null
+  )
+}
+
 /** Persist the raw payload under a timestamped backup key before discarding it. */
 function backup(storage: StorageLike, courseId: CourseId, raw: string, at: number): void {
   try {
@@ -249,9 +272,17 @@ export function loadProgress(courseId: CourseId, courseVersion: number, env?: Pr
       : undefined
 
   if (version !== PROGRESS_VERSION) {
-    // Unknown / stale version: try migration, else back up + start fresh.
+    // Unknown / stale schema version: try migration, else back up + start fresh.
     const migrated = migrate(parsed, typeof version === 'number' ? version : -1)
     if (migrated) return migrated
+    backup(storage, courseId, raw, now())
+    return emptyProgress(courseId, courseVersion)
+  }
+
+  // Same schema version, but still untrusted: a structurally corrupt envelope or a
+  // stale courseVersion (content rewritten + COURSE_VERSION bumped) must not reach
+  // the reducer. Back up + reset on any mismatch — the same safety net as a bump.
+  if (!isWellFormedProgress(parsed, courseId, courseVersion)) {
     backup(storage, courseId, raw, now())
     return emptyProgress(courseId, courseVersion)
   }

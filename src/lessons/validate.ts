@@ -66,6 +66,12 @@ function validateCheckpoint(checkpoint: Checkpoint, path: string): ValidationErr
       errs.push({ path: at, message: `answerId "${q.answerId}" is not one of the option ids` })
     }
   }
+  // point-of-sail derives its graded answer from the sim via windRad — the one
+  // checkpoint number that computes a correct answer. A non-finite windRad would
+  // silently classify as 'run' (pointOfSail(NaN) falls through), so guard it here.
+  if (q.kind === 'point-of-sail' && !Number.isFinite(q.windRad)) {
+    errs.push({ path: at, message: 'point-of-sail windRad must be a finite number' })
+  }
   return errs
 }
 

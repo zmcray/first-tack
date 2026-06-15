@@ -51,14 +51,9 @@ export function LessonPlayer({
             case 'prose':
               return <ProseBlock key={block.id} body={block.body} margin={block.margin} />
             case 'diagram':
-              return (
-                <DiagramBlock
-                  key={block.id}
-                  diagram={block.diagram}
-                  caption={block.caption}
-                  resetKey={`${lesson.id}:${block.id}`}
-                />
-              )
+              // The block key IS the diagram's remount seam (parent-controlled
+              // reset); append an attempt counter here to force a re-seed.
+              return <DiagramBlock key={`${lesson.id}:${block.id}`} diagram={block.diagram} caption={block.caption} />
             case 'checkpoint':
               return (
                 <CheckpointBlock

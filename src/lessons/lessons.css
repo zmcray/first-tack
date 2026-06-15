@@ -265,12 +265,6 @@
 .lesson-checkpoint-prompt p {
   margin: 0;
 }
-.lesson-pos-question {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  align-items: center;
-}
 .lesson-choices {
   list-style: none;
   margin: 0;

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, startTransition, Suspense, useEffect, useState } from 'react'
 import { parseView, viewToSearch, type View } from '../lessons/modeParam'
 import { SimCanvas } from './SimCanvas'
 
@@ -18,9 +18,18 @@ export function AppShell() {
   }, [])
 
   const go = (next: View) => {
-    setView(next)
     const search = viewToSearch(next)
-    window.history.pushState(null, '', search === '' ? window.location.pathname : search)
+    try {
+      window.history.pushState(null, '', search === '' ? window.location.pathname : search)
+    } catch {
+      // pushState can throw (e.g. Safari's history rate limit). Don't let view
+      // state diverge from the URL — resync to whatever the URL actually is.
+      setView(parseView(window.location.search))
+      return
+    }
+    // startTransition keeps the current view painted while the lazy Lessons chunk
+    // resolves, instead of flashing the blank Suspense fallback.
+    startTransition(() => setView(next))
   }
 
   if (view === 'lessons') {
