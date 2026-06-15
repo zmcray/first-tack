@@ -290,3 +290,13 @@ TutorStrategy { next(ctx: TutorContext): Promise<TutorMove> }     // scriptedTut
 **VERDICT:** ENG CLEARED — ready to implement.
 
 NO UNRESOLVED DECISIONS
+
+---
+
+## Outcome
+
+**Shipped** (2026-06-15, PR [#8](https://github.com/zmcray/first-tack/pull/8), In Review). All 6 units (U1–U6) implemented as planned; 8 commits, **307 tests** passing, `tsc`/`build`/`eslint` clean, browser-verified.
+
+What the plan got right: the async + string-typed `TutorStrategy` contract, the pure `checkpointSession` reducer for no-jsdom testability, and the threaded seam all landed exactly as the eng review hardened them. What review added on top of the plan: a reducer self-guard against an in-flight double-submit, removal of a dead `state.score` field, empty-`pump` validation, and +11 pure-module tests. Live verification caught a React StrictMode liveness-ref bug that tests and types missed.
+
+Residuals filed: [MCR-181](https://linear.app/mcraygroup/issue/MCR-181) (LLM-tutor prereqs: await timeout/AbortSignal + serializable `TutorContext`), [MCR-178](https://linear.app/mcraygroup/issue/MCR-178) (mastery `tutorRung` semantics), [MCR-243](https://linear.app/mcraygroup/issue/MCR-243) (band-label dedup). Learnings: `docs/solutions/2026-06-15-tutor-engine-patterns.md`.
