@@ -48,3 +48,31 @@ export const headingToThreeYaw = (heading: number): number => 0 - heading
  * starboard rail drops (y < 0) only when phi < 0. Hence roll = -heel.
  */
 export const heelToThreeRoll = (heel: number): number => 0 - heel
+
+/**
+ * Wind FROM-direction (compass rad, 0 = from north, + clockwise) to a three yaw
+ * about +Y for a WORLD-anchored cue. The wind's FROM azimuth lives in the same
+ * convention as boat heading, so it maps to a three yaw exactly as
+ * headingToThreeYaw does. Both heading-independent wind cues use this single
+ * helper; which way the cue points is decided by ITS geometry's forward axis,
+ * NOT by this function:
+ *   - the no-go wedge's bisector is built along local -Z, so this yaw aims it
+ *     AT the wind source (upwind);
+ *   - the true-wind arrow's tip is built along local +Z, so the same yaw points
+ *     it DOWNWIND (flying with the wind).
+ * Do not "fix" one consumer by negating here ... that flips the other 180°. Kept
+ * distinct from headingToThreeYaw so the wind-cue intent is explicit and
+ * independently tested. `0 - n` keeps a zero input at +0, never -0.
+ */
+export const windFromToThreeYaw = (windFromRad: number): number => 0 - windFromRad
+
+/**
+ * Bow-relative wind angle (rad, + = wind FROM the starboard side — the sign
+ * convention of SimFrame.apparent.angleRad and frame.twa) to a three yaw about
+ * +Y for an arrow parented UNDER the boat's yaw group. That group already
+ * carries heading, so this contributes only the bow-relative part. In the local
+ * frame the bow is -Z and starboard is +X; a -Z-forward arrow rotated about +Y
+ * by -angle swings toward +X for a positive angle, so the arrow points at the
+ * side the wind blows from. `0 - n` keeps a zero input at +0, never -0.
+ */
+export const apparentBowAngleToLocalYaw = (angleRad: number): number => 0 - angleRad

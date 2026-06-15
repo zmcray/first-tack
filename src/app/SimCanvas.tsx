@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Vector3 } from 'three'
-import { createDemoSimulator } from '../render/demoDrive'
+import { createSeededSimulator } from '../render/seedSimulator'
+import { createControls, shouldIgnoreKey } from '../render/controls'
 import { headingToThreeYaw, simPositionToThree } from '../render/frameAdapter'
 import { createLoop } from '../render/loop'
 import { createScene } from '../render/scene'
+import { DEFAULT_WIND_LAYERS, type WindLayer, type WindVizHandles } from '../render/windViz'
 import { Hud, type HudModel } from './Hud'
+import { toggleWindLayer } from './windToggles'
 
 /** HUD refresh cadence (ms). Decoupled from the 60fps render loop ... the
  *  instruments only need to read smoothly, not every frame, and a lighter
@@ -28,19 +31,54 @@ const ORBIT_SENS = 0.005
  *    path (Water.js render targets do not survive restoration in place), so a
  *    GPU reset never leaves a permanently black ocean.
  *
- * Input here is camera INSPECTION only (drag-orbit, scroll-zoom). Sailing
- * controls (rudder, sheets) are MCR-170 and deliberately absent.
+ * Input: keyboard sailing controls (rudder + sheets, MCR-170) plus camera
+ * inspection (pointer drag-orbit, scroll-zoom). The boat controls flow through
+ * a createControls handle into sim.setControls; the mouse stays the camera.
  */
 export function SimCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [hud, setHud] = useState<HudModel | null>(null)
+
+  // Wind-cue layer state lives in React (drives the HUD toggles) but is mirrored
+  // into refs the imperative scene can read: vizRef points at the live windViz
+  // (reassigned on a context-restore rebuild), layersRef holds the latest state
+  // so a rebuild can restore the user's toggles instead of snapping to defaults.
+  const [windLayers, setWindLayers] = useState<Record<WindLayer, boolean>>(DEFAULT_WIND_LAYERS)
+  const vizRef = useRef<WindVizHandles | null>(null)
+  const layersRef = useRef(windLayers)
+
+  // Relaunch is wired imperatively inside the effect (it reseeds the sim + the
+  // scene); this ref lets the HUD button trigger it. A no-op until the effect
+  // mounts, and reset on cleanup so a click after unmount can't touch a dead scene.
+  const relaunchRef = useRef<() => void>(() => {})
+  const onRelaunch = useCallback(() => relaunchRef.current(), [])
+
+  const toggleLayer = useCallback((layer: WindLayer) => {
+    // Compute next from the ref (kept in lockstep with state), do the imperative
+    // mirror once, then set state with a plain value. The setState updater stays
+    // pure ... StrictMode double-invokes updaters, which would double-fire the
+    // imperative setLayer if it lived inside one.
+    const next = toggleWindLayer(layersRef.current, layer)
+    layersRef.current = next
+    vizRef.current?.setLayer(layer, next[layer])
+    setWindLayers(next)
+  }, [])
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
 
     // The sim survives a context-loss rebuild; only the GPU scene is recreated.
-    const sim = createDemoSimulator()
+    // `let` (not const) so Relaunch can swap in a fresh seeded sim; every closure
+    // below (HUD poll, poseNow, key handlers) reads the binding, so they all see
+    // the new sim after a relaunch.
+    let sim = createSeededSimulator()
+
+    // Controls are created ONCE (like the sim) so the player's in-flight helm +
+    // trim survive a context-restore rebuild — the recreated loop is handed this
+    // same handle. The DOM key listeners below only call press/release on it.
+    // `let` so Relaunch can rebind it to the fresh sim.
+    let controls = createControls(sim)
 
     // Feed the HUD from the live sim on its own light cadence. readouts() is
     // valid immediately (the demo sim is pre-rolled), so the instruments never
@@ -52,7 +90,9 @@ export function SimCanvas() {
         headingDeg: r.headingDeg,
         twsKn: r.twsKn,
         twaDeg: r.twaDeg,
+        rudder: sim.controls.rudder,
         mainEasePct: (1 - sim.controls.mainSheet) * 100,
+        jibEasePct: (1 - sim.controls.jibSheet) * 100,
       })
     }
     pushHud()
@@ -67,8 +107,18 @@ export function SimCanvas() {
 
     const seed = poseNow()
     let handles = createScene(canvas, seed.pos, seed.yaw)
-    let loop = createLoop(sim, handles)
+    let loop = createLoop(sim, handles, controls)
     handles.resize(window.innerWidth, window.innerHeight)
+    // Point the toggle handler at this scene's windViz and push the current
+    // layer state onto it (a fresh windViz starts at DEFAULT_WIND_LAYERS, so this
+    // restores any user toggles after a context-restore rebuild).
+    const applyWindLayers = (): void => {
+      vizRef.current = handles.windViz
+      for (const layer of Object.keys(layersRef.current) as WindLayer[]) {
+        handles.windViz.setLayer(layer, layersRef.current[layer])
+      }
+    }
+    applyWindLayers()
     loop.start()
 
     const rebuild = (): void => {
@@ -76,10 +126,29 @@ export function SimCanvas() {
       handles.dispose()
       const here = poseNow() // live pose, not the stale mount seed
       handles = createScene(canvas, here.pos, here.yaw)
-      loop = createLoop(sim, handles)
+      loop = createLoop(sim, handles, controls)
       handles.resize(window.innerWidth, window.innerHeight)
+      applyWindLayers()
       loop.start()
     }
+
+    // Free Sail relaunch: drop the player back to the under-sail start from any
+    // state (notably stuck head-to-wind in irons, the one dead-end). Reseed the
+    // sim + rebind controls, then reuse rebuild() — which recreates the scene and
+    // reseeds the camera from the now-reset pose (poseNow reads the new sim), so
+    // the camera lands on the boat instead of swooping in from wherever it sailed.
+    const relaunch = (): void => {
+      // Clean reset: drop held keys and bind a fresh handle to the new sim. A key
+      // still physically down at relaunch is intentionally NOT re-applied (its
+      // later keyup is a harmless no-op on the new handle) — the player re-presses
+      // to resume steering.
+      controls.clear()
+      sim = createSeededSimulator()
+      controls = createControls(sim)
+      rebuild()
+      pushHud() // refresh the instruments at once, not on the next 120ms tick
+    }
+    relaunchRef.current = relaunch
 
     const onResize = (): void => handles.resize(window.innerWidth, window.innerHeight)
     const onContextLost = (e: Event): void => {
@@ -122,7 +191,29 @@ export function SimCanvas() {
       handles.cameraRig.zoom(e.deltaY)
     }
 
+    // Sailing controls: keyboard, on window (sailing keys aren't canvas-focused).
+    // press/release just toggle membership in the controls handle's key set; the
+    // loop folds them into the sim each frame. Ignore key-repeat and modifier
+    // combos so browser shortcuts (Cmd-R, etc.) don't also steer.
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (shouldIgnoreKey(e)) return
+      if (e.code === 'KeyR') {
+        relaunch() // Free Sail: start over / recover from irons
+        return
+      }
+      controls.press(e.code)
+    }
+    const onKeyUp = (e: KeyboardEvent): void => controls.release(e.code)
+    // Flush held keys whenever focus leaves the window: keyup is NOT delivered
+    // when the page loses focus mid-hold (Cmd-Tab, or macOS swallowing keyup
+    // under Cmd), which would otherwise strand a steer key and pin the rudder to
+    // hardover — the keyboard analogue of the camera's pointercancel guard.
+    const onBlur = (): void => controls.clear()
+
     window.addEventListener('resize', onResize)
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
     canvas.addEventListener('webglcontextlost', onContextLost)
     canvas.addEventListener('webglcontextrestored', onContextRestored)
     canvas.addEventListener('pointerdown', onPointerDown)
@@ -134,7 +225,11 @@ export function SimCanvas() {
     return () => {
       loop.stop()
       clearInterval(hudTimer)
+      controls.clear() // drop any held keys so a teardown can't leave one stuck
       window.removeEventListener('resize', onResize)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
       canvas.removeEventListener('webglcontextlost', onContextLost)
       canvas.removeEventListener('webglcontextrestored', onContextRestored)
       canvas.removeEventListener('pointerdown', onPointerDown)
@@ -143,13 +238,17 @@ export function SimCanvas() {
       canvas.removeEventListener('pointercancel', finishDrag)
       canvas.removeEventListener('wheel', onWheel)
       handles.dispose()
+      vizRef.current = null // the windViz is disposed; don't toggle a dead scene
+      relaunchRef.current = () => {} // a stray HUD click after unmount is a no-op
     }
   }, [])
 
   return (
     <div className="sim-root">
       <canvas ref={canvasRef} className="sim-canvas" />
-      {hud && <Hud model={hud} />}
+      {hud && (
+        <Hud model={hud} windLayers={windLayers} onToggleLayer={toggleLayer} onRelaunch={onRelaunch} />
+      )}
     </div>
   )
 }

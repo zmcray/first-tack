@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { headingToThreeYaw, heelToThreeRoll, simPositionToThree } from '../frameAdapter'
+import {
+  apparentBowAngleToLocalYaw,
+  headingToThreeYaw,
+  heelToThreeRoll,
+  simPositionToThree,
+  windFromToThreeYaw,
+} from '../frameAdapter'
 
 const HALF_PI = Math.PI / 2
 
@@ -40,6 +46,52 @@ describe('headingToThreeYaw', () => {
 
   it('faces -X (west) at heading -pi/2', () => {
     expect(headingToThreeYaw(-HALF_PI)).toBeCloseTo(HALF_PI, 12)
+  })
+})
+
+describe('windFromToThreeYaw', () => {
+  // The wind's FROM direction is a world compass azimuth (0 = from north,
+  // + clockwise), exactly like boat heading, so it maps to a three yaw the
+  // same way. Used to aim world-anchored cues (no-go wedge, true-wind arrow).
+  it('aims toward -Z (north) when the wind is FROM the north', () => {
+    expect(windFromToThreeYaw(0)).toBeCloseTo(0, 12)
+  })
+
+  it('aims toward +X (east) when the wind is FROM the east', () => {
+    expect(windFromToThreeYaw(HALF_PI)).toBeCloseTo(-HALF_PI, 12)
+  })
+
+  it('aims toward +Z (south) when the wind is FROM the south', () => {
+    expect(windFromToThreeYaw(Math.PI)).toBeCloseTo(-Math.PI, 12)
+  })
+
+  it('aims toward -X (west) when the wind is FROM the west', () => {
+    expect(windFromToThreeYaw(-HALF_PI)).toBeCloseTo(HALF_PI, 12)
+  })
+
+  it('returns +0 for a zero input, never -0', () => {
+    expect(Object.is(windFromToThreeYaw(0), 0)).toBe(true)
+  })
+})
+
+describe('apparentBowAngleToLocalYaw', () => {
+  // Bow-relative wind angle (+ = wind from starboard) for an arrow parented
+  // UNDER the yaw group: it already carries heading, so this adds only the
+  // bow-relative part. Local bow is -Z, starboard is +X.
+  it('points at the bow (-Z) when the wind is dead ahead', () => {
+    expect(apparentBowAngleToLocalYaw(0)).toBeCloseTo(0, 12)
+  })
+
+  it('swings toward starboard (+X) for wind from starboard (+angle)', () => {
+    expect(apparentBowAngleToLocalYaw(HALF_PI)).toBeCloseTo(-HALF_PI, 12)
+  })
+
+  it('swings toward port (-X) for wind from port (-angle)', () => {
+    expect(apparentBowAngleToLocalYaw(-HALF_PI)).toBeCloseTo(HALF_PI, 12)
+  })
+
+  it('returns +0 for a zero input, never -0', () => {
+    expect(Object.is(apparentBowAngleToLocalYaw(0), 0)).toBe(true)
   })
 })
 

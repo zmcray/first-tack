@@ -74,6 +74,17 @@ body,
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
 }
 
+/* Mode label: names the current mode (Free Sail is the only one for now; the
+ * lessons/drills modes arrive in M2). A small coral-accent chip under the brand. */
+.hud-mode {
+  margin: 10px 0 0;
+  font-size: clamp(10px, 0.95vw, 12px);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(233, 156, 120, 0.92); /* coral accent */
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+}
+
 .hud-wind {
   position: absolute;
   left: clamp(20px, 3vw, 40px);
@@ -144,15 +155,73 @@ body,
   text-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
 }
 
-.hud-trim {
+/* Control indicators, centered along the bottom (Logbook owns the left corner,
+ * the wind toggles the right). Helm bar fills from center toward the helm side;
+ * the sheet gauges fill with how far each sail is trimmed in. Display-only. */
+.hud-controls {
   position: absolute;
-  right: clamp(22px, 3vw, 44px);
-  bottom: clamp(20px, 3vh, 32px);
-  font-size: clamp(11px, 1.05vw, 13px);
+  left: 50%;
+  bottom: clamp(18px, 3vh, 30px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgba(233, 156, 120, 0.9); /* coral */
+}
+
+.hud-ctl-label {
+  display: block;
+  margin-bottom: 5px;
+  text-align: center;
+  color: rgba(244, 236, 214, 0.72);
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
+
+.hud-helm {
+  width: 150px;
+}
+
+.hud-helm-track,
+.hud-gauge-track {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(20, 28, 30, 0.5);
+  border: 1px solid rgba(245, 237, 220, 0.2);
+}
+
+.hud-helm-center {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: rgba(245, 237, 220, 0.55);
+}
+
+.hud-helm-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #ea7a86; /* coral helm */
+  border-radius: 3px;
+  box-shadow: 0 0 8px rgba(234, 122, 134, 0.7);
+}
+
+.hud-gauge {
+  width: 88px;
+}
+
+.hud-gauge-track {
+  overflow: hidden;
+}
+
+.hud-gauge-fill {
+  display: block;
+  height: 100%;
+  background: rgba(233, 156, 120, 0.85); /* warm coral trim */
 }
 
 .hud-compass {
@@ -199,11 +268,100 @@ body,
   border-color: rgba(245, 237, 220, 0.5);
 }
 
-/* Discreet chart-ink affordance into the Lessons surface (mirrors the logbook). */
-.open-lessons {
+/* Relaunch: stacked just above Logbook, same pill styling. Opts into pointer
+ * events (the HUD layer is otherwise click-through). */
+.hud-relaunch {
+  position: absolute;
+  left: clamp(20px, 3vw, 40px);
+  bottom: calc(clamp(18px, 3vh, 30px) + 46px);
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  color: #f5eddc;
+  background: rgba(20, 28, 30, 0.42);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+  border: 1px solid rgba(234, 122, 134, 0.4); /* faint coral edge ties it to the helm accent */
+  border-radius: 999px;
+  padding: 9px 20px;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.hud-relaunch:hover {
+  background: rgba(60, 30, 32, 0.55);
+  border-color: rgba(234, 122, 134, 0.7);
+}
+
+/* Wind-cue toggles: a small stack of pills, bottom-right (opposite Logbook).
+ * Opts back into pointer events over the otherwise click-through HUD. An active
+ * cue lights up in the coral wind accent so the panel reads at a glance. */
+.hud-wind-toggles {
   position: absolute;
   right: clamp(20px, 3vw, 40px);
   bottom: clamp(18px, 3vh, 30px);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.hud-toggle {
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-align: left;
+  color: rgba(245, 237, 220, 0.62);
+  background: rgba(20, 28, 30, 0.38);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+  border: 1px solid rgba(245, 237, 220, 0.18);
+  border-radius: 999px;
+  padding: 7px 16px 7px 28px;
+  position: relative;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+/* Status dot at the left edge of each pill. */
+.hud-toggle::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(245, 237, 220, 0.28);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.hud-toggle:hover {
+  color: rgba(245, 237, 220, 0.85);
+  border-color: rgba(245, 237, 220, 0.36);
+}
+
+.hud-toggle.is-on {
+  color: #f7e7d8;
+  border-color: rgba(234, 122, 134, 0.62);
+  background: rgba(60, 30, 32, 0.5);
+}
+
+.hud-toggle.is-on::before {
+  background: #ea7a86; /* coral wind accent */
+  box-shadow: 0 0 8px rgba(234, 122, 134, 0.8);
+}
+
+/* Discreet chart-ink affordance into the Lessons surface. Top-right, clear of the
+ * logbook + relaunch (bottom-left), the wind toggles (bottom-right), and the helm
+ * controls (center-bottom). Mirrors the logbook pill styling. */
+.open-lessons {
+  position: absolute;
+  top: clamp(20px, 3vh, 34px);
+  right: clamp(20px, 3vw, 40px);
   pointer-events: auto;
   cursor: pointer;
   font-family: inherit;
