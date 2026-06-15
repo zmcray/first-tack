@@ -182,8 +182,20 @@ export const lesson01: Lesson = {
           answerId: 'starboard',
         },
         misconceptions: [
-          { id: 'l1-m-windward', text: 'Thinking windward is a fixed side of the boat rather than the side the wind comes from.' },
+          {
+            id: 'l1-m-windward',
+            text: 'Thinking windward is a fixed side of the boat rather than the side the wind comes from.',
+            triggers: { optionIds: ['port'] },
+            remediation:
+              'Windward is not a fixed side of the boat — it is whichever side the wind reaches first. The wind is on your right cheek, so it hits the starboard side first.',
+          },
         ],
+        tutor: {
+          pump: 'What makes you say that? Feel which side the wind reaches first, then name that side of the boat.',
+          hint: 'Windward is not left or right by habit — it is the side the wind hits first. Which side of the boat does the wind reach?',
+          prompt: 'The wind is on your right cheek, so it arrives over the boat’s right-hand side. What do we call the right side of a boat?',
+          tell: 'Windward is the side the wind hits first. The wind is on your right cheek, so it comes over the starboard side — starboard is windward here.',
+        },
       },
     },
     {
@@ -222,6 +234,12 @@ export const lesson01: Lesson = {
         expectations: [
           { id: 'l1-e-presail', text: 'Presail check = flotation, required equipment, crew indoctrination.' },
         ],
+        tutor: {
+          pump: 'What makes you say that? The presail check is about safety before you leave the dock, not sailing performance.',
+          hint: 'The three parts of the presail check are all safety before casting off — flotation, the required equipment, and briefing the crew.',
+          prompt: 'One option is the short safety briefing every crew gets before leaving the dock. Which one is that briefing?',
+          tell: 'The presail check is flotation, required safety equipment, and crew indoctrination (the briefing). Polishing brightwork, hoisting a spinnaker, and tide tables are not part of it.',
+        },
       },
     },
     {

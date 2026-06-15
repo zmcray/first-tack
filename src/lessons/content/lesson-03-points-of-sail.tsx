@@ -49,6 +49,12 @@ export const lesson03: Lesson = {
         id: 'l3-cp-close-hauled',
         prompt: <p>You are sailing as close to the wind as the boat will go — about 48° off it, sails sheeted in hard. What point of sail is that?</p>,
         question: { kind: 'point-of-sail', windRad: toRad(48) },
+        tutor: {
+          pump: 'What makes you say that? You are as close to the wind as the boat will sail, sheets hauled in hard.',
+          hint: 'Sailing as close to the wind as you can, sails sheeted in tight — that band sits just outside the no-go zone.',
+          prompt: 'About 48° off the wind, the closest you can point and still drive forward. Which band is that?',
+          tell: 'Sailing as close to the wind as the boat will go — about 45–50° off it — is close-hauled, just outside the no-go zone.',
+        },
       },
     },
     {
@@ -58,6 +64,12 @@ export const lesson03: Lesson = {
         id: 'l3-cp-beam',
         prompt: <p>You bear away until the wind is square on the side of the boat, about 95° off the bow. What point of sail is that?</p>,
         question: { kind: 'point-of-sail', windRad: toRad(95) },
+        tutor: {
+          pump: 'What makes you say that? You have borne away until the wind is square on the side of the boat.',
+          hint: 'With the wind straight across the side — about 90° off the bow — you reach the fastest, most forgiving band.',
+          prompt: 'Wind square on the beam of the boat, about 90° off the bow, neither ahead nor behind. Which band is that?',
+          tell: 'Wind square on the side of the boat — about 90° off the bow — is a beam reach.',
+        },
       },
     },
     {
@@ -88,8 +100,20 @@ export const lesson03: Lesson = {
         prompt: <p>You try to sail straight toward where the wind is coming from, only about 20° off it. The sails flap and the boat dies. What "point of sail" is that?</p>,
         question: { kind: 'point-of-sail', windRad: toRad(20) },
         misconceptions: [
-          { id: 'l3-m-nogo', text: 'Believing you can point straight at an upwind destination rather than beating to it.' },
+          {
+            id: 'l3-m-nogo',
+            text: 'Believing you can point straight at an upwind destination rather than beating to it.',
+            triggers: { bands: ['close-hauled'] },
+            remediation:
+              'Twenty degrees off the wind is inside the no-go wedge — too close to sail, not merely close-hauled. You cannot point straight at an upwind mark; you beat to it, close-hauled on each side of the wind.',
+          },
         ],
+        tutor: {
+          pump: 'What makes you say that? The sails are only flapping and the boat has stopped — is it driving at all?',
+          hint: 'Within roughly 45° either side of the wind the sails just flap and the boat stalls. That wedge has a name of its own.',
+          prompt: 'Only 20° off the wind, sails luffing, boat dead in the water — inside the wedge you cannot sail. What is that zone called?',
+          tell: 'Twenty degrees off the wind is the no-go zone — too close to sail. Stuck head-to-wind there you are in irons; to go upwind you beat instead.',
+        },
       },
     },
     {
@@ -122,8 +146,20 @@ export const lesson03: Lesson = {
           answerId: 'port',
         },
         misconceptions: [
-          { id: 'l3-m-tack', text: 'Naming the tack for the side the boom is on rather than the side the wind comes from.' },
+          {
+            id: 'l3-m-tack',
+            text: 'Naming the tack for the side the boom is on rather than the side the wind comes from.',
+            triggers: { optionIds: ['starboard'] },
+            remediation:
+              'You named the tack for the boom — but a tack is named for the side the WIND comes over, not where the boom sits. The wind is over your port side, so it is port tack.',
+          },
         ],
+        tutor: {
+          pump: 'What makes you say that? A tack is named for the wind, not the boom.',
+          hint: 'A boat’s tack is named for the side the wind comes over. The boom always swings out to the other side.',
+          prompt: 'The wind comes over your port side. A tack takes the name of the wind’s side — so which tack is this?',
+          tell: 'A tack is named for the side the wind comes over, not the boom. Wind over the port side is port tack; the boom swinging to starboard is just the result.',
+        },
       },
     },
     {

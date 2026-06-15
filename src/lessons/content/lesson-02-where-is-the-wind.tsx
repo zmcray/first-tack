@@ -95,8 +95,20 @@ export const lesson02: Lesson = {
         ),
         question: { kind: 'point-of-sail', windRad: toRad(95) },
         misconceptions: [
-          { id: 'l2-m-apparent', text: 'Confusing the felt (apparent) wind angle with the true wind angle that names the point of sail.' },
+          {
+            id: 'l2-m-apparent',
+            text: 'Confusing the felt (apparent) wind angle with the true wind angle that names the point of sail.',
+            triggers: { bands: ['close-hauled', 'close-reach'] },
+            remediation:
+              'That is the felt (apparent) wind fooling you — it always sits forward of the true wind once the boat is moving, so it feels closer to the bow than it is. The point of sail is named by the TRUE wind, square across the boat.',
+          },
         ],
+        tutor: {
+          pump: 'What makes you say that? The wind is square across the boat — neither ahead of you nor behind.',
+          hint: 'When the true wind is roughly 90° off the bow — straight across the side — the boat is at its fastest, easiest point of sail.',
+          prompt: 'Wind square on the side of the boat, about 90° off the bow, not ahead and not behind. Which band is that?',
+          tell: 'Wind square across the boat — about 90° off the bow — is a beam reach, the fastest point of sail.',
+        },
       },
     },
     {
@@ -137,6 +149,12 @@ export const lesson02: Lesson = {
         expectations: [
           { id: 'l2-e-telltale', text: 'Windward telltale fluttering → head up or sheet in.' },
         ],
+        tutor: {
+          pump: 'What makes you say that? A fluttering telltale means the airflow on that side of the sail has broken away.',
+          hint: 'A windward telltale fluttering and a leeward one fluttering call for opposite corrections — match the windward flutter to its own fix.',
+          prompt: 'The windward telltale is the one fluttering. The lesson’s fix for that is to head up or sheet in. Which option says that?',
+          tell: 'Windward telltale fluttering → head up or sheet in, which re-attaches the flow. Bearing off and easing is the fix for the LEEWARD telltale; doing nothing leaves the sail stalled.',
+        },
       },
     },
     {

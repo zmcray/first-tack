@@ -37,3 +37,32 @@ describe('shipped COURSE', () => {
     expect(COURSE.lessons.find((l) => l.order === 3)).toBeDefined()
   })
 })
+
+describe('shipped COURSE — tutor content (MCR-174)', () => {
+  const checkpoints = COURSE.lessons.flatMap((l) =>
+    l.blocks.flatMap((b) => (b.kind === 'checkpoint' ? [b.checkpoint] : [])),
+  )
+
+  it('every checkpoint carries a complete tutor ladder', () => {
+    expect(checkpoints.length).toBe(9)
+    for (const cp of checkpoints) {
+      expect(cp.tutor, `checkpoint ${cp.id} is missing its tutor ladder`).toBeDefined()
+      expect((cp.tutor?.hint ?? '').trim().length).toBeGreaterThan(0)
+      expect((cp.tutor?.prompt ?? '').trim().length).toBeGreaterThan(0)
+      expect((cp.tutor?.tell ?? '').trim().length).toBeGreaterThan(0)
+    }
+  })
+
+  it('every misconception-bearing checkpoint binds at least one targeted trigger + remediation', () => {
+    const withMisconceptions = checkpoints.filter((cp) => (cp.misconceptions?.length ?? 0) > 0)
+    // 5 of 9 checkpoints carry authored misconception text (lessons 1-3).
+    expect(withMisconceptions.length).toBe(5)
+    for (const cp of withMisconceptions) {
+      const targeted = (cp.misconceptions ?? []).filter((m) => {
+        const triggerCount = (m.triggers?.optionIds?.length ?? 0) + (m.triggers?.bands?.length ?? 0)
+        return Boolean(m.remediation) && triggerCount > 0
+      })
+      expect(targeted.length, `checkpoint ${cp.id} has no targeted misconception`).toBeGreaterThanOrEqual(1)
+    }
+  })
+})
