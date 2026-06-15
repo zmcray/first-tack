@@ -9,6 +9,7 @@
  */
 
 import type { WindLayer } from '../render/windViz'
+import { helmBar } from './hudFormat'
 import { WIND_LAYERS } from './windToggles'
 
 export interface HudModel {
@@ -17,8 +18,12 @@ export interface HudModel {
   readonly twsKn: number
   /** True wind angle, signed degrees from the bow (+ = from starboard). */
   readonly twaDeg: number
+  /** Rudder position, -1 (full port helm) .. +1 (full starboard helm). */
+  readonly rudder: number
   /** Mainsheet ease, 0 (sheeted hard) .. 100 (fully eased). */
   readonly mainEasePct: number
+  /** Jib ease, 0 (sheeted hard) .. 100 (fully eased). */
+  readonly jibEasePct: number
 }
 
 /** Compass heading as a zero-padded 3-digit string, e.g. 42 -> "042". */
@@ -86,8 +91,32 @@ export function Hud({
         })}
       </svg>
 
-      <div className="hud-trim">
-        Main · ease {Math.round(model.mainEasePct)}%
+      {/* Control indicators: helm position (auto-centering) + sheet trim gauges.
+          Display-only, so they inherit the layer's pointer-events:none. The fill
+          shows how far each sheet is trimmed IN (eased = empty, hard = full). */}
+      <div className="hud-controls" aria-hidden>
+        <div className="hud-helm">
+          <span className="hud-ctl-label">HELM</span>
+          <div className="hud-helm-track">
+            <span className="hud-helm-center" />
+            <span
+              className="hud-helm-fill"
+              style={{ left: `${helmBar(model.rudder).leftPct}%`, width: `${helmBar(model.rudder).widthPct}%` }}
+            />
+          </div>
+        </div>
+        <div className="hud-gauge">
+          <span className="hud-ctl-label">MAIN</span>
+          <div className="hud-gauge-track">
+            <span className="hud-gauge-fill" style={{ width: `${100 - model.mainEasePct}%` }} />
+          </div>
+        </div>
+        <div className="hud-gauge">
+          <span className="hud-ctl-label">JIB</span>
+          <div className="hud-gauge-track">
+            <span className="hud-gauge-fill" style={{ width: `${100 - model.jibEasePct}%` }} />
+          </div>
+        </div>
       </div>
 
       <button className="hud-logbook" type="button">

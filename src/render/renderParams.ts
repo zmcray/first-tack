@@ -162,6 +162,23 @@ export const RENDER_PARAMS = {
     sailEnvIntensity: 0.7,
   },
 
+  /** Boat controls (MCR-170). Input *feel* rates only ... the physical rudder
+   *  limit stays sim.params.maxRudderRad; these shape how fast control space
+   *  (rudder -1..1, sheets 0..1) moves under the keys. Framerate-independent:
+   *  every rate is per-second, applied as rate * dt. Tune for feel here. */
+  controls: {
+    /** Rudder slews toward full helm while a steer key is held (units/sec; a
+     *  full center->hardover takes ~1/this seconds). */
+    rudderSlewPerSec: 2.5,
+    /** Rudder eases back toward center when no steer key is held (units/sec).
+     *  Slightly slower than the slew so letting go feels like a hand relaxing,
+     *  not a snap. The player still counters weather helm by steering. */
+    rudderAutoCenterPerSec: 1.8,
+    /** Mainsheet / jib trim rate while a trim key is held (units/sec; a full
+     *  ease<->hard sweep takes ~1/this seconds). Sheets do NOT auto-center. */
+    sheetTrimPerSec: 0.6,
+  },
+
   /** Wind visualization layer (MCR-169). Visual tunables only ... the no-go
    *  wedge's half-angle is deliberately NOT here: it is sourced from the sim's
    *  NO_GO_HALF_ANGLE_RAD so the overlay can never disagree with the physics.
