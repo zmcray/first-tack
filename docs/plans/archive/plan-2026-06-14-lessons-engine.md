@@ -407,3 +407,17 @@ Open follow-ups (already in Open Questions, file to Linear at wrap, none blockin
 - **VERDICT:** ENG CLEARED — architecture hardened, ready to implement. The two hard-to-reverse surfaces (content schema, progress store) were the review focus and are now forward-compatible with MCR-174/172/180/178 by construction.
 
 NO UNRESOLVED DECISIONS
+
+---
+
+## Outcome
+
+**Shipped** (2026-06-14) — [PR #7](https://github.com/zmcray/first-tack/pull/7), MCR-175 → In Review.
+
+All 8 implementation units delivered as specified, with the architecture-review decisions and the `/ce-code-review` fixes folded in:
+- U1 schema + validation + lesson 1 (vertical slice) · U2 progress (attempt history, migration, injectable adapter) · U3 checkpoint scoring (sim-derived) · U4 blocks · U5 player + free nav · U6 lazy mode switch · U7 lessons 2–3 · U8 editorial-maritime styling.
+- **187 unit tests** (pure logic, test-first), `tsc`/`eslint` clean, production build clean, browser-verified end to end. Code-split preserved.
+
+**Deviations from plan:** point-of-sail checkpoints render band chips only (the labelled wheel would give away the answer — the teaching wheel is a separate block); the progress reducer's completion view stays decoupled from the content `Course` (renamed `CompletionCourse`, not merged) rather than coupling the reducer to the full schema.
+
+**Residuals:** [MCR-239](https://linear.app/mcraygroup/issue/MCR-239) (cross-tab write safety, Med), [MCR-240](https://linear.app/mcraygroup/issue/MCR-240) (hardening group, Low). Learnings captured in `docs/solutions/2026-06-14-lessons-engine-patterns.md`. Lessons 4–9 + capstone remain the M3 slice of MCR-175.
