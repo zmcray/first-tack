@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Vector3 } from 'three'
 import { createDemoSimulator } from '../render/demoDrive'
 import { headingToThreeYaw, simPositionToThree } from '../render/frameAdapter'
 import { createLoop } from '../render/loop'
 import { createScene } from '../render/scene'
+import { DEFAULT_WIND_LAYERS, type WindLayer, type WindVizHandles } from '../render/windViz'
 import { Hud, type HudModel } from './Hud'
+import { toggleWindLayer } from './windToggles'
 
 /** HUD refresh cadence (ms). Decoupled from the 60fps render loop ... the
  *  instruments only need to read smoothly, not every frame, and a lighter
@@ -34,6 +36,25 @@ const ORBIT_SENS = 0.005
 export function SimCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [hud, setHud] = useState<HudModel | null>(null)
+
+  // Wind-cue layer state lives in React (drives the HUD toggles) but is mirrored
+  // into refs the imperative scene can read: vizRef points at the live windViz
+  // (reassigned on a context-restore rebuild), layersRef holds the latest state
+  // so a rebuild can restore the user's toggles instead of snapping to defaults.
+  const [windLayers, setWindLayers] = useState<Record<WindLayer, boolean>>(DEFAULT_WIND_LAYERS)
+  const vizRef = useRef<WindVizHandles | null>(null)
+  const layersRef = useRef(windLayers)
+
+  const toggleLayer = useCallback((layer: WindLayer) => {
+    // Compute next from the ref (kept in lockstep with state), do the imperative
+    // mirror once, then set state with a plain value. The setState updater stays
+    // pure ... StrictMode double-invokes updaters, which would double-fire the
+    // imperative setLayer if it lived inside one.
+    const next = toggleWindLayer(layersRef.current, layer)
+    layersRef.current = next
+    vizRef.current?.setLayer(layer, next[layer])
+    setWindLayers(next)
+  }, [])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -69,6 +90,16 @@ export function SimCanvas() {
     let handles = createScene(canvas, seed.pos, seed.yaw)
     let loop = createLoop(sim, handles)
     handles.resize(window.innerWidth, window.innerHeight)
+    // Point the toggle handler at this scene's windViz and push the current
+    // layer state onto it (a fresh windViz starts at DEFAULT_WIND_LAYERS, so this
+    // restores any user toggles after a context-restore rebuild).
+    const applyWindLayers = (): void => {
+      vizRef.current = handles.windViz
+      for (const layer of Object.keys(layersRef.current) as WindLayer[]) {
+        handles.windViz.setLayer(layer, layersRef.current[layer])
+      }
+    }
+    applyWindLayers()
     loop.start()
 
     const rebuild = (): void => {
@@ -78,6 +109,7 @@ export function SimCanvas() {
       handles = createScene(canvas, here.pos, here.yaw)
       loop = createLoop(sim, handles)
       handles.resize(window.innerWidth, window.innerHeight)
+      applyWindLayers()
       loop.start()
     }
 
@@ -143,13 +175,14 @@ export function SimCanvas() {
       canvas.removeEventListener('pointercancel', finishDrag)
       canvas.removeEventListener('wheel', onWheel)
       handles.dispose()
+      vizRef.current = null // the windViz is disposed; don't toggle a dead scene
     }
   }, [])
 
   return (
     <div className="sim-root">
       <canvas ref={canvasRef} className="sim-canvas" />
-      {hud && <Hud model={hud} />}
+      {hud && <Hud model={hud} windLayers={windLayers} onToggleLayer={toggleLayer} />}
     </div>
   )
 }

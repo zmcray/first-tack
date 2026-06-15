@@ -7,6 +7,7 @@ import { createBuoys } from './buoys'
 import { RENDER_PARAMS } from './renderParams'
 import { createFog, createSky } from './sky'
 import { createWater, type WaterHandles } from './water'
+import { createWindViz, type WindVizHandles } from './windViz'
 
 /**
  * Everything a render loop and the React mount need to drive and tear down the
@@ -24,6 +25,7 @@ export interface SceneHandles {
   readonly cameraRig: CameraRig
   readonly boatView: BoatView
   readonly water: WaterHandles
+  readonly windViz: WindVizHandles
   resize(width: number, height: number): void
   dispose(): void
 }
@@ -98,6 +100,10 @@ export const createScene = (
   scene.add(rig.root)
   const boatView = createBoatView(rig)
 
+  // Wind cues (particles, arrows, telltales, no-go wedge). Self-parent to the
+  // scene or the rig; driven each frame from the sim by the render loop.
+  const windViz = createWindViz(scene, rig)
+
   const aspect = (canvas.clientWidth || window.innerWidth) / (canvas.clientHeight || window.innerHeight)
   const camera = createPerspectiveCamera(aspect)
   const cameraRig = new CameraRig(initialBoatPos, initialYaw)
@@ -109,6 +115,7 @@ export const createScene = (
     cameraRig,
     boatView,
     water,
+    windViz,
     resize(width, height) {
       camera.aspect = width / height
       camera.updateProjectionMatrix()
@@ -116,6 +123,11 @@ export const createScene = (
       renderer.setSize(width, height)
     },
     dispose() {
+      // Free the wind layer FIRST: a Points particle system is not an instanceof
+      // Mesh, so the traverse sweep below would skip its geometry/material and
+      // leak it on every StrictMode remount / context-restore. windViz owns the
+      // explicit free.
+      windViz.dispose()
       // Release every geometry/material in the graph, then the renderer's GPU
       // resources. Deliberately NOT forceContextLoss(): React StrictMode (and
       // the context-restore rebuild) reuse the SAME <canvas>, and force-losing

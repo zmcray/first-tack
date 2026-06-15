@@ -161,4 +161,59 @@ export const RENDER_PARAMS = {
     sparEnvIntensity: 1.1,
     sailEnvIntensity: 0.7,
   },
+
+  /** Wind visualization layer (MCR-169). Visual tunables only ... the no-go
+   *  wedge's half-angle is deliberately NOT here: it is sourced from the sim's
+   *  NO_GO_HALF_ANGLE_RAD so the overlay can never disagree with the physics.
+   *  Default-minimal per Mayer's coherence principle: only the wedge is on at
+   *  start, the rest are opt-in (HUD toggles). Angles in degrees at this
+   *  boundary, spatial in meters, colors 0xRRGGBB. */
+  windViz: {
+    /** Height (m) the wind arrows anchor at, just above the ~10.5 m masthead. */
+    mastheadM: 11,
+    particles: {
+      /** Drifting motes in the wind field. One pooled Points system, one draw call. */
+      count: 700,
+      /** Half-extent (m) of the square field, recentered on the boat each frame. */
+      fieldRadiusM: 55,
+      /** Vertical spread (m) above the water the motes occupy. */
+      heightM: 12,
+      /** Drift speed as a fraction of true wind speed. */
+      speedScale: 1.0,
+      /** Point size (m, size-attenuated). */
+      sizeM: 0.45,
+      /** Faint so they read as moving air, not confetti. */
+      opacity: 0.5,
+      color: 0xeaf4ee, // spindrift
+    },
+    arrows: {
+      /** True-wind shaft length (m); world-anchored, heading-independent. */
+      trueLengthM: 4.2,
+      /** Apparent-wind shaft length (m) at unit wind; scales with apparent speed. */
+      apparentLengthM: 3.4,
+      /** Apparent length grows by this (m) per m/s of apparent speed. */
+      apparentLengthPerMs: 0.12,
+      headM: 0.95,
+      shaftRadiusM: 0.07,
+      trueColor: 0x7fb2d9, // steel blue ... the true wind
+      apparentColor: 0xea7a86, // coral ... the apparent wind (ties to telltales)
+    },
+    telltale: {
+      /** Kick-up angle (deg) the streamer lifts to when the sail is luffing. The
+       *  streamers ride the boom/jib, so they already stream aft along the trimmed
+       *  sail; this is the only sim-driven motion the cue adds. */
+      luffLiftDeg: 42,
+    },
+    wedge: {
+      /** Radius (m) of the no-go sector fanning upwind from the boat. */
+      radiusM: 50,
+      /** Height (m) above the waterline; tiny, to avoid z-fighting with Water. */
+      yOffsetM: 0.06,
+      /** Radial segments of the sector fan. */
+      segments: 48,
+      /** Translucent warning red. */
+      opacity: 0.16,
+      color: 0xd94f46, // portRed
+    },
+  },
 } as const
