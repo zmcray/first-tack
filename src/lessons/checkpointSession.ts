@@ -31,7 +31,6 @@ export interface CheckpointSessionState {
   /** The previous wrong selection — re-submitting it must not climb (anti-bottom-out). */
   readonly lastWrongSelected: string | null
   readonly move: TutorMove | null
-  readonly score: CheckpointScore | null
   readonly pendingAttempt: PendingAttempt | null
 }
 
@@ -48,12 +47,11 @@ export const initialSession = (): CheckpointSessionState => ({
   turn: 0,
   lastWrongSelected: null,
   move: null,
-  score: null,
   pendingAttempt: null,
 })
 
 /** The deepest rung reached for a given wrong-attempt count (0 wrongs → no rung). */
-export function deepestRung(wrongCount: number): TutorRung | undefined {
+function deepestRung(wrongCount: number): TutorRung | undefined {
   return wrongCount <= 0 ? undefined : rungForTurn(wrongCount)
 }
 
@@ -63,19 +61,25 @@ export function checkpointSessionReducer(
 ): CheckpointSessionState {
   switch (action.type) {
     case 'select':
-      if (state.status === 'locked' || state.selected === action.id) return state
+      // Locked rejects all; awaitingTutor freezes the selection the tutor was asked
+      // about (the component disables the chips, but the reducer self-enforces too).
+      if (state.status === 'locked' || state.status === 'awaitingTutor' || state.selected === action.id) {
+        return state
+      }
       return { ...state, selected: action.id }
 
     case 'submit': {
       const selected = state.selected
-      if (selected === null || state.status === 'locked') return state
+      // Reject a submit with no selection, after lock, or while a tutor move is in
+      // flight — the last guard stops a fast double-Check from recording a duplicate
+      // attempt and firing a second (for MCR-181, networked) tutor call.
+      if (selected === null || state.status === 'locked' || state.status === 'awaitingTutor') return state
       const { score } = action
 
       if (score.correct) {
         return {
           ...state,
           status: 'locked',
-          score,
           move: null,
           pendingAttempt: {
             selectedId: selected,
@@ -92,7 +96,6 @@ export function checkpointSessionReducer(
       return {
         ...state,
         status: 'awaitingTutor',
-        score,
         turn,
         lastWrongSelected: selected,
         move: null,

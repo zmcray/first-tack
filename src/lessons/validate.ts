@@ -81,6 +81,11 @@ function validateTutor(checkpoint: Checkpoint, at: string): ValidationError[] {
         errs.push({ path: at, message: `tutor ladder ${rung} must be a non-empty string` })
       }
     }
+    // `pump` is optional (the engine falls back to a default), but an authored
+    // empty string would override that fallback with a blank coach line.
+    if (checkpoint.tutor.pump !== undefined && checkpoint.tutor.pump.trim().length === 0) {
+      errs.push({ path: at, message: 'tutor ladder pump, when present, must be a non-empty string' })
+    }
   }
 
   const isChoice = q.kind === 'multiple-choice' || q.kind === 'identify'
@@ -101,7 +106,7 @@ function validateTutor(checkpoint: Checkpoint, at: string): ValidationError[] {
         errs.push({ path: mat, message: 'optionIds triggers only apply to multiple-choice / identify questions' })
       } else {
         for (const id of triggers.optionIds) {
-          if (!optionIds!.has(id)) {
+          if (!optionIds || !optionIds.has(id)) {
             errs.push({ path: mat, message: `trigger optionId "${id}" is not one of the question options` })
           } else if (id === correctOptionId) {
             errs.push({ path: mat, message: `trigger optionId "${id}" is the correct answer; the tutor only runs on wrong answers` })

@@ -301,6 +301,24 @@ describe('tutor content validation', () => {
     expect(errsFor(block).some((e) => e.message.includes('claimed by more than one misconception'))).toBe(true)
   })
 
+  it('flags an authored pump that is an empty string', () => {
+    const block: LessonBlock = {
+      kind: 'checkpoint',
+      id: 'b',
+      checkpoint: {
+        id: 'cp',
+        prompt: 'q',
+        question: {
+          kind: 'multiple-choice',
+          options: [{ id: 'right', label: 'R' }, { id: 'wrongA', label: 'A' }],
+          answerId: 'right',
+        },
+        tutor: { pump: '  ', hint: 'h', prompt: 'p', tell: 't' },
+      },
+    }
+    expect(errsFor(block).some((e) => e.message.includes('pump, when present'))).toBe(true)
+  })
+
   it('flags an empty ladder rung', () => {
     const block: LessonBlock = {
       kind: 'checkpoint',

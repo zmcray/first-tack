@@ -120,12 +120,37 @@ describe('scriptedTutor — misconception matching (hint/prompt only)', () => {
     expect(move.text).toBe('PROMPT toward halyard')
   })
 
+  it('when two misconceptions match the same wrong answer, first-in-array wins (deterministic precedence)', async () => {
+    const cp = choiceCheckpoint({
+      misconceptions: [
+        { id: 'm-first', text: 'first', triggers: { optionIds: ['shroud'] }, remediation: 'FIRST remediation' },
+        { id: 'm-second', text: 'second', triggers: { optionIds: ['shroud'] }, remediation: 'SECOND remediation' },
+      ],
+    })
+    const move = await ask(cp, ans('shroud'), 2)
+    expect(move.matchedMisconceptionId).toBe('m-first')
+    expect(move.text).toBe('FIRST remediation')
+  })
+
   it('does not tailor the pump or the tell to a misconception (reveal stays the answer)', async () => {
     const cp = choiceCheckpoint()
     expect((await ask(cp, ans('shroud'), 1)).matchedMisconceptionId).toBeUndefined()
     const tell = await ask(cp, ans('shroud'), 4)
     expect(tell.matchedMisconceptionId).toBeUndefined()
     expect(tell.text).toBe('TELL: a halyard raises the sail')
+  })
+})
+
+describe('scriptedTutor — robustness', () => {
+  it('does not crash if called with a correct score (documents the violated precondition)', async () => {
+    const cp = choiceCheckpoint()
+    const move = await scriptedTutor.next({
+      checkpoint: cp,
+      answer: ans('halyard'),
+      score: { correct: true, correctAnswer: 'halyard' },
+      turn: 1,
+    })
+    expect(move.rung).toBeDefined()
   })
 })
 
