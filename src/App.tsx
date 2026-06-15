@@ -1,10 +1,10 @@
-import { SimCanvas } from './app/SimCanvas'
+import { AppShell } from './app/AppShell'
 
 /**
- * First Tack ... the whole app is the full-bleed simulator for now. Lessons,
- * tutor, and HUD layers (M2+) compose around this canvas later. One composition,
- * no competing UI above the fold (DESIGN.md first-viewport rule).
+ * First Tack. AppShell switches between the full-bleed Free-Sail simulator (the
+ * default landing) and the lazily-loaded Lessons surface (M2). The sim stays the
+ * first viewport; Lessons is entered by a discreet chart-ink affordance.
  */
 export default function App() {
-  return <SimCanvas />
+  return <AppShell />
 }
