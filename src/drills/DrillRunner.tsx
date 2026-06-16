@@ -130,16 +130,16 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
         events,
       }
       evalState = drillEvalReducer(spec, sample, evalState)
-      // Live coaching (opt-in): the same per-step sample drives the review classifier.
-      if (liveCoachingRef.current) {
-        const rc = classifierReducer(reviewClassifier, {
-          t: sample.t,
-          pointOfSail: sample.pointOfSail,
-          luffing: sample.luffing,
-        })
-        reviewClassifier = rc.state
-        if (rc.mistake) showCoachingNudge(rc.mistake)
-      }
+      // Live coaching (opt-in): ALWAYS reduce the classifier so its dwell clock stays
+      // continuous (a toggle off→on must not leave a stale lastT that fabricates a full
+      // dwell from the gap); gate only whether the prompt is SHOWN on the toggle.
+      const rc = classifierReducer(reviewClassifier, {
+        t: sample.t,
+        pointOfSail: sample.pointOfSail,
+        luffing: sample.luffing,
+      })
+      reviewClassifier = rc.state
+      if (rc.mistake && liveCoachingRef.current) showCoachingNudge(rc.mistake)
       if (evalState.status !== 'running' && !recorded) {
         recorded = true
         grading = false

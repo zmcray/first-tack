@@ -119,6 +119,9 @@ export function SimCanvas() {
     // below (HUD poll, poseNow, key handlers) reads the binding, so they all see
     // the new sim after a relaunch.
     let sim = createSeededSimulator(onStep)
+    // The ~8s beam-reach pre-roll fed onStep; discard any dwell it accumulated so the
+    // first LIVE frame re-seeds lastT cleanly (no carry into the player's first seconds).
+    classifier = initialClassifier()
 
     // Controls are created ONCE (like the sim) so the player's in-flight helm +
     // trim survive a context-restore rebuild — the recreated loop is handed this
@@ -189,8 +192,8 @@ export function SimCanvas() {
       // later keyup is a harmless no-op on the new handle) — the player re-presses
       // to resume steering.
       controls.clear()
-      classifier = initialClassifier() // fresh episode state for the new sim (throttle/session cap persists)
       sim = createSeededSimulator(onStep)
+      classifier = initialClassifier() // reset AFTER pre-roll; throttle/session cap persists
       controls = createControls(sim)
       rebuild()
       pushHud() // refresh the instruments at once, not on the next 120ms tick

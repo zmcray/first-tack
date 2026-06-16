@@ -98,6 +98,18 @@ describe('reviewStoreReducer', () => {
     expect(over.cards['drill:k0']).toBeDefined() // high-occurrence card survives
   })
 
+  it('on an all-tie cap (every card occurrences=1), evicts the oldest lastAt', () => {
+    let s = emptyReviewCards(COURSE)
+    for (let i = 0; i < MAX_REVIEW_CARDS; i++) {
+      s = record(s, drillInput({ cardKey: `drill:k${i}`, incident: { id: `${i}`, at: i * 10 } }))
+    }
+    // k0 has the oldest lastAt; a fresh card (newest lastAt) pushes over the cap → k0 evicted.
+    const over = record(s, drillInput({ cardKey: 'drill:fresh', incident: { id: 'fresh', at: 10_000_000 } }))
+    expect(Object.keys(over.cards)).toHaveLength(MAX_REVIEW_CARDS)
+    expect(over.cards['drill:k0']).toBeUndefined()
+    expect(over.cards['drill:fresh']).toBeDefined()
+  })
+
   it('never mutates its input', () => {
     const start = Object.freeze(emptyReviewCards(COURSE))
     expect(() => record(start, drillInput())).not.toThrow()
