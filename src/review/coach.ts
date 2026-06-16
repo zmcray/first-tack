@@ -1,0 +1,57 @@
+import type { Mistake } from './classifier'
+import type { MistakeKind } from './schema'
+
+/**
+ * The in-sim reflective coaching prompt (MCR-176) — the sim-side pump-rung complement to
+ * the lesson tutor. `nudgeForMistake` is a plain ASYNC function (NOT a NudgeStrategy
+ * interface): async from day one so a live LLM coach (MCR-181) can replace it without a
+ * breaking UI retrofit, but no premature abstraction. v1 resolves instantly (like
+ * `scriptedTutor`). Copy is a reflection — a question pointing at an observable the learner
+ * may not have connected — never a correction. The throttle stays a sync pure reducer.
+ */
+
+export interface CoachingNudge {
+  readonly mistakeKind: MistakeKind
+  /** The coach's words — serializable string, never JSX (mirrors TutorMove.text). */
+  readonly text: string
+}
+
+const NUDGE_COPY: Record<MistakeKind, string> = {
+  pinching: 'What happened to your speed just now?',
+  'sustained-luff': 'Your sails are flogging — what is the wind doing relative to them?',
+}
+
+/** Resolve the reflective prompt for a mistake. Async so MCR-181's LLM coach drops in cleanly. */
+export function nudgeForMistake(mistake: Mistake): Promise<CoachingNudge | null> {
+  const text = NUDGE_COPY[mistake.kind]
+  if (!text) return Promise.resolve(null)
+  return Promise.resolve({ mistakeKind: mistake.kind, text })
+}
+
+/** Seconds a prompt stays visible before auto-dismiss. */
+export const NUDGE_SHOW_S = 7
+/** Seconds between prompts. MUST be >= NUDGE_SHOW_S so one never appears while another is up. */
+export const NUDGE_COOLDOWN_S = 8
+/** Hard cap per session — honors the workload cap and Mayer coherence. */
+export const MAX_NUDGES_PER_SESSION = 6
+
+export interface ThrottleState {
+  /** Seconds the current prompt became visible, or null when none is showing. */
+  readonly visibleSince: number | null
+  readonly lastShownAt: number | null
+  readonly shownCount: number
+}
+
+export const initialThrottle = (): ThrottleState => ({ visibleSince: null, lastShownAt: null, shownCount: 0 })
+
+/**
+ * Decide whether a freshly detected mistake at time `at` (seconds) should surface a prompt:
+ * suppressed past the session cap, suppressed within the cooldown (measured from the prior
+ * prompt's appearance, and since the cooldown >= the visible duration, one is never shown
+ * while another is up). Pure — never mutates.
+ */
+export function nudgeThrottleReducer(state: ThrottleState, at: number): { state: ThrottleState; show: boolean } {
+  if (state.shownCount >= MAX_NUDGES_PER_SESSION) return { state, show: false }
+  if (state.lastShownAt !== null && at - state.lastShownAt < NUDGE_COOLDOWN_S) return { state, show: false }
+  return { state: { visibleSince: at, lastShownAt: at, shownCount: state.shownCount + 1 }, show: true }
+}
