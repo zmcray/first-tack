@@ -4,6 +4,7 @@ import { COURSE, COURSE_ID, COURSE_VERSION } from './content'
 import { LessonPlayer } from './LessonPlayer'
 import { loadProgress, progressReducer, saveProgress } from './progress'
 import type { DrillRef } from './schema'
+import type { TutorStrategy } from './tutor'
 import './lessons.css'
 
 /** Lessons in recommended order (presentation only; free navigation, no gating). */
@@ -27,9 +28,11 @@ const COMPLETION_VIEW = {
 export default function LessonView({
   onExit,
   onLaunchDrill,
+  tutor,
 }: {
   onExit: () => void
   onLaunchDrill: (ref: DrillRef) => void
+  tutor?: TutorStrategy
 }) {
   const [progress, dispatch] = useReducer(progressReducer, undefined, () =>
     loadProgress(COURSE_ID, COURSE_VERSION),
@@ -64,6 +67,7 @@ export default function LessonView({
           onBack={() => setLessonId(null)}
           onPrev={prev ? () => openLesson(prev.id) : undefined}
           onNext={next ? () => openLesson(next.id) : undefined}
+          tutor={tutor}
         />
       </div>
     )

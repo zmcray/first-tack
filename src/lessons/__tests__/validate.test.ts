@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { NO_GO_HALF_ANGLE_RAD } from '../../sim'
+import { NO_GO_HALF_ANGLE_RAD, toRad } from '../../sim'
+import type { PointOfSail } from '../../sim'
 import { normalizeDiagramRef, validateCourse, validateLesson } from '../validate'
 import type { Course, Lesson, LessonBlock } from '../schema'
 
@@ -164,5 +165,193 @@ describe('validation edge cases', () => {
     expect(errs.some((e) => e.message.includes('title is required'))).toBe(true)
     expect(errs.some((e) => e.message.includes('order must be a finite number'))).toBe(true)
     expect(errs.some((e) => e.message.includes('at least one objective'))).toBe(true)
+  })
+})
+
+describe('tutor content validation', () => {
+  const ladder = { hint: 'h', prompt: 'p', tell: 't' }
+
+  const errsFor = (block: LessonBlock) => validateLesson(lesson({ blocks: [block] }))
+
+  const choiceCheckpoint = (
+    misconceptions: NonNullable<
+      Extract<LessonBlock, { kind: 'checkpoint' }>['checkpoint']['misconceptions']
+    >,
+  ): LessonBlock => ({
+    kind: 'checkpoint',
+    id: 'b',
+    checkpoint: {
+      id: 'cp',
+      prompt: 'q',
+      question: {
+        kind: 'multiple-choice',
+        options: [
+          { id: 'right', label: 'R' },
+          { id: 'wrongA', label: 'A' },
+        ],
+        answerId: 'right',
+      },
+      misconceptions,
+      tutor: ladder,
+    },
+  })
+
+  it('accepts a well-formed tutor checkpoint (real wrong-answer triggers, complete ladder)', () => {
+    const block: LessonBlock = {
+      kind: 'checkpoint',
+      id: 'b',
+      checkpoint: {
+        id: 'cp',
+        prompt: 'q',
+        question: {
+          kind: 'multiple-choice',
+          options: [
+            { id: 'right', label: 'Right' },
+            { id: 'wrongA', label: 'A' },
+          ],
+          answerId: 'right',
+        },
+        misconceptions: [{ id: 'm', text: 'x', triggers: { optionIds: ['wrongA'] }, remediation: 'r' }],
+        tutor: ladder,
+      },
+    }
+    expect(errsFor(block)).toEqual([])
+  })
+
+  it('flags a trigger optionId not among the question options', () => {
+    const block = choiceCheckpoint([{ id: 'm', text: 'x', triggers: { optionIds: ['ghost'] } }])
+    expect(errsFor(block).some((e) => e.message.includes('trigger optionId "ghost"'))).toBe(true)
+  })
+
+  it('flags a trigger that points at the CORRECT option (tutor only runs on wrong answers)', () => {
+    const block = choiceCheckpoint([{ id: 'm', text: 'x', triggers: { optionIds: ['right'] } }])
+    expect(errsFor(block).some((e) => e.message.includes('is the correct answer'))).toBe(true)
+  })
+
+  it('flags bands triggers on a choice question (kind mismatch)', () => {
+    const block = choiceCheckpoint([{ id: 'm', text: 'x', triggers: { bands: ['run'] } }])
+    expect(errsFor(block).some((e) => e.message.includes('bands triggers only apply to point-of-sail'))).toBe(true)
+  })
+
+  it('flags optionIds triggers on a point-of-sail question (kind mismatch)', () => {
+    const block: LessonBlock = {
+      kind: 'checkpoint',
+      id: 'b',
+      checkpoint: {
+        id: 'cp',
+        prompt: 'q',
+        question: { kind: 'point-of-sail', windRad: toRad(90) },
+        misconceptions: [{ id: 'm', text: 'x', triggers: { optionIds: ['no-go'] } }],
+        tutor: ladder,
+      },
+    }
+    expect(errsFor(block).some((e) => e.message.includes('optionIds triggers only apply'))).toBe(true)
+  })
+
+  it('flags a band trigger outside the point-of-sail union', () => {
+    const block: LessonBlock = {
+      kind: 'checkpoint',
+      id: 'b',
+      checkpoint: {
+        id: 'cp',
+        prompt: 'q',
+        question: { kind: 'point-of-sail', windRad: toRad(90) },
+        misconceptions: [{ id: 'm', text: 'x', triggers: { bands: ['nonsense' as PointOfSail] } }],
+        tutor: ladder,
+      },
+    }
+    expect(errsFor(block).some((e) => e.message.includes('not a valid point of sail'))).toBe(true)
+  })
+
+  it('flags a band trigger that points at the CORRECT band', () => {
+    // windRad toRad(90) → beam-reach (the correct band); triggering on it is dead config.
+    const block: LessonBlock = {
+      kind: 'checkpoint',
+      id: 'b',
+      checkpoint: {
+        id: 'cp',
+        prompt: 'q',
+        question: { kind: 'point-of-sail', windRad: toRad(90) },
+        misconceptions: [{ id: 'm', text: 'x', triggers: { bands: ['beam-reach'] } }],
+        tutor: ladder,
+      },
+    }
+    expect(errsFor(block).some((e) => e.message.includes('is the correct answer'))).toBe(true)
+  })
+
+  it('flags the same wrong option claimed by two misconceptions', () => {
+    const block: LessonBlock = {
+      kind: 'checkpoint',
+      id: 'b',
+      checkpoint: {
+        id: 'cp',
+        prompt: 'q',
+        question: {
+          kind: 'multiple-choice',
+          options: [{ id: 'right', label: 'R' }, { id: 'wrongA', label: 'A' }],
+          answerId: 'right',
+        },
+        misconceptions: [
+          { id: 'm1', text: 'x', triggers: { optionIds: ['wrongA'] } },
+          { id: 'm2', text: 'y', triggers: { optionIds: ['wrongA'] } },
+        ],
+        tutor: ladder,
+      },
+    }
+    expect(errsFor(block).some((e) => e.message.includes('claimed by more than one misconception'))).toBe(true)
+  })
+
+  it('flags an authored pump that is an empty string', () => {
+    const block: LessonBlock = {
+      kind: 'checkpoint',
+      id: 'b',
+      checkpoint: {
+        id: 'cp',
+        prompt: 'q',
+        question: {
+          kind: 'multiple-choice',
+          options: [{ id: 'right', label: 'R' }, { id: 'wrongA', label: 'A' }],
+          answerId: 'right',
+        },
+        tutor: { pump: '  ', hint: 'h', prompt: 'p', tell: 't' },
+      },
+    }
+    expect(errsFor(block).some((e) => e.message.includes('pump, when present'))).toBe(true)
+  })
+
+  it('flags an empty ladder rung', () => {
+    const block: LessonBlock = {
+      kind: 'checkpoint',
+      id: 'b',
+      checkpoint: {
+        id: 'cp',
+        prompt: 'q',
+        question: {
+          kind: 'multiple-choice',
+          options: [{ id: 'right', label: 'R' }, { id: 'wrongA', label: 'A' }],
+          answerId: 'right',
+        },
+        tutor: { hint: 'h', prompt: '   ', tell: 't' },
+      },
+    }
+    expect(errsFor(block).some((e) => e.message.includes('tutor ladder prompt must be a non-empty string'))).toBe(true)
+  })
+
+  it('accepts a legacy checkpoint with neither tutor nor triggers', () => {
+    const block: LessonBlock = {
+      kind: 'checkpoint',
+      id: 'b',
+      checkpoint: {
+        id: 'cp',
+        prompt: 'q',
+        question: {
+          kind: 'multiple-choice',
+          options: [{ id: 'right', label: 'R' }, { id: 'wrongA', label: 'A' }],
+          answerId: 'right',
+        },
+        misconceptions: [{ id: 'm', text: 'no triggers, just text' }],
+      },
+    }
+    expect(errsFor(block)).toEqual([])
   })
 })

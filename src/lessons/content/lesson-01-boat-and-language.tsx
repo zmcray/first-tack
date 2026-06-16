@@ -115,8 +115,20 @@ export const lesson01: Lesson = {
         },
         expectations: [{ id: 'l1-e-halyard', text: 'Halyards raise sails; sheets trim them.' }],
         misconceptions: [
-          { id: 'l1-m-standing', text: 'Confusing standing rigging (shroud/forestay) with running rigging (halyard/sheet).' },
+          {
+            id: 'l1-m-standing',
+            text: 'Confusing standing rigging (shroud/forestay) with running rigging (halyard/sheet).',
+            triggers: { optionIds: ['shroud', 'forestay'] },
+            remediation:
+              'That one is standing rigging — fixed wire that holds the mast up. It never moves a sail. You want running rigging: the line that hauls a sail aloft.',
+          },
         ],
+        tutor: {
+          pump: 'What makes you say that? Picture the line doing the job — does it lift the sail up the mast, or just hold the rig in place?',
+          hint: 'Lines split into two families: running rigging that moves sails, and standing rigging that holds the mast. You want the one that hauls a sail up.',
+          prompt: 'The line that raises a sail runs up the mast and is named for that haul. Which option is the hauling line, not a stay or a trimming line?',
+          tell: 'A halyard raises a sail — it hauls it up the mast. Sheets only trim a sail once it is up; shrouds and the forestay are standing rigging that holds the mast.',
+        },
       },
     },
     {
@@ -170,8 +182,20 @@ export const lesson01: Lesson = {
           answerId: 'starboard',
         },
         misconceptions: [
-          { id: 'l1-m-windward', text: 'Thinking windward is a fixed side of the boat rather than the side the wind comes from.' },
+          {
+            id: 'l1-m-windward',
+            text: 'Thinking windward is a fixed side of the boat rather than the side the wind comes from.',
+            triggers: { optionIds: ['port'] },
+            remediation:
+              'Windward is not a fixed side of the boat — it is whichever side the wind reaches first. The wind is on your right cheek, so it hits the starboard side first.',
+          },
         ],
+        tutor: {
+          pump: 'What makes you say that? Feel which side the wind reaches first, then name that side of the boat.',
+          hint: 'Windward is not left or right by habit — it is the side the wind hits first. Which side of the boat does the wind reach?',
+          prompt: 'The wind is on your right cheek, so it arrives over the boat’s right-hand side. What do we call the right side of a boat?',
+          tell: 'Windward is the side the wind hits first. The wind is on your right cheek, so it comes over the starboard side — starboard is windward here.',
+        },
       },
     },
     {
@@ -210,6 +234,12 @@ export const lesson01: Lesson = {
         expectations: [
           { id: 'l1-e-presail', text: 'Presail check = flotation, required equipment, crew indoctrination.' },
         ],
+        tutor: {
+          pump: 'What makes you say that? The presail check is about safety before you leave the dock, not sailing performance.',
+          hint: 'The three parts of the presail check are all safety before casting off — flotation, the required equipment, and briefing the crew.',
+          prompt: 'One option is the short safety briefing every crew gets before leaving the dock. Which one is that briefing?',
+          tell: 'The presail check is flotation, required safety equipment, and crew indoctrination (the briefing). Polishing brightwork, hoisting a spinnaker, and tide tables are not part of it.',
+        },
       },
     },
     {

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { PointOfSail } from '../sim'
 
 /**
  * Lesson content + progress schema — the forward-compatibility contract four
@@ -67,17 +68,51 @@ export type CheckpointQuestion =
   | { readonly kind: 'identify'; readonly options: readonly CheckpointOption[]; readonly answerId: OptionId }
 
 /**
- * AutoTutor EMT slots — RESERVED. v1 reads none of these; MCR-174 finalizes
- * their full shape (matching rules, hints, remediation, severity). Non-breaking
- * precisely because v1 ignores them.
+ * AutoTutor EMT (Expectation-Misconception Tailored) slots — finalized by MCR-174.
+ * All fields are optional and additive: the existing `{id, text}` content stays
+ * valid, and the tutor engine reads the new ones. Authored tutor text is
+ * SERIALIZABLE STRINGS, never JSX (KTD-7) — the same shape a live LLM tutor
+ * (MCR-181) emits, and the boundary that keeps the strategy pluggable.
  */
+
+/** A rung of the Socratic ladder. Literal union (no enum) per `erasableSyntaxOnly`. */
+export type TutorRung = 'pump' | 'hint' | 'prompt' | 'tell'
+
+/**
+ * The authored Socratic ladder for a checkpoint: one rung is served per wrong
+ * attempt, climbing toward the expectation. `pump` defaults to "What makes you
+ * say that?" when omitted; `tell` is the floor (the answer is revealed only here,
+ * reached only by climbing — never a one-click bottom-out).
+ */
+export interface TutorLadder {
+  readonly pump?: string
+  readonly hint: string
+  readonly prompt: string
+  readonly tell: string
+}
+
+/** The wrong answers that reveal a misconception. One kind applies per question kind. */
+export interface MisconceptionTriggers {
+  readonly optionIds?: readonly OptionId[]
+  readonly bands?: readonly PointOfSail[]
+}
+
 export interface Expectation {
   readonly id: string
   readonly text: string
 }
+
+/**
+ * A known wrong idea. `triggers` binds it to the wrong answer(s) that reveal it
+ * (STABLE option ids / sim bands, never an array index); a matching wrong answer
+ * gets `remediation` at the hint/prompt rung. When two misconceptions could match
+ * the same answer, first-in-array wins (validation forbids the overlap).
+ */
 export interface Misconception {
   readonly id: string
   readonly text: string
+  readonly triggers?: MisconceptionTriggers
+  readonly remediation?: string
 }
 
 export interface Checkpoint {
@@ -86,6 +121,8 @@ export interface Checkpoint {
   readonly question: CheckpointQuestion
   readonly expectations?: readonly Expectation[]
   readonly misconceptions?: readonly Misconception[]
+  /** Presence enables the Socratic ladder UI; absence keeps single-shot Check/retry. */
+  readonly tutor?: TutorLadder
 }
 
 export interface DrillRef {
@@ -134,6 +171,14 @@ export interface CheckpointAttempt {
   readonly correct: boolean
   /** epoch ms */
   readonly at: number
+  /**
+   * The deepest tutor rung reached this session at the moment of this attempt.
+   * Additive + optional, so `PROGRESS_VERSION` stays 1 and pre-existing persisted
+   * data (which omits it) stays valid. MCR-178 reads it to tell an earned-correct
+   * from a told-after-`tell` answer; undefined when the checkpoint has no tutor or
+   * was answered correctly on the first try.
+   */
+  readonly tutorRung?: TutorRung
 }
 
 export interface CheckpointProgress {
