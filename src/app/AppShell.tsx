@@ -1,15 +1,19 @@
 import { lazy, startTransition, Suspense, useEffect, useState } from 'react'
 import { parseView, viewToSearch, type View } from '../lessons/modeParam'
+import { resolveDrill } from '../drills/content'
+import type { DrillRef } from '../lessons/schema'
 import { SimCanvas } from './SimCanvas'
 
 /**
- * Top-level view switch: Free-Sail (the default landing, per the PRD) or Lessons.
- * The Lessons surface is lazy-loaded so its bundle, diagrams.css, lessons.css,
- * and fonts code-split out of the Free-Sail/3D path (preserves MCR-205). View is
- * synced to `?view` for reload-survival (not deep-linking).
+ * Top-level view switch: Free-Sail (the default landing, per the PRD), Lessons, or
+ * Drills. The Lessons and Drills surfaces are lazy-loaded so their bundles and CSS
+ * code-split out of the Free-Sail/3D path. View is synced to `?view` for
+ * reload-survival (not deep-linking).
  */
 export function AppShell() {
   const [view, setView] = useState<View>(() => parseView(window.location.search))
+  // Which drill a lesson→drill launch targets (null = open the catalog).
+  const [pendingDrillId, setPendingDrillId] = useState<string | null>(null)
 
   useEffect(() => {
     const onPop = () => setView(parseView(window.location.search))
@@ -22,20 +26,37 @@ export function AppShell() {
     try {
       window.history.pushState(null, '', search === '' ? window.location.pathname : search)
     } catch {
-      // pushState can throw (e.g. Safari's history rate limit). Don't let view
-      // state diverge from the URL — resync to whatever the URL actually is.
       setView(parseView(window.location.search))
       return
     }
-    // startTransition keeps the current view painted while the lazy Lessons chunk
-    // resolves, instead of flashing the blank Suspense fallback.
     startTransition(() => setView(next))
+  }
+
+  const openDrills = (drillId: string | null) => {
+    setPendingDrillId(drillId)
+    go('drills')
+  }
+
+  // Route a lesson's drill CTA by stable id first, then sub-skill; an unbuilt drill
+  // falls back to free-sail (v1 lessons reference sub-skills with no built drill yet).
+  const launchDrill = (ref: DrillRef) => {
+    const drill = resolveDrill(ref)
+    if (drill) openDrills(drill.id)
+    else go('free-sail')
   }
 
   if (view === 'lessons') {
     return (
       <Suspense fallback={null}>
-        <LessonView onExit={() => go('free-sail')} />
+        <LessonView onExit={() => go('free-sail')} onLaunchDrill={launchDrill} />
+      </Suspense>
+    )
+  }
+
+  if (view === 'drills') {
+    return (
+      <Suspense fallback={null}>
+        <DrillView onExit={() => go('free-sail')} initialDrillId={pendingDrillId ?? undefined} />
       </Suspense>
     )
   }
@@ -46,8 +67,12 @@ export function AppShell() {
       <button type="button" className="open-lessons" onClick={() => go('lessons')}>
         Lessons
       </button>
+      <button type="button" className="open-lessons open-drills" onClick={() => openDrills(null)}>
+        Drills
+      </button>
     </>
   )
 }
 
 const LessonView = lazy(() => import('../lessons/LessonView'))
+const DrillView = lazy(() => import('../drills/DrillCatalog'))

@@ -1,4 +1,5 @@
 import { toRad } from '../sim'
+import type { DrillRef } from '../lessons/schema'
 import type { Course, Drill } from './schema'
 
 /**
@@ -92,3 +93,13 @@ const jibeThroughGate: Drill = {
 
 export const DRILLS: readonly Drill[] = [holdCloseHaul, tackThroughGate, jibeThroughGate]
 export const DRILL_COURSE: Course = { id: DRILLS_COURSE_ID, drills: DRILLS }
+
+/**
+ * Resolve a lesson's `DrillRef` to a built drill — by stable `id` FIRST, then by
+ * `subSkill`. A ref whose drill is not built yet returns undefined (the caller
+ * falls back to free-sail). Id-first so a future lesson-specific drill variant, or
+ * two drills sharing a sub-skill, routes unambiguously.
+ */
+export function resolveDrill(ref: DrillRef): Drill | undefined {
+  return DRILLS.find((d) => d.id === ref.id) ?? DRILLS.find((d) => d.subSkill === ref.subSkill)
+}

@@ -381,3 +381,8 @@ body,
   background: rgba(20, 28, 30, 0.6);
   border-color: rgba(245, 237, 220, 0.5);
 }
+
+/* Drills entry: a second pill stacked just under the Lessons one. */
+.open-drills {
+  top: calc(clamp(20px, 3vh, 34px) + 46px);
+}
