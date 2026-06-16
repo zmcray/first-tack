@@ -1,4 +1,5 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useMemo, useReducer, useState } from 'react'
+import { createReviewFeed } from '../review/feed'
 import { now } from './clock'
 import { COURSE, COURSE_ID, COURSE_VERSION } from './content'
 import { LessonPlayer } from './LessonPlayer'
@@ -38,6 +39,9 @@ export default function LessonView({
     loadProgress(COURSE_ID, COURSE_VERSION),
   )
   const [lessonId, setLessonId] = useState<string | null>(null)
+  // The closed-loop feed (MCR-176): a wrong checkpoint becomes a review-card candidate.
+  // Fire-and-forget — a degraded store never blocks a lesson.
+  const reviewFeed = useMemo(() => createReviewFeed({ courseId: COURSE_ID }), [])
 
   useEffect(() => {
     saveProgress(progress)
@@ -59,9 +63,18 @@ export default function LessonView({
         <LessonPlayer
           lesson={current}
           progress={progress.lessons[current.id]}
-          onAttempt={(checkpointId, attempt) => {
+          onAttempt={(checkpointId, attempt, miss) => {
             dispatch({ type: 'recordAttempt', lessonId: current.id, checkpointId, attempt })
             dispatch({ type: 'completeLesson', lessonId: current.id, course: COMPLETION_VIEW })
+            if (!attempt.correct) {
+              reviewFeed.recordCheckpointMiss({
+                lessonId: current.id,
+                checkpointId,
+                optionId: miss?.optionId,
+                misconceptionId: miss?.misconceptionId,
+                at: attempt.at,
+              })
+            }
           }}
           onLaunchDrill={onLaunchDrill}
           onBack={() => setLessonId(null)}

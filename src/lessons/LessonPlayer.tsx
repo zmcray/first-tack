@@ -1,4 +1,4 @@
-import { CheckpointBlock } from './blocks/CheckpointBlock'
+import { CheckpointBlock, type CheckpointMissContext } from './blocks/CheckpointBlock'
 import { DiagramBlock } from './blocks/DiagramBlock'
 import { DrillLinkBlock } from './blocks/DrillLinkBlock'
 import { ProseBlock } from './blocks/ProseBlock'
@@ -22,7 +22,7 @@ export function LessonPlayer({
 }: {
   lesson: Lesson
   progress?: LessonProgress
-  onAttempt: (checkpointId: CheckpointId, attempt: CheckpointAttempt) => void
+  onAttempt: (checkpointId: CheckpointId, attempt: CheckpointAttempt, miss?: CheckpointMissContext) => void
   onLaunchDrill: (drill: DrillRef) => void
   onBack: () => void
   onPrev?: () => void
@@ -63,7 +63,7 @@ export function LessonPlayer({
                 <CheckpointBlock
                   key={block.id}
                   checkpoint={block.checkpoint}
-                  onAttempt={(attempt) => onAttempt(block.checkpoint.id, attempt)}
+                  onAttempt={(attempt, miss) => onAttempt(block.checkpoint.id, attempt, miss)}
                   tutor={tutor}
                 />
               )

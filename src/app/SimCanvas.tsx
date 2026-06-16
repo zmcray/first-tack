@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Vector3 } from 'three'
+import { pointOfSail, type BoatState } from '../sim'
+import type { SimFrame } from '../sim/integrator'
 import { createSeededSimulator } from '../render/seedSimulator'
 import { createControls, shouldIgnoreKey } from '../render/controls'
 import { headingToThreeYaw, simPositionToThree } from '../render/frameAdapter'
 import { createLoop } from '../render/loop'
 import { createScene } from '../render/scene'
 import { DEFAULT_WIND_LAYERS, type WindLayer, type WindVizHandles } from '../render/windViz'
+import { COURSE_ID } from '../lessons/content'
+import { classifierReducer, initialClassifier, type Mistake } from '../review/classifier'
+import { initialThrottle, NUDGE_SHOW_S, nudgeForMistake, nudgeThrottleReducer, type CoachingNudge } from '../review/coach'
+import { createReviewFeed } from '../review/feed'
+import { CoachNudge } from '../review/CoachNudge'
 import { Hud, type HudModel } from './Hud'
 import { toggleWindLayer } from './windToggles'
 
@@ -38,6 +45,8 @@ const ORBIT_SENS = 0.005
 export function SimCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [hud, setHud] = useState<HudModel | null>(null)
+  // The live reflective coaching prompt (MCR-176), always-on in free-sail.
+  const [nudge, setNudge] = useState<CoachingNudge | null>(null)
 
   // Wind-cue layer state lives in React (drives the HUD toggles) but is mirrored
   // into refs the imperative scene can read: vizRef points at the live windViz
@@ -68,11 +77,48 @@ export function SimCanvas() {
     const canvas = canvasRef.current
     if (!canvas) return
 
+    // --- Closed-loop producer (MCR-176): observe sim mistakes → review queue + a prompt ---
+    // All state lives INSIDE the effect (fresh per mount, torn down on cleanup) so a
+    // StrictMode double-mount never leaves a second classifier accumulating; the store's
+    // per-episode-id dedup covers any overlap. `alive` gates async setState after unmount.
+    let alive = true
+    const reviewFeed = createReviewFeed({ courseId: COURSE_ID })
+    let classifier = initialClassifier()
+    let throttle = initialThrottle()
+    let nudgeTimer: number | undefined
+
+    const handleMistake = (mistake: Mistake): void => {
+      reviewFeed.recordSimMistake(mistake) // queue is fed regardless of the prompt throttle
+      const t = nudgeThrottleReducer(throttle, mistake.t)
+      throttle = t.state
+      if (!t.show) return
+      void nudgeForMistake(mistake)
+        .then((n) => {
+          if (!alive || !n) return
+          setNudge(n)
+          window.clearTimeout(nudgeTimer)
+          nudgeTimer = window.setTimeout(() => {
+            if (alive) setNudge(null)
+          }, NUDGE_SHOW_S * 1000)
+        })
+        .catch(() => {}) // a future LLM coach (MCR-181) rejecting degrades to no prompt
+    }
+
+    const onStep = (state: BoatState, frame: SimFrame): void => {
+      const r = classifierReducer(classifier, {
+        t: state.t,
+        pointOfSail: pointOfSail(frame.twa),
+        luffing: frame.luffing,
+      })
+      classifier = r.state
+      if (r.mistake) handleMistake(r.mistake)
+    }
+
     // The sim survives a context-loss rebuild; only the GPU scene is recreated.
     // `let` (not const) so Relaunch can swap in a fresh seeded sim; every closure
     // below (HUD poll, poseNow, key handlers) reads the binding, so they all see
     // the new sim after a relaunch.
-    let sim = createSeededSimulator()
+    let sim = createSeededSimulator(onStep)
 
     // Controls are created ONCE (like the sim) so the player's in-flight helm +
     // trim survive a context-restore rebuild — the recreated loop is handed this
@@ -143,7 +189,8 @@ export function SimCanvas() {
       // later keyup is a harmless no-op on the new handle) — the player re-presses
       // to resume steering.
       controls.clear()
-      sim = createSeededSimulator()
+      classifier = initialClassifier() // fresh episode state for the new sim (throttle/session cap persists)
+      sim = createSeededSimulator(onStep)
       controls = createControls(sim)
       rebuild()
       pushHud() // refresh the instruments at once, not on the next 120ms tick
@@ -223,6 +270,8 @@ export function SimCanvas() {
     canvas.addEventListener('wheel', onWheel, { passive: false })
 
     return () => {
+      alive = false // block any in-flight nudge resolve from setState-ing after unmount
+      window.clearTimeout(nudgeTimer)
       loop.stop()
       clearInterval(hudTimer)
       controls.clear() // drop any held keys so a teardown can't leave one stuck
@@ -249,6 +298,7 @@ export function SimCanvas() {
       {hud && (
         <Hud model={hud} windLayers={windLayers} onToggleLayer={toggleLayer} onRelaunch={onRelaunch} />
       )}
+      <CoachNudge nudge={nudge} />
     </div>
   )
 }
