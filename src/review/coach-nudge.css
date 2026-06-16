@@ -1,0 +1,36 @@
+/* The in-sim reflective coaching prompt (MCR-176). Lower-center, above the control
+   cluster, clear of the right-edge compass tape. Non-interactive: the HUD layer is
+   pointer-events:none and this inherits it, so it never steals helm/sheet input. */
+.coach-nudge {
+  position: absolute;
+  left: 50%;
+  bottom: 17%;
+  transform: translateX(-50%);
+  max-width: 28rem;
+  pointer-events: none;
+  padding: 0.6rem 1.1rem;
+  border-radius: 0.65rem;
+  background: rgba(10, 22, 34, 0.74);
+  color: #eaf2f8;
+  font: 500 0.98rem / 1.35 system-ui, -apple-system, sans-serif;
+  text-align: center;
+  text-wrap: balance;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
+  animation: coach-nudge-in 180ms ease-out;
+}
+
+.coach-nudge-text {
+  margin: 0;
+}
+
+@keyframes coach-nudge-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}

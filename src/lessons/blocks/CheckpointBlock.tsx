@@ -6,8 +6,19 @@ import {
   initialSession,
 } from '../checkpointSession'
 import { now } from '../clock'
-import { scriptedTutor, type TutorStrategy } from '../tutor'
-import type { Checkpoint, CheckpointAttempt, CheckpointQuestion } from '../schema'
+import { matchMisconception, scriptedTutor, type TutorStrategy } from '../tutor'
+import type { Checkpoint, CheckpointAttempt, CheckpointQuestion, OptionId } from '../schema'
+
+/**
+ * Non-persisted context for a WRONG checkpoint attempt, raised alongside the attempt so the
+ * owner (LessonView) can feed a review-card candidate (MCR-176). The misconception is derived
+ * from the answer here — it lives only on the transient TutorMove otherwise — and is NOT added
+ * to the persisted CheckpointAttempt (PROGRESS_VERSION stays 1).
+ */
+export interface CheckpointMissContext {
+  readonly optionId?: OptionId
+  readonly misconceptionId?: string
+}
 
 /** Band chips for a point-of-sail question. Labels are display-only; scoring derives the answer from the sim. */
 const POS_BANDS: ReadonlyArray<{ id: PointOfSail; label: string }> = [
@@ -88,6 +99,20 @@ function labelFor(question: CheckpointQuestion, id: string | null): React.ReactN
 const answerOf = (question: CheckpointQuestion, selected: string) =>
   question.kind === 'point-of-sail' ? { band: selected } : { optionId: selected }
 
+/** Derive the review miss-context for a wrong answer: its option id (option questions) + matched misconception. */
+function checkpointMiss(
+  checkpoint: Checkpoint,
+  q: CheckpointQuestion,
+  selectedId: string | undefined,
+): CheckpointMissContext | undefined {
+  if (selectedId == null) return undefined
+  const answer = answerOf(q, selectedId)
+  return {
+    optionId: q.kind === 'point-of-sail' ? undefined : selectedId,
+    misconceptionId: matchMisconception(checkpoint, answer)?.id,
+  }
+}
+
 /**
  * The Socratic tutor checkpoint: a wrong answer climbs a pump → hint → prompt →
  * tell ladder rendered as a calm coach exchange. Ladder/floor/anti-bottom-out
@@ -101,7 +126,7 @@ function TutorCheckpoint({
   tutor,
 }: {
   checkpoint: Checkpoint
-  onAttempt: (attempt: CheckpointAttempt) => void
+  onAttempt: (attempt: CheckpointAttempt, miss?: CheckpointMissContext) => void
   tutor: TutorStrategy
 }) {
   const [state, dispatch] = useReducer(checkpointSessionReducer, undefined, initialSession)
@@ -129,13 +154,17 @@ function TutorCheckpoint({
   useEffect(() => {
     const pending = state.pendingAttempt
     if (!pending) return
-    onAttemptRef.current({
-      selectedId: pending.selectedId,
-      correctAtTime: pending.correctAnswer,
-      correct: pending.correct,
-      at: now(),
-      tutorRung: pending.tutorRung,
-    })
+    const miss = pending.correct ? undefined : checkpointMiss(checkpoint, q, pending.selectedId)
+    onAttemptRef.current(
+      {
+        selectedId: pending.selectedId,
+        correctAtTime: pending.correctAnswer,
+        correct: pending.correct,
+        at: now(),
+        tutorRung: pending.tutorRung,
+      },
+      miss,
+    )
     dispatch({ type: 'attemptRecorded' })
   }, [state.pendingAttempt])
 
@@ -213,7 +242,7 @@ function SingleShotCheckpoint({
   onAttempt,
 }: {
   checkpoint: Checkpoint
-  onAttempt: (attempt: CheckpointAttempt) => void
+  onAttempt: (attempt: CheckpointAttempt, miss?: CheckpointMissContext) => void
 }) {
   const [selected, setSelected] = useState<string | null>(null)
   const [score, setScore] = useState<CheckpointScore | null>(null)
@@ -224,7 +253,11 @@ function SingleShotCheckpoint({
     if (selected === null || locked) return
     const result = scoreCheckpoint(q, answerOf(q, selected))
     setScore(result)
-    onAttempt({ selectedId: selected, correctAtTime: result.correctAnswer, correct: result.correct, at: now() })
+    const miss = result.correct ? undefined : checkpointMiss(checkpoint, q, selected)
+    onAttempt(
+      { selectedId: selected, correctAtTime: result.correctAnswer, correct: result.correct, at: now() },
+      miss,
+    )
   }
 
   const retry = () => {
@@ -267,7 +300,7 @@ export function CheckpointBlock({
   tutor = scriptedTutor,
 }: {
   checkpoint: Checkpoint
-  onAttempt: (attempt: CheckpointAttempt) => void
+  onAttempt: (attempt: CheckpointAttempt, miss?: CheckpointMissContext) => void
   tutor?: TutorStrategy
 }) {
   return checkpoint.tutor ? (

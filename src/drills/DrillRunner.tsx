@@ -18,6 +18,11 @@ import {
 import { DRILLS_COURSE_ID } from './content'
 import { drillResultsReducer, loadDrillResults, saveDrillResults } from './results'
 import type { Drill, DrillResult, GapCode } from './schema'
+import { COURSE_ID } from '../lessons/content'
+import { classifierReducer, initialClassifier, type Mistake } from '../review/classifier'
+import { initialThrottle, NUDGE_SHOW_S, nudgeForMistake, nudgeThrottleReducer, type CoachingNudge } from '../review/coach'
+import { createReviewFeed } from '../review/feed'
+import { CoachNudge } from '../review/CoachNudge'
 import './drills.css'
 
 const HUD_INTERVAL_MS = 120
@@ -51,6 +56,17 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
   const [phase, setPhase] = useState<Phase>('briefing')
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [live, setLive] = useState<string>('')
+  // Live coaching (MCR-176): OFF by default in drills (the debrief + live line is the
+  // grading feedback — Mayer coherence). An opt-in toggle turns the prompt on; the ref
+  // mirrors it so the imperative onStep reads the latest without re-running the effect.
+  const [nudge, setNudge] = useState<CoachingNudge | null>(null)
+  const [liveCoaching, setLiveCoaching] = useState(false)
+  const liveCoachingRef = useRef(false)
+  const toggleLiveCoaching = useCallback(() => {
+    const next = !liveCoachingRef.current
+    liveCoachingRef.current = next
+    setLiveCoaching(next)
+  }, [])
 
   // Imperative hooks the React controls drive (set inside the effect, no-ops until mounted).
   const beginRef = useRef<() => void>(() => {})
@@ -74,6 +90,29 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
       eventBuf = [...eventBuf, e.type]
     })
 
+    // Review feed (MCR-176): the queue is fed by the drill GAP on finish (regardless of the
+    // live-coaching toggle). The classifier here drives ONLY the live prompt when toggled on —
+    // the drill's own gap, not a sim:* card, is this surface's queue signal (no double-count).
+    const reviewFeed = createReviewFeed({ courseId: COURSE_ID })
+    let reviewClassifier = initialClassifier()
+    let throttle = initialThrottle()
+    let nudgeTimer: number | undefined
+    const showCoachingNudge = (mistake: Mistake): void => {
+      const t = nudgeThrottleReducer(throttle, mistake.t)
+      throttle = t.state
+      if (!t.show) return
+      void nudgeForMistake(mistake)
+        .then((n) => {
+          if (!alive || !n) return
+          setNudge(n)
+          window.clearTimeout(nudgeTimer)
+          nudgeTimer = window.setTimeout(() => {
+            if (alive) setNudge(null)
+          }, NUDGE_SHOW_S * 1000)
+        })
+        .catch(() => {})
+    }
+
     function onStep(state: BoatState, frame: SimFrame) {
       if (!grading) {
         eventBuf = [] // don't let events pile up during briefing/debrief
@@ -91,6 +130,16 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
         events,
       }
       evalState = drillEvalReducer(spec, sample, evalState)
+      // Live coaching (opt-in): ALWAYS reduce the classifier so its dwell clock stays
+      // continuous (a toggle off→on must not leave a stale lastT that fabricates a full
+      // dwell from the gap); gate only whether the prompt is SHOWN on the toggle.
+      const rc = classifierReducer(reviewClassifier, {
+        t: sample.t,
+        pointOfSail: sample.pointOfSail,
+        luffing: sample.luffing,
+      })
+      reviewClassifier = rc.state
+      if (rc.mistake && liveCoachingRef.current) showCoachingNudge(rc.mistake)
       if (evalState.status !== 'running' && !recorded) {
         recorded = true
         grading = false
@@ -112,6 +161,7 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
       }
       const next = drillResultsReducer(loadDrillResults(DRILLS_COURSE_ID), { type: 'recordResult', result })
       saveDrillResults(next)
+      reviewFeed.recordDrillResult(result) // closed loop: a failed drill becomes a review-card candidate
       setOutcome({ passed: result.passed, gap: result.gap })
       setPhase('debrief')
     }
@@ -151,6 +201,7 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
         eventBuf = [...eventBuf, e.type]
       })
       evalState = initialDrillEval()
+      reviewClassifier = initialClassifier() // fresh episode state per attempt
       attemptId = globalThis.crypto?.randomUUID?.() ?? `attempt-${Date.now()}-${Math.round(Math.random() * 1e9)}`
       recorded = false
       eventBuf = []
@@ -222,6 +273,7 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
 
     return () => {
       alive = false
+      window.clearTimeout(nudgeTimer)
       loop.stop()
       clearInterval(hudTimer)
       controls.clear()
@@ -259,7 +311,19 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
         </button>
         <span className="drill-title">{drill.title}</span>
         {phase === 'running' ? <span className="drill-live">{live}</span> : null}
+        {phase === 'running' ? (
+          <button
+            type="button"
+            className={`drill-coach-toggle${liveCoaching ? ' is-on' : ''}`}
+            aria-pressed={liveCoaching}
+            onClick={toggleLiveCoaching}
+          >
+            Live coaching: {liveCoaching ? 'on' : 'off'}
+          </button>
+        ) : null}
       </header>
+
+      {phase === 'running' ? <CoachNudge nudge={nudge} /> : null}
 
       {phase === 'briefing' ? (
         <div className="drill-overlay">

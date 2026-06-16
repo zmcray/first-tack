@@ -43,8 +43,13 @@ export interface TutorStrategy {
   next(ctx: TutorContext): Promise<TutorMove>
 }
 
-/** First misconception whose triggers match this wrong answer (first-in-array precedence). */
-function matchMisconception(checkpoint: Checkpoint, answer: CheckpointAnswer): Misconception | undefined {
+/**
+ * First misconception whose triggers match this wrong answer (first-in-array precedence).
+ * Exported so the closed-loop feed (MCR-176) can tag a checkpoint-miss review card with the
+ * same misconception the tutor would surface — derived from the answer, independent of which
+ * rung was shown.
+ */
+export function matchMisconception(checkpoint: Checkpoint, answer: CheckpointAnswer): Misconception | undefined {
   for (const m of checkpoint.misconceptions ?? []) {
     const triggers = m.triggers
     if (!triggers) continue
