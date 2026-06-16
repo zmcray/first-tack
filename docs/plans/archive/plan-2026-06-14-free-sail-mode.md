@@ -122,3 +122,9 @@ This feature is integration + presentation; the substantive behavior it relies o
 - Origin PRD: `~/Documents/Work/30_Projects/First-Tack/docs/strategy/2026-06-12-first-tack-v1-prd.md` → "### Free sail mode" (deliberately minimal; "trivial once the 4 features exist").
 - Codebase seams (built this session, fresh): `src/app/SimCanvas.tsx` (lifecycle, `rebuild()`, `sim`/`controls`/`loop` lets, key handlers, HUD feed), `src/render/seedSimulator.ts` (`createSeededSimulator`), `src/render/controls.ts` (`createControls`, `clear()`, `shouldIgnoreKey`), `src/app/Hud.tsx` + `src/index.css` (`.hud-logbook` opt-in control, prop-passing), `src/render/__tests__/seedSimulator.test.ts` (under-sail guarantee).
 - `App.tsx` comment + PRD: lessons/tutor/modes compose "later (M2+)" — confirms no mode router now.
+
+---
+
+## Outcome
+
+**Shipped** — merged to `main` via [PR #4](https://github.com/zmcray/first-tack/pull/4) (MCR-171). Retroactively archived 2026-06-15 (the build session predated the archive convention; moved out of the active plan dir so a no-arg build does not treat it as pending).

@@ -213,3 +213,9 @@ Test-first throughout (flow:standard): write the failing test before the impleme
 - Origin PRD: `~/Documents/Work/30_Projects/First-Tack/docs/strategy/2026-06-12-first-tack-v1-prd.md` → "### Boat controls".
 - Codebase seams: `src/sim/types.ts` (`Controls` ranges/signs), `src/sim/index.ts` (`setControls`, `controls`, `params`), `src/sim/params.ts` (`maxRudderRad`, boom min/max; no input rates exist), `src/sim/vec.ts` (`clamp`), `src/render/loop.ts` (frame sequence, zero-alloc), `src/render/demoDrive.ts` (temporary seed to rename), `src/render/boat/boatView.ts` (rudder blade map + sign-confirm note), `src/app/SimCanvas.tsx` (effect/input/rebuild/HUD feed), `src/app/Hud.tsx` + `src/index.css` (HUD), `src/app/windToggles.ts` + tests (pure-helper + thin-wrapper template), `src/sim/__tests__/determinism.test.ts` (control step-script idiom).
 - Institutional learnings (code comments + MCR-167/168/169 history; `docs/solutions/` does not yet exist): "one frame, one truth" / sim-authoritative; rudder sign + weather-helm round-up; demoDrive is temporary and MCR-170 deletes it; StrictMode + context-restore rebuild survival; zero-alloc + `rate*dt`; sim constants are the single source of truth.
+
+---
+
+## Outcome
+
+**Shipped** — merged to `main` via [PR #3](https://github.com/zmcray/first-tack/pull/3) (MCR-170). Retroactively archived 2026-06-15 (the build session predated the archive convention; moved out of the active plan dir so a no-arg build does not treat it as pending).
