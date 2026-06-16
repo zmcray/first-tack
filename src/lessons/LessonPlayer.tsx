@@ -2,7 +2,7 @@ import { CheckpointBlock } from './blocks/CheckpointBlock'
 import { DiagramBlock } from './blocks/DiagramBlock'
 import { DrillLinkBlock } from './blocks/DrillLinkBlock'
 import { ProseBlock } from './blocks/ProseBlock'
-import type { CheckpointAttempt, CheckpointId, Lesson, LessonProgress } from './schema'
+import type { CheckpointAttempt, CheckpointId, DrillRef, Lesson, LessonProgress } from './schema'
 
 /**
  * Renders one lesson: its head (objectives), its blocks in order, and prev/next
@@ -21,7 +21,7 @@ export function LessonPlayer({
   lesson: Lesson
   progress?: LessonProgress
   onAttempt: (checkpointId: CheckpointId, attempt: CheckpointAttempt) => void
-  onLaunchDrill: () => void
+  onLaunchDrill: (drill: DrillRef) => void
   onBack: () => void
   onPrev?: () => void
   onNext?: () => void
@@ -63,7 +63,9 @@ export function LessonPlayer({
                 />
               )
             case 'drill':
-              return <DrillLinkBlock key={block.id} drill={block.drill} onLaunch={onLaunchDrill} />
+              return (
+                <DrillLinkBlock key={block.id} drill={block.drill} onLaunch={() => onLaunchDrill(block.drill)} />
+              )
           }
         })}
       </div>

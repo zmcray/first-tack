@@ -12,8 +12,14 @@ describe('modeParam', () => {
     expect(parseView('?gallery')).toBe('free-sail')
   })
 
+  it('parses ?view=drills to drills', () => {
+    expect(parseView('?view=drills')).toBe('drills')
+    expect(viewToSearch('drills')).toBe('?view=drills')
+  })
+
   it('round-trips', () => {
     expect(parseView(viewToSearch('lessons'))).toBe('lessons')
+    expect(parseView(viewToSearch('drills'))).toBe('drills')
     expect(parseView(viewToSearch('free-sail'))).toBe('free-sail')
     expect(viewToSearch('free-sail')).toBe('')
   })
