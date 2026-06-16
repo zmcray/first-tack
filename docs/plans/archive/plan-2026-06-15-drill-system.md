@@ -318,3 +318,17 @@ src/sim/index.ts       U2  + optional onStep(state, frame) seam in advance()
 **VERDICT:** ENG CLEARED — ready to implement.
 
 NO UNRESOLVED DECISIONS
+
+---
+
+## Outcome
+
+**Shipped** (2026-06-15) → [PR #9](https://github.com/zmcray/first-tack/pull/9), MCR-172 In Review (not merged — human's call).
+
+All 7 units (U1→U7) landed as planned, in dependency order, on `zack/mcr-172-drill-system` (10 commits). The 3 load-bearing eng-review blockers all held up in implementation: per-fixed-step `onStep` grading, the post-maneuver controlled window, and the gate-based jibe binding `jibe-through-gate` (no `SubSkillId` change). Test-first held for every pure unit (U2–U5).
+
+- **Verification:** 310 tests / 34 files; `tsc -b` + `vite` + `eslint` clean; CI not configured → verified green locally. Live: hold drill end-to-end (graded at exactly 6.0 sim-seconds → Passed → one attempt-latched result → retry yields distinct attempts); gate drill mounts + renders scene/marker/wind cues; lesson→drill router falls back to free-sail for unmatched sub-skills; zero console errors.
+- **Code review** (`/ce-code-review`, 10 personas + Codex): no real P0/P1. 8 fixes applied — consensus removal of the dead `wrong-gate-direction` GapCode (before content/MCR-178 bound to it), result-history cap, top-of-`finish()` alive guard, briefing event-buffer drain, `crypto.randomUUID` fallback, `DrillId` dedup, dead-export removal, +8 pure-module tests.
+- **Deferred (as planned):** "sail a triangle" drill; repointing lessons 1–3 sub-skill CTAs at built drills.
+- **Residuals:** [MCR-246](https://linear.app/mcraygroup/issue/MCR-246) (new — gate-drill geometry tuning by sail-test) + comments on [MCR-243](https://linear.app/mcraygroup/issue/MCR-243) / [MCR-239](https://linear.app/mcraygroup/issue/MCR-239) / [MCR-178](https://linear.app/mcraygroup/issue/MCR-178).
+- **Learnings:** `docs/solutions/2026-06-15-drill-system-patterns.md`.
