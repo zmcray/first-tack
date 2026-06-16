@@ -139,10 +139,13 @@ function reduceCrossGate(
     }
   }
 
-  // Swept-segment gate crossing (needs a previous position).
+  // Swept-segment gate crossing (needs a previous position). A crossing while the
+  // controlled window is still open (maneuver settling, not yet armed) is ignored,
+  // not failed — the window resolves to armed or stalled. Only a crossing with NO
+  // maneuver even attempted is `crossed-without-maneuvering`.
   if (prev.prevPos !== null && crossesGate(prev.prevPos, sample.pos, criteria.gate)) {
     if (armed) return { ...prev, status: 'passed', elapsedS, prevPos: sample.pos, maneuverArmed: armed }
-    return fail(prev, 'crossed-without-maneuvering', elapsedS)
+    if (!windowOpen) return fail(prev, 'crossed-without-maneuvering', elapsedS)
   }
 
   return {

@@ -16,7 +16,11 @@ export function AppShell() {
   const [pendingDrillId, setPendingDrillId] = useState<string | null>(null)
 
   useEffect(() => {
-    const onPop = () => setView(parseView(window.location.search))
+    const onPop = () => {
+      const next = parseView(window.location.search)
+      if (next !== 'drills') setPendingDrillId(null) // don't reopen a stale drill on a later ?view=drills
+      setView(next)
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])

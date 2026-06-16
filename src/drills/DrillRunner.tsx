@@ -75,7 +75,10 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
     })
 
     function onStep(state: BoatState, frame: SimFrame) {
-      if (!grading) return
+      if (!grading) {
+        eventBuf = [] // don't let events pile up during briefing/debrief
+        return
+      }
       const events = eventBuf
       eventBuf = []
       const sample: DrillSample = {
@@ -96,6 +99,7 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
     }
 
     function finish(final: DrillEvalState) {
+      if (!alive) return // a terminal step in the last frame before unmount must not persist or setState
       const result: DrillResult = {
         drillId: drill.id,
         subSkill: drill.subSkill,
@@ -108,7 +112,6 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
       }
       const next = drillResultsReducer(loadDrillResults(DRILLS_COURSE_ID), { type: 'recordResult', result })
       saveDrillResults(next)
-      if (!alive) return
       setOutcome({ passed: result.passed, gap: result.gap })
       setPhase('debrief')
     }
@@ -148,7 +151,7 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
         eventBuf = [...eventBuf, e.type]
       })
       evalState = initialDrillEval()
-      attemptId = crypto.randomUUID()
+      attemptId = globalThis.crypto?.randomUUID?.() ?? `attempt-${Date.now()}-${Math.round(Math.random() * 1e9)}`
       recorded = false
       eventBuf = []
       grading = true

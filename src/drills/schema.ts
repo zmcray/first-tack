@@ -1,5 +1,7 @@
 import type { BoatState, Environment, PointOfSail, Vec2 } from '../sim'
-import type { SubSkillId } from '../lessons/schema'
+import type { DrillId, SubSkillId } from '../lessons/schema'
+
+export type { DrillId }
 
 /**
  * Drill contract — the forward-compatibility surface MCR-176 (telemetry feed) and
@@ -16,8 +18,6 @@ import type { SubSkillId } from '../lessons/schema'
  * `pos` lives in). The runner adapts them to Three.js via `frameAdapter`; the
  * evaluator never touches render coordinates.
  */
-
-export type DrillId = string
 
 /**
  * An oriented gate: the two sim-world endpoints plus the rough direction a valid
@@ -57,7 +57,6 @@ export type GapCode =
   | 'drifted-to-no-go'
   | 'crossed-without-maneuvering'
   | 'maneuvered-but-missed-gate'
-  | 'wrong-gate-direction'
   | 'tried-to-tack-not-jibe'
   | 'tried-to-jibe-not-tack'
   | 'stalled-in-the-turn'

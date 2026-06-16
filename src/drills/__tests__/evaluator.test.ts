@@ -138,6 +138,51 @@ describe('drillEvalReducer — cross-gate', () => {
   })
 })
 
+describe('drillEvalReducer — cross-gate hardening', () => {
+  const tackThenRecover = (startI: number): DrillSample[] => [
+    sample(startI, { events: ['tack_complete'] as SimEventType[], speed: 1, pointOfSail: 'no-go', pos: { x: 0, y: startI } }),
+    sample(startI + 1, { speed: 2.5, pointOfSail: 'close-hauled', pos: { x: 0, y: startI + 1 } }),
+  ]
+
+  it('fails tried-to-tack-not-jibe on the symmetric wrong maneuver (jibe drill, tack fired)', () => {
+    const stream = [sample(0), sample(1, { events: ['tack_complete'] as SimEventType[] })]
+    const out = run(spec(CROSS({ afterManeuver: 'jibe' })), stream)
+    expect(out.status).toBe('failed')
+    expect(out.gap).toBe('tried-to-tack-not-jibe')
+  })
+
+  it('does not arm while luffing, even at speed on a sailing band — stalls past the window', () => {
+    const stream = [
+      sample(0),
+      sample(1, { events: ['tack_complete'] as SimEventType[], speed: 2.5, pointOfSail: 'close-hauled', luffing: true }),
+      ...[2, 3, 4, 5, 6, 7].map((i) => sample(i, { speed: 2.5, pointOfSail: 'close-hauled', luffing: true })),
+    ]
+    const out = run(spec(CROSS()), stream)
+    expect(out.status).toBe('failed')
+    expect(out.gap).toBe('stalled-in-the-turn')
+  })
+
+  it('ignores a gate crossing while the controlled window is still open (does not mislabel as crossed-without-maneuvering)', () => {
+    const stream = [
+      sample(0, { pos: { x: 0, y: 8 } }),
+      sample(1, { events: ['tack_complete'] as SimEventType[], speed: 0.5, pointOfSail: 'no-go', pos: { x: 0, y: 9 } }),
+      sample(2, { speed: 0.5, pointOfSail: 'no-go', pos: { x: 0, y: 11 } }), // crosses while window open, not armed
+    ]
+    expect(run(spec(CROSS()), stream).status).toBe('running')
+  })
+
+  it('is deterministic when a sample lands exactly on the gate line (strict crossing → no spurious pass/fail)', () => {
+    const stream = [
+      sample(0, { pos: { x: 0, y: 0 } }),
+      ...tackThenRecover(1),
+      sample(3, { pos: { x: 0, y: 10 } }), // exactly on the gate line
+      sample(4, { pos: { x: 0, y: 12 } }),
+    ]
+    // strict open-segment intersection: a path that lands on / departs the line does not register.
+    expect(run(spec(CROSS()), stream).status).toBe('running')
+  })
+})
+
 describe('drillEvalReducer — latch + purity', () => {
   it('latches the first terminal status; later inputs return it unchanged', () => {
     const passed = run(spec(HOLD()), [0, 1, 2, 3, 4].map((i) => sample(i, { pointOfSail: 'close-hauled' })))

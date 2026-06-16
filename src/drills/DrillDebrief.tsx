@@ -6,7 +6,6 @@ const GAP_LABEL: Record<GapCode, string> = {
   'drifted-to-no-go': 'Drifted into the no-go zone',
   'crossed-without-maneuvering': 'Crossed without maneuvering',
   'maneuvered-but-missed-gate': 'Missed the gate',
-  'wrong-gate-direction': 'Crossed the wrong way',
   'tried-to-tack-not-jibe': 'Tacked instead of jibed',
   'tried-to-jibe-not-tack': 'Jibed instead of tacked',
   'stalled-in-the-turn': 'Stalled in the turn',

@@ -12,6 +12,9 @@ import type { DrillId, DrillResult } from './schema'
 
 export const DRILLS_VERSION = 1
 
+/** Most-recent attempts kept per drill — bounds localStorage so heavy retrying can't blow quota. */
+export const RESULTS_PER_DRILL = 50
+
 export interface StorageLike {
   getItem(key: string): string | null
   setItem(key: string, value: string): void
@@ -48,7 +51,9 @@ export function drillResultsReducer(state: DrillResults, action: DrillResultsAct
       const { result } = action
       const prev = state.drills[result.drillId] ?? []
       if (prev.some((r) => r.attemptId === result.attemptId)) return state
-      return { ...state, drills: { ...state.drills, [result.drillId]: [...prev, result] } }
+      const appended = [...prev, result]
+      const capped = appended.length > RESULTS_PER_DRILL ? appended.slice(-RESULTS_PER_DRILL) : appended
+      return { ...state, drills: { ...state.drills, [result.drillId]: capped } }
     }
     default:
       return state

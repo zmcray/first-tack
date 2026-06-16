@@ -3,6 +3,7 @@ import {
   drillResultsReducer,
   emptyDrillResults,
   loadDrillResults,
+  RESULTS_PER_DRILL,
   saveDrillResults,
   storageKey,
   type StorageLike,
@@ -55,6 +56,17 @@ describe('drillResultsReducer', () => {
     const start = Object.freeze(emptyDrillResults(COURSE))
     expect(() => drillResultsReducer(start, { type: 'recordResult', result: result() })).not.toThrow()
     expect(Object.keys(start.drills)).toHaveLength(0)
+  })
+
+  it('caps per-drill history at RESULTS_PER_DRILL, dropping the oldest', () => {
+    let s = emptyDrillResults(COURSE)
+    for (let i = 0; i < RESULTS_PER_DRILL + 5; i++) {
+      s = drillResultsReducer(s, { type: 'recordResult', result: result({ attemptId: `a${i}`, at: i }) })
+    }
+    const kept = s.drills['d-hold-close-haul']
+    expect(kept).toHaveLength(RESULTS_PER_DRILL)
+    expect(kept[0].attemptId).toBe('a5') // first 5 dropped
+    expect(kept[kept.length - 1].attemptId).toBe(`a${RESULTS_PER_DRILL + 4}`)
   })
 })
 
