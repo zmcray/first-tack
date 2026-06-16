@@ -53,6 +53,13 @@ export interface SimulatorOptions {
   readonly initial?: Partial<BoatState>
   readonly controls?: Partial<Controls>
   readonly env?: Partial<Environment>
+  /**
+   * Observe every FIXED physics step (60 Hz), with the post-step state and the
+   * frame that drove it — the seam the drill evaluator (MCR-172) grades through.
+   * Invoked right after telemetry, so it sees the same per-step truth the events
+   * do. Absent by default (free-sail / SimCanvas pass nothing); a pure addition.
+   */
+  readonly onStep?: (state: BoatState, frame: SimFrame) => void
 }
 
 export interface Simulator {
@@ -103,6 +110,9 @@ export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
     state = step(state, controls, env, params, FIXED_DT, frame)
     telemetry.update(state, env, frame)
     lastFrame = frame
+    // Per-fixed-step observer (drill grading). After telemetry so an onStep
+    // consumer sees the same step the events were emitted from.
+    options.onStep?.(state, frame)
   }
 
   return {
