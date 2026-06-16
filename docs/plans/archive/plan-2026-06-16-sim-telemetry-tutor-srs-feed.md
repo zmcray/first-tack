@@ -349,3 +349,15 @@ Plus the upstream `/ce-plan` persona council (feasibility, scope, design, cohere
 **VERDICT:** ENG CLEARED — architecture, data model, failure modes, and test coverage locked. Ready to implement.
 
 NO UNRESOLVED DECISIONS
+
+---
+
+## Outcome
+
+**Shipped** (2026-06-16, PR [#11](https://github.com/zmcray/first-tack/pull/11), merged to `main`). All 7 units (U1–U7) landed across 6 commits, test-first.
+
+- **Built:** `src/review/` module (schema, store, mapping, classifier, coach, feed, CoachNudge) + wiring into free-sail (`SimCanvas`), drills (`DrillRunner` + opt-in toggle), and lesson checkpoints (`CheckpointBlock`→`LessonView`). 34 new unit tests; full suite green (389); `tsc -b` clean; production build passes. No `PROGRESS_VERSION`/`DRILLS_VERSION`/telemetry changes.
+- **Verification:** closed loop verified live in-browser via the checkpoint source (wrong answer → correctly-shaped candidate in localStorage; dedup increment confirmed; tutor un-regressed; zero console errors). The sim-driven sources (drill gap, free-sail pinching + nudge) were **not** drivable in the headless preview (page stays `hidden` → `requestAnimationFrame` paused → render loop frozen); their logic is unit-tested and shares the verified feed→store path. **A manual sail-through is recommended** to confirm the live nudge + `sim:pinching` candidate.
+- **Deviations from plan:** classifier confirmed on the per-step `onStep` sample (the plan's hardened decision); a code-review fix kept the classifier dwell continuous across the drill toggle and reset it after the sim pre-roll. Drill/checkpoint incidents use their own epoch `at` (the injected clock is reserved for the sim source, which lacks wall-clock).
+- **Residual:** [MCR-250](https://linear.app/mcraygroup/issue/MCR-250) — extract the shared localStorage persistence helper (`review/store.ts` is the 3rd near-copy).
+- **Learnings:** `docs/solutions/2026-06-16-review-feed-patterns.md`.
