@@ -40,6 +40,14 @@ export interface BoatRig {
   jib: Object3D
   /** Rudder pivot (descendant of heel, at the stern); rotation.y steers. */
   rudder: Object3D
+  /**
+   * The mainsail / jib canvas meshes. Their camber is baked to local +X; the
+   * renderer mirrors scale.x to throw the belly to leeward as the boom changes
+   * tack. Optional so a model that bakes its own two-sided camber can omit them
+   * (the renderer simply skips the flip).
+   */
+  mainsail?: Object3D
+  jibSail?: Object3D
 }
 
 /** Result of checking a loaded tree against the rig contract. */

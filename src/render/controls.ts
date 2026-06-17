@@ -84,6 +84,22 @@ const easeToZero = (value: number, step: number): number => {
 }
 
 /**
+ * Sheets-locked mode: for now the main and jib trim as ONE sheet — any trim key
+ * (W/S or E/Q) moves both sails together. This halves the control surface while
+ * a new sailor learns helm + power; independent main/jib trim is reintroduced
+ * later, alongside sail-only maneuvering. Flip this to false — or lift it to a
+ * per-session toggle — to restore independent sheets; applyControlInput already
+ * branches on it. The two sheets seed equal (0.5), so locking never snaps.
+ */
+export const SHEETS_LOCKED = true
+
+/** One sheet's trim step: in beats nothing, in+ease cancel, sheets never self-center. */
+const trimToward = (value: number, inHeld: boolean, easeHeld: boolean, step: number): number => {
+  if (inHeld === easeHeld) return value
+  return clamp(value + (inHeld ? 1 : -1) * step, 0, 1)
+}
+
+/**
  * Pure control-update step: given the current controls, the pressed key codes,
  * the frame dt, and the feel rates, return the next controls. No DOM, no sim,
  * no mutation of the input — the unit-tested heart of the control feel.
@@ -91,6 +107,8 @@ const easeToZero = (value: number, step: number): number => {
  * Rudder: slews toward +1 (starboard) / -1 (port) while exactly one steer key
  * is held; otherwise (neither, or both — which cancel) eases back toward center.
  * Sheets: trim in/out only while their key is held; they do NOT auto-center.
+ * When SHEETS_LOCKED, either sail's key drives both sheets off one shared value
+ * so they stay in lockstep; an idle frame leaves them untouched (no snap).
  * Everything is rate * dt (framerate-independent) and clamped to its range.
  */
 export const applyControlInput = (
@@ -110,18 +128,23 @@ export const applyControlInput = (
     rudder = clamp(current.rudder + dir * rates.rudderSlewPerSec * dt, -1, 1)
   }
 
-  const trim = (value: number, inAction: ControlAction, easeAction: ControlAction): number => {
-    const inHeld = isActionHeld(pressed, inAction)
-    const easeHeld = isActionHeld(pressed, easeAction)
-    if (inHeld === easeHeld) return value // neither or both: hold (sheets don't self-center)
-    const dir = inHeld ? 1 : -1
-    return clamp(value + dir * rates.sheetTrimPerSec * dt, 0, 1)
+  const step = rates.sheetTrimPerSec * dt
+
+  if (SHEETS_LOCKED) {
+    // Either sail's in/ease key trims the pair together. Only force them equal
+    // while actually trimming — an idle (or dt=0) frame returns them as-is, so a
+    // no-input frame never snaps a stray offset.
+    const inHeld = isActionHeld(pressed, 'main-in') || isActionHeld(pressed, 'jib-in')
+    const easeHeld = isActionHeld(pressed, 'main-ease') || isActionHeld(pressed, 'jib-ease')
+    if (inHeld === easeHeld) return { rudder, mainSheet: current.mainSheet, jibSheet: current.jibSheet }
+    const sheet = clamp(current.mainSheet + (inHeld ? 1 : -1) * step, 0, 1)
+    return { rudder, mainSheet: sheet, jibSheet: sheet }
   }
 
   return {
     rudder,
-    mainSheet: trim(current.mainSheet, 'main-in', 'main-ease'),
-    jibSheet: trim(current.jibSheet, 'jib-in', 'jib-ease'),
+    mainSheet: trimToward(current.mainSheet, isActionHeld(pressed, 'main-in'), isActionHeld(pressed, 'main-ease'), step),
+    jibSheet: trimToward(current.jibSheet, isActionHeld(pressed, 'jib-in'), isActionHeld(pressed, 'jib-ease'), step),
   }
 }
 

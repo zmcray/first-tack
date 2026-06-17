@@ -20,10 +20,9 @@ export interface HudModel {
   readonly twaDeg: number
   /** Rudder position, -1 (full port helm) .. +1 (full starboard helm). */
   readonly rudder: number
-  /** Mainsheet ease, 0 (sheeted hard) .. 100 (fully eased). */
-  readonly mainEasePct: number
-  /** Jib ease, 0 (sheeted hard) .. 100 (fully eased). */
-  readonly jibEasePct: number
+  /** Sheet ease, 0 (sheeted hard) .. 100 (fully eased). Main + jib move as one
+   *  for now (SHEETS_LOCKED), so the HUD shows a single SAILS gauge. */
+  readonly sailEasePct: number
 }
 
 /** Compass heading as a zero-padded 3-digit string, e.g. 42 -> "042". */
@@ -109,15 +108,9 @@ export function Hud({
           </div>
         </div>
         <div className="hud-gauge">
-          <span className="hud-ctl-label">MAIN</span>
+          <span className="hud-ctl-label">SAILS</span>
           <div className="hud-gauge-track">
-            <span className="hud-gauge-fill" style={{ width: `${100 - model.mainEasePct}%` }} />
-          </div>
-        </div>
-        <div className="hud-gauge">
-          <span className="hud-ctl-label">JIB</span>
-          <div className="hud-gauge-track">
-            <span className="hud-gauge-fill" style={{ width: `${100 - model.jibEasePct}%` }} />
+            <span className="hud-gauge-fill" style={{ width: `${100 - model.sailEasePct}%` }} />
           </div>
         </div>
       </div>

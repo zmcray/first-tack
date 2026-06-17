@@ -56,6 +56,47 @@ describe('createBoatView.update', () => {
     expect(view.rig.boom.rotation.y).toBeGreaterThan(0) // +rotation.y = aft-end to +X
   })
 
+  it('bellies the sail to leeward — scale.x matches the boom side and flips across a tack', () => {
+    const view = createBoatView(createProceduralSloop())
+
+    // Wind over the port bow → boom + sail to starboard (leeward).
+    const stbd = createSimulator({
+      initial: { heading: Math.PI / 2 },
+      env: { windFromRad: 0, windSpeedMs: 6 },
+      controls: { rudder: 0, mainSheet: 0.5, jibSheet: 0.5 },
+    })
+    stbd.stepN(120)
+    const stbdFrame = stbd.frame()
+    view.update(stbd.state, stbdFrame, stbd.controls, MAX_RUDDER)
+    expect(stbdFrame.rig.mainBoomRad).toBeGreaterThan(0)
+    expect(view.rig.mainsail!.scale.x).toBeGreaterThan(0) // camber stays +X (leeward = stbd)
+    expect(view.rig.jibSail!.scale.x).toBeGreaterThan(0)
+
+    // Mirror the situation: wind over the starboard bow → boom + sail to port.
+    const port = createSimulator({
+      initial: { heading: Math.PI / 2 },
+      env: { windFromRad: Math.PI, windSpeedMs: 6 },
+      controls: { rudder: 0, mainSheet: 0.5, jibSheet: 0.5 },
+    })
+    port.stepN(120)
+    const portFrame = port.frame()
+    view.update(port.state, portFrame, port.controls, MAX_RUDDER)
+    expect(portFrame.rig.mainBoomRad).toBeLessThan(0)
+    expect(view.rig.mainsail!.scale.x).toBeLessThan(0) // camber mirrored to −X (leeward = port)
+    expect(view.rig.jibSail!.scale.x).toBeLessThan(0)
+  })
+
+  it('flattens the sail (scale.x → 0) head-to-wind, so a tack luffs instead of staying inflated', () => {
+    // Boom pinned near centerline (in irons): the belly must collapse, not snap.
+    const view = createBoatView(createProceduralSloop())
+    const sim = createSimulator()
+    const frame = sim.frame()
+    const headToWind = { ...frame, rig: { mainBoomRad: 0, jibBoomRad: 0 } }
+    view.update(sim.state, headToWind, sim.controls, MAX_RUDDER)
+    expect(view.rig.mainsail!.scale.x).toBeCloseTo(0, 6)
+    expect(view.rig.jibSail!.scale.x).toBeCloseTo(0, 6)
+  })
+
   it('maps rudder helm directly onto the rudder pivot', () => {
     const sim = createSimulator({ controls: { rudder: 0.5, mainSheet: 0.5, jibSheet: 0.5 } })
     const view = createBoatView(createProceduralSloop())

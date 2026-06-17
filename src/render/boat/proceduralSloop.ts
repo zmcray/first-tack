@@ -403,6 +403,7 @@ export const createProceduralSloop = (): BoatRig => {
   //   tack at the gooseneck (0,0,0), head up the mast, clew at the boom end.
   const mainLuff = mastTopY - gooseneck.y - 0.3
   const mainsail = new Mesh(curvedSail([0, 0, 0], [0, mainLuff, 0], [0, 0, boomLength], 10, 0.7, 1), canvas())
+  mainsail.name = 'mainsail'
   boom.add(mainsail)
   // Telltales up the main's luff (windward face, toward the chase camera).
   boom.add(telltale(-0.1, 2.4, 0.55), telltale(-0.1, 4.3, 0.55), telltale(-0.1, 6.1, 0.55))
@@ -417,6 +418,7 @@ export const createProceduralSloop = (): BoatRig => {
   const jibLuff = 7.8
   const jibFoot = 3.4
   const jibSail = new Mesh(curvedSail([0, 0, 0], [0, jibLuff, 0], [0, 0.5, jibFoot], 10, 0.5, 1), canvas())
+  jibSail.name = 'jibSail'
   jib.add(jibSail)
   // Telltales up the genoa's luff.
   jib.add(telltale(-0.1, 2.2, 0.5), telltale(-0.1, 3.9, 0.5))
@@ -431,5 +433,5 @@ export const createProceduralSloop = (): BoatRig => {
   rudder.add(rudderBlade)
   heel.add(rudder)
 
-  return { root, yaw, heel, boom, jib, rudder }
+  return { root, yaw, heel, boom, jib, rudder, mainsail, jibSail }
 }
