@@ -25,3 +25,7 @@ dist-ssr
 
 # Claude Code local config (preview launch, etc.)
 .claude/
+
+# Tooling artifacts
+.playwright-mcp/
+.vercel
