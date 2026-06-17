@@ -98,7 +98,9 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
     let throttle = initialThrottle()
     let nudgeTimer: number | undefined
     const showCoachingNudge = (mistake: Mistake): void => {
-      const t = nudgeThrottleReducer(throttle, mistake.t)
+      // Wall-clock, not mistake.t — sim-time resets on retry/relaunch and would wedge the
+      // cooldown (MCR-255). performance.now() is monotonic per page load.
+      const t = nudgeThrottleReducer(throttle, performance.now() / 1000)
       throttle = t.state
       if (!t.show) return
       void nudgeForMistake(mistake)

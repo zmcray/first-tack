@@ -89,7 +89,11 @@ export function SimCanvas() {
 
     const handleMistake = (mistake: Mistake): void => {
       reviewFeed.recordSimMistake(mistake) // queue is fed regardless of the prompt throttle
-      const t = nudgeThrottleReducer(throttle, mistake.t)
+      // Throttle on WALL-CLOCK, not mistake.t: sim-time resets to the pre-roll on Relaunch,
+      // which would make the cooldown compare against a stale, higher timestamp and suppress
+      // every nudge for the rest of the session (MCR-255). performance.now() is monotonic
+      // per page load and survives Relaunch.
+      const t = nudgeThrottleReducer(throttle, performance.now() / 1000)
       throttle = t.state
       if (!t.show) return
       void nudgeForMistake(mistake)
