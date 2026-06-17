@@ -70,6 +70,14 @@ export interface SimParams {
   readonly yawDampQuad: number
   readonly heelMaxRad: number
   readonly heelTauS: number
+  /**
+   * Point-of-sail heel falloff (by |TWA|). Heel is full at or forward of
+   * `heelFalloffStartRad` (close-hauled .. beam) and fades linearly to zero by
+   * `heelFalloffEndRad`, so broad reaches and runs stay nearly flat even with
+   * the sails sheeted in — heel tracks point of sail, not over-sheet stall.
+   */
+  readonly heelFalloffStartRad: number
+  readonly heelFalloffEndRad: number
 }
 
 export interface SailForceResult {
