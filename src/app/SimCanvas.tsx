@@ -13,6 +13,7 @@ import { classifierReducer, initialClassifier, type Mistake } from '../review/cl
 import { initialThrottle, NUDGE_SHOW_S, nudgeForMistake, nudgeThrottleReducer, type CoachingNudge } from '../review/coach'
 import { createReviewFeed } from '../review/feed'
 import { CoachNudge } from '../review/CoachNudge'
+import { Onboarding } from '../onboarding/Onboarding'
 import { Hud, type HudModel } from './Hud'
 import { toggleWindLayer } from './windToggles'
 
@@ -306,6 +307,7 @@ export function SimCanvas() {
         <Hud model={hud} windLayers={windLayers} onToggleLayer={toggleLayer} onRelaunch={onRelaunch} />
       )}
       <CoachNudge nudge={nudge} />
+      <Onboarding />
     </div>
   )
 }

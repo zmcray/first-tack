@@ -1,0 +1,247 @@
+/*
+ * First-run controls tour. Lives above the HUD (z-index 20) but, like the HUD, is
+ * mostly click-through — only the card and the replay pill take pointer events, so
+ * camera drags pass to the canvas while the tour is up. Type + color follow the
+ * freesail HUD: warm cream over glass, coral accents (DESIGN.md), soft shadows so
+ * it reads over both bright sky and dark water.
+ */
+.onboarding {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  user-select: none;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* The teaching card sits low-center, above the helm/sheet gauges, so the boat and
+   the wind cue stay in view while you read. */
+.onboarding-card {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(76px, 13vh, 132px);
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 40px));
+  box-sizing: border-box;
+  pointer-events: auto;
+  padding: 20px 24px 18px;
+  border-radius: 16px;
+  background: rgba(20, 28, 30, 0.66);
+  border: 1px solid rgba(245, 237, 220, 0.22);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  color: #f1ead7;
+  animation: onboarding-in 220ms ease-out;
+}
+
+@keyframes onboarding-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+/* Progress dots across the top: filled = done, coral = current, faint = ahead. */
+.onboarding-progress {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.onboarding-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(245, 237, 220, 0.24);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.onboarding-dot.is-done {
+  background: rgba(245, 237, 220, 0.6);
+}
+
+.onboarding-dot.is-active {
+  background: #ea7a86; /* coral helm accent */
+  box-shadow: 0 0 8px rgba(234, 122, 134, 0.7);
+}
+
+.onboarding-eyebrow {
+  margin: 0 0 4px;
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(233, 156, 120, 0.92); /* coral accent */
+}
+
+.onboarding-title {
+  margin: 0 0 8px;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  font-size: clamp(20px, 2.2vw, 26px);
+  letter-spacing: 0.01em;
+  color: #f5eddc;
+}
+
+.onboarding-body {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgba(241, 234, 215, 0.86);
+  text-wrap: pretty;
+}
+
+.onboarding-keys {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.onboarding-key {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(10, 16, 18, 0.34);
+  border: 1px solid rgba(245, 237, 220, 0.12);
+  transition: background 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+}
+
+.onboarding-key.is-done {
+  border-color: rgba(234, 122, 134, 0.5);
+  background: rgba(60, 30, 32, 0.4);
+}
+
+/* Keyboard-cap glyph. */
+.onboarding-cap {
+  flex: none;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 14px;
+  font-weight: 600;
+  color: #f5eddc;
+  background: rgba(245, 237, 220, 0.1);
+  border: 1px solid rgba(245, 237, 220, 0.32);
+  border-bottom-width: 2px;
+  border-radius: 7px;
+}
+
+.onboarding-key.is-done .onboarding-cap {
+  color: #ffe9dd;
+  border-color: rgba(234, 122, 134, 0.7);
+  background: rgba(234, 122, 134, 0.22);
+}
+
+.onboarding-key-note {
+  flex: 1;
+  font-size: 13.5px;
+  color: rgba(241, 234, 215, 0.82);
+}
+
+.onboarding-check {
+  flex: none;
+  width: 16px;
+  text-align: center;
+  font-size: 14px;
+  color: #ea7a86; /* coral */
+}
+
+.onboarding-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.onboarding-hint {
+  margin: 0;
+  font-size: 11.5px;
+  font-style: italic;
+  line-height: 1.35;
+  color: rgba(233, 156, 120, 0.82); /* coral annotation */
+}
+
+.onboarding-skip,
+.onboarding-start {
+  flex: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: #f5eddc;
+  background: rgba(20, 28, 30, 0.5);
+  border: 1px solid rgba(245, 237, 220, 0.28);
+  border-radius: 999px;
+  padding: 9px 18px;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.onboarding-skip:hover {
+  background: rgba(20, 28, 30, 0.7);
+  border-color: rgba(245, 237, 220, 0.5);
+}
+
+/* Sign-off card: centered, no key list, a single warm call to action. */
+.onboarding-card--done {
+  text-align: center;
+}
+
+.onboarding-card--done .onboarding-body {
+  margin-bottom: 18px;
+}
+
+.onboarding-start {
+  font-size: 14px;
+  padding: 10px 26px;
+  color: #2a1416;
+  background: #ea9a72; /* coral fill — the one solid accent button */
+  border-color: rgba(234, 122, 134, 0.7);
+  box-shadow: 0 4px 16px rgba(234, 122, 134, 0.4);
+}
+
+.onboarding-start:hover {
+  background: #f0a982;
+}
+
+/* Persistent "How to sail" pill once the tour is dismissed. Top-center, clear of
+   the brand (top-left) and the lessons/drills entries (top-right). */
+.onboarding-replay {
+  position: absolute;
+  z-index: 20;
+  top: clamp(20px, 3vh, 34px);
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 12.5px;
+  letter-spacing: 0.1em;
+  color: rgba(245, 237, 220, 0.82);
+  background: rgba(20, 28, 30, 0.4);
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+  border: 1px solid rgba(245, 237, 220, 0.24);
+  border-radius: 999px;
+  padding: 8px 18px;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.onboarding-replay:hover {
+  color: #f5eddc;
+  background: rgba(20, 28, 30, 0.6);
+  border-color: rgba(245, 237, 220, 0.46);
+}
