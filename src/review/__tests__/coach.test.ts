@@ -43,6 +43,17 @@ describe('nudgeThrottleReducer', () => {
     expect(r.show).toBe(true) // after cooldown
   })
 
+  it('wedges the cooldown if `at` runs backwards — why callers must pass monotonic wall-clock, not sim-time (MCR-255)', () => {
+    // Show a prompt at t=100 (wall-clock seconds). A later mistake whose `at` jumps BACKWARDS
+    // (what sim-time does on Relaunch: it resets to the pre-roll) is suppressed forever, because
+    // `at - lastShownAt` stays negative < cooldown. The fix is the caller passing performance.now().
+    let s = nudgeThrottleReducer(initialThrottle(), 100).state
+    const afterReset = nudgeThrottleReducer(s, 10) // backwards "sim-time"
+    expect(afterReset.show).toBe(false)
+    // Monotonic wall-clock past the cooldown always recovers.
+    expect(nudgeThrottleReducer(s, 100 + NUDGE_COOLDOWN_S).show).toBe(true)
+  })
+
   it('suppresses everything past the per-session cap', () => {
     let s = initialThrottle()
     let t = 0

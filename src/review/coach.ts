@@ -45,10 +45,14 @@ export interface ThrottleState {
 export const initialThrottle = (): ThrottleState => ({ visibleSince: null, lastShownAt: null, shownCount: 0 })
 
 /**
- * Decide whether a freshly detected mistake at time `at` (seconds) should surface a prompt:
- * suppressed past the session cap, suppressed within the cooldown (measured from the prior
- * prompt's appearance, and since the cooldown >= the visible duration, one is never shown
- * while another is up). Pure — never mutates.
+ * Decide whether a freshly detected mistake at time `at` should surface a prompt: suppressed
+ * past the session cap, suppressed within the cooldown (measured from the prior prompt's
+ * appearance, and since the cooldown >= the visible duration, one is never shown while another
+ * is up). Pure — never mutates.
+ *
+ * `at` MUST be MONOTONIC WALL-CLOCK seconds (e.g. `performance.now() / 1000`) — NOT sim-time.
+ * Sim-time resets to the pre-roll on Relaunch, which runs the clock backwards and wedges the
+ * cooldown so every later prompt is suppressed (MCR-255).
  */
 export function nudgeThrottleReducer(state: ThrottleState, at: number): { state: ThrottleState; show: boolean } {
   if (state.shownCount >= MAX_NUDGES_PER_SESSION) return { state, show: false }
