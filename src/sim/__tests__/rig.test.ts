@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { boomAngleForSheet, boomRender, createSimulator, DEFAULT_PARAMS } from '../index'
+import { heelPointOfSailFactor } from '../integrator'
+import { toRad } from '../vec'
 import type { RelativeWind } from '../wind'
 
 const sail = DEFAULT_PARAMS.main
@@ -96,5 +98,32 @@ describe('Simulator.frame()', () => {
     expect(f.apparent.angleRad).toBeLessThan(0)
     // ...so the boom lies to starboard (positive), i.e. to leeward.
     expect(f.rig.mainBoomRad).toBeGreaterThan(0)
+  })
+})
+
+describe('heelPointOfSailFactor', () => {
+  const start = toRad(90)
+  const end = toRad(140)
+
+  it('is full (1) close-hauled through a beam reach', () => {
+    expect(heelPointOfSailFactor(toRad(40), start, end)).toBe(1)
+    expect(heelPointOfSailFactor(toRad(90), start, end)).toBe(1)
+  })
+
+  it('is zero on a run (at or beyond the end angle)', () => {
+    expect(heelPointOfSailFactor(toRad(140), start, end)).toBe(0)
+    expect(heelPointOfSailFactor(toRad(175), start, end)).toBe(0)
+  })
+
+  it('ramps linearly across the broad-reach band', () => {
+    expect(heelPointOfSailFactor(toRad(115), start, end)).toBeCloseTo(0.5, 6) // midpoint
+    expect(heelPointOfSailFactor(toRad(120), start, end)).toBeCloseTo(0.4, 6)
+  })
+
+  it('is symmetric in tack (sign of TWA does not matter)', () => {
+    expect(heelPointOfSailFactor(toRad(-120), start, end)).toBeCloseTo(
+      heelPointOfSailFactor(toRad(120), start, end),
+      12,
+    )
   })
 })

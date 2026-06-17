@@ -56,6 +56,18 @@ describe('curriculum claims', () => {
     expect(Math.abs(heelFresh)).toBeLessThanOrEqual(fresh.sim.params.heelMaxRad + 1e-9)
   })
 
+  it('heel follows point of sail: sheeting in heels on a reach but barely on a run', () => {
+    // Sails pinned hard in at every angle. A reach should heel; a broad reach
+    // should be much flatter; a run should be nearly upright — heel tracks the
+    // point of sail, not the sheet (MCR over-sheet-on-a-run fix).
+    const beam = Math.abs(sailSteady(90, 1, 1, 50, 8).sim.state.heel)
+    const broad = Math.abs(sailSteady(120, 1, 1, 50, 8).sim.state.heel)
+    const run = Math.abs(sailSteady(160, 1, 1, 50, 8).sim.state.heel)
+    expect(beam).toBeGreaterThan(toRad(8)) // a reach still lays the rail down
+    expect(broad).toBeLessThan(beam * 0.6) // bearing away flattens it out
+    expect(run).toBeLessThan(toRad(1)) // a run stays upright, sheets or no
+  })
+
   it('a tack carries through the wind and telemetry records it', () => {
     // Wind from north. Heading +50 puts the wind at TWA -50 (port side).
     const sim = createSimulator({

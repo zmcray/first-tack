@@ -28,4 +28,8 @@ export const DEFAULT_PARAMS: SimParams = {
   yawDampQuad: 2000,
   heelMaxRad: toRad(35),
   heelTauS: 1.5,
+  // Full heel up to a beam reach; faded to zero by a deep broad reach, so
+  // running with the sails in stays nearly upright (point of sail, not trim).
+  heelFalloffStartRad: toRad(90),
+  heelFalloffEndRad: toRad(140),
 }
