@@ -145,8 +145,9 @@ export function SimCanvas() {
         twsKn: r.twsKn,
         twaDeg: r.twaDeg,
         rudder: sim.controls.rudder,
-        mainEasePct: (1 - sim.controls.mainSheet) * 100,
-        jibEasePct: (1 - sim.controls.jibSheet) * 100,
+        // Main + jib are locked together (SHEETS_LOCKED); show one SAILS gauge
+        // off the main sheet (the jib tracks it).
+        sailEasePct: (1 - sim.controls.mainSheet) * 100,
       })
     }
     pushHud()

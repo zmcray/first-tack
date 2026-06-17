@@ -44,7 +44,7 @@ export interface KeyHint {
 }
 
 export interface OnboardingStep {
-  readonly id: 'steer' | 'mainsail' | 'jib' | 'relaunch'
+  readonly id: 'steer' | 'sails' | 'relaunch'
   readonly title: string
   readonly body: string
   /** The keys to demonstrate. The step completes once every hint's cue is pressed. */
@@ -53,8 +53,9 @@ export interface OnboardingStep {
 
 /**
  * The tour, in order. Steering first (the most urgent thing — a boat with no helm
- * just drifts), then the two sails power → trim, then the recovery key so a sailor
- * who stalls head-to-wind knows the way out instead of feeling stuck.
+ * just drifts), then the sails as a single "power" control (main + jib are locked
+ * together for now — see SHEETS_LOCKED in render/controls), then the recovery key
+ * so a sailor who stalls head-to-wind knows the way out instead of feeling stuck.
  */
 export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
   {
@@ -67,21 +68,12 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     ],
   },
   {
-    id: 'mainsail',
-    title: 'Trim the mainsail',
-    body: 'The big sail behind you. Sheet it in for power; ease it out to spill wind and slow down.',
+    id: 'sails',
+    title: 'Trim the sails',
+    body: 'Both sails move together for now. Sheet in for power; ease out to spill wind and slow down.',
     hints: [
       { cue: 'main-in', cap: 'W', note: 'sheet in' },
       { cue: 'main-ease', cap: 'S', note: 'ease out' },
-    ],
-  },
-  {
-    id: 'jib',
-    title: 'Trim the jib',
-    body: 'The smaller sail up front. Same idea — in for power, out to ease.',
-    hints: [
-      { cue: 'jib-in', cap: 'E', note: 'sheet in' },
-      { cue: 'jib-ease', cap: 'Q', note: 'ease out' },
     ],
   },
   {

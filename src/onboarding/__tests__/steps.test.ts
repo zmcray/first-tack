@@ -33,8 +33,8 @@ describe('cueForCode', () => {
 })
 
 describe('ONBOARDING_STEPS shape', () => {
-  it('teaches steer → main → jib → reset in order', () => {
-    expect(ONBOARDING_STEPS.map((s) => s.id)).toEqual(['steer', 'mainsail', 'jib', 'relaunch'])
+  it('teaches steer → sails → reset in order (sails are one locked step now)', () => {
+    expect(ONBOARDING_STEPS.map((s) => s.id)).toEqual(['steer', 'sails', 'relaunch'])
   })
 
   it('every hint key cap resolves back to the cue it claims to teach', () => {
@@ -91,21 +91,13 @@ describe('onboardingReducer', () => {
   })
 
   it('completes after demonstrating every cue of every step', () => {
-    const final = run([
-      'rudder-port',
-      'rudder-starboard',
-      'main-in',
-      'main-ease',
-      'jib-in',
-      'jib-ease',
-      'relaunch',
-    ])
+    const final = run(['rudder-port', 'rudder-starboard', 'main-in', 'main-ease', 'relaunch'])
     expect(isComplete(final)).toBe(true)
     expect(final.stepIndex).toBe(ONBOARDING_STEPS.length)
   })
 
   it('is a no-op once complete', () => {
-    const final = run(['rudder-port', 'rudder-starboard', 'main-in', 'main-ease', 'jib-in', 'jib-ease', 'relaunch'])
+    const final = run(['rudder-port', 'rudder-starboard', 'main-in', 'main-ease', 'relaunch'])
     expect(onboardingReducer(final, 'rudder-port')).toBe(final)
   })
 })

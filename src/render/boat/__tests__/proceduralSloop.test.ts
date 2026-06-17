@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Group, type Object3D } from 'three'
+import { Group, type Mesh, type Object3D } from 'three'
 import { createProceduralSloop } from '../proceduralSloop'
 import { RIG_NODE_NAMES, validateRig } from '../rigContract'
 
@@ -62,6 +62,31 @@ describe('createProceduralSloop', () => {
     const rig = createProceduralSloop()
     rig.boom.rotation.y = 0.5
     expect(rig.boom.rotation.y).toBe(0.5)
+  })
+
+  it('exposes the sail meshes, parented to their booms for the leeward-belly flip', () => {
+    const rig = createProceduralSloop()
+    expect(rig.mainsail).toBeDefined()
+    expect(rig.jibSail).toBeDefined()
+    expect(isDescendantOf(rig.mainsail!, rig.boom)).toBe(true)
+    expect(isDescendantOf(rig.jibSail!, rig.jib)).toBe(true)
+  })
+
+  it('bakes the sail frame (luff/leech/foot) on the centerplane so a scale.x flip mirrors only the camber', () => {
+    const rig = createProceduralSloop()
+    // The draft is the lone +X offset; tack/head/clew sit at X=0. So the widest
+    // vertex (the belly) is +X, and mirroring scale.x throws it cleanly to port.
+    for (const sail of [rig.mainsail!, rig.jibSail!] as Mesh[]) {
+      const pos = sail.geometry.getAttribute('position')
+      let minX = Infinity
+      let maxX = -Infinity
+      for (let i = 0; i < pos.count; i++) {
+        minX = Math.min(minX, pos.getX(i))
+        maxX = Math.max(maxX, pos.getX(i))
+      }
+      expect(minX).toBeCloseTo(0, 6) // luff/leech/foot ride the centerplane
+      expect(maxX).toBeGreaterThan(0) // camber bulges to +X
+    }
   })
 })
 

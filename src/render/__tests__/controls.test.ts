@@ -70,30 +70,48 @@ describe('shouldIgnoreKey', () => {
   })
 })
 
-describe('applyControlInput — sheets', () => {
-  it('trims the mainsheet in toward 1 while held', () => {
-    expect(applyControlInput(CENTERED, keys('KeyW'), 0.25, RATES).mainSheet).toBeCloseTo(0.75, 12)
+describe('applyControlInput — sheets (locked together for now)', () => {
+  it('trims BOTH sheets in toward 1 from the main key', () => {
+    const next = applyControlInput(CENTERED, keys('KeyW'), 0.25, RATES)
+    expect(next.mainSheet).toBeCloseTo(0.75, 12)
+    expect(next.jibSheet).toBeCloseTo(0.75, 12) // jib follows the main
   })
 
-  it('eases the mainsheet toward 0 while held', () => {
-    expect(applyControlInput(CENTERED, keys('KeyS'), 0.25, RATES).mainSheet).toBeCloseTo(0.25, 12)
+  it('eases BOTH sheets toward 0 from the main key', () => {
+    const next = applyControlInput(CENTERED, keys('KeyS'), 0.25, RATES)
+    expect(next.mainSheet).toBeCloseTo(0.25, 12)
+    expect(next.jibSheet).toBeCloseTo(0.25, 12)
   })
 
-  it('clamps sheets to [0, 1]', () => {
-    expect(applyControlInput({ ...CENTERED, mainSheet: 0.9 }, keys('KeyW'), 0.5, RATES).mainSheet).toBe(1)
-    expect(applyControlInput({ ...CENTERED, mainSheet: 0.1 }, keys('KeyS'), 0.5, RATES).mainSheet).toBe(0)
-  })
-
-  it('trims the jib independently of the main', () => {
-    const next = applyControlInput(CENTERED, keys('KeyE'), 0.25, RATES)
+  it('a JIB key drives both sails together too (sheets are locked, not independent)', () => {
+    const next = applyControlInput(CENTERED, keys('KeyE'), 0.25, RATES) // jib-in
     expect(next.jibSheet).toBeCloseTo(0.75, 12)
-    expect(next.mainSheet).toBe(0.5) // untouched
+    expect(next.mainSheet).toBeCloseTo(0.75, 12) // main follows now — no longer untouched
   })
 
-  it('does NOT auto-center sheets (no key → unchanged)', () => {
+  it('keeps the two sheets equal step after step (lockstep, no drift)', () => {
+    let c: Controls = CENTERED
+    for (let i = 0; i < 5; i++) c = applyControlInput(c, keys('KeyW'), 0.1, RATES)
+    expect(c.mainSheet).toBeCloseTo(c.jibSheet, 12)
+    expect(c.mainSheet).toBeGreaterThan(0.5)
+  })
+
+  it('clamps the locked sheets to [0, 1]', () => {
+    const hi = applyControlInput({ rudder: 0, mainSheet: 0.9, jibSheet: 0.9 }, keys('KeyW'), 0.5, RATES)
+    expect(hi.mainSheet).toBe(1)
+    expect(hi.jibSheet).toBe(1)
+  })
+
+  it('cancels when in + ease are held across the pair (e.g. W + Q): no net trim', () => {
+    const next = applyControlInput(CENTERED, keys('KeyW', 'KeyQ'), 0.25, RATES) // main-in + jib-ease
+    expect(next.mainSheet).toBe(0.5)
+    expect(next.jibSheet).toBe(0.5)
+  })
+
+  it('does NOT auto-center sheets and never snaps an idle frame (no key → unchanged)', () => {
     const next = applyControlInput({ ...CENTERED, mainSheet: 0.3, jibSheet: 0.7 }, keys(), 0.5, RATES)
     expect(next.mainSheet).toBe(0.3)
-    expect(next.jibSheet).toBe(0.7)
+    expect(next.jibSheet).toBe(0.7) // untouched, not snapped to the main
   })
 })
 

@@ -147,7 +147,7 @@ function DoneCard({ onDone }: { onDone: () => void }) {
     <div className="onboarding-card onboarding-card--done">
       <h2 className="onboarding-title">You're sailing.</h2>
       <p className="onboarding-body">
-        Steer with A / D, trim with W / S and E / Q, and press R if you ever get stuck. Watch the wind cue on the
+        Steer with A / D, trim both sails with W / S, and press R if you ever get stuck. Watch the wind cue on the
         left to find your fastest angle. Fair winds.
       </p>
       <button className="onboarding-start" type="button" onClick={onDone}>
