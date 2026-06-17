@@ -215,4 +215,19 @@ describe('CameraRig.update', () => {
     )
     expect(lookHoriz).toBeLessThan(5)
   })
+
+  it('clamps a sustained downward drag at the waterline (never under the hull)', () => {
+    const boat = new Vector3(0, 0, 0)
+    const rig = new CameraRig(boat, 0)
+
+    rig.beginOrbit()
+    // Drag down hard, far past horizontal — without the floor this would swing
+    // the camera below the boat looking up at the hull from underneath.
+    for (let i = 0; i < 50; i++) rig.updateOrbit(0, -1)
+    rig.update(1 / 60, boat, 0)
+
+    // Camera holds at/above the boat's height (near parallel with the water).
+    expect(rig.current.position.y).toBeGreaterThanOrEqual(boat.y - 1e-6)
+    expect(isFiniteVec(rig.current.position)).toBe(true)
+  })
 })
