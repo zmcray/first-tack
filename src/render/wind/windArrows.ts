@@ -37,21 +37,22 @@ const makeArrow = (length: number, color: number, sink: Disposable[]): Group => 
 }
 
 /**
- * True + apparent wind arrows at the masthead. Both fly WITH the wind (the tip
- * points downwind, the way a streamer or wind barb reads); the no-go wedge
- * already shows the upwind source.
+ * The TRUE wind arrow at the masthead (layer 'arrows'). It flies WITH the wind
+ * (the tip points downwind, the way a streamer or wind barb reads); the no-go
+ * wedge already shows the upwind source.
  *
- * The correctness crux is the parenting, not the math:
- *   - the TRUE arrow is a child of rig.root (ABOVE the yaw group), so it follows
- *     the boat's position but NOT its heading ... it shows a world direction,
- *     aimed by windFromToThreeYaw(env.windFromRad).
- *   - the APPARENT arrow is a child of rig.yaw (UNDER the yaw group), so it
- *     inherits heading; its own rotation adds only the bow-relative apparent
- *     angle via apparentBowAngleToLocalYaw(frame.apparent.angleRad).
- * Turning the boat therefore swings the apparent arrow but leaves the true
- * arrow's world bearing fixed. All sign math stays in the tested adapter.
+ * The correctness crux is the parenting, not the math: this arrow is a child of
+ * rig.root (ABOVE the yaw group), so it follows the boat's position but NOT its
+ * heading — it shows a fixed WORLD direction, aimed by
+ * windFromToThreeYaw(env.windFromRad). Turning the boat leaves its world bearing
+ * untouched. All sign math stays in the tested adapter.
+ *
+ * True wind is the default-on wind arrow; apparent wind is a separate, opt-in
+ * cue (see {@link createApparentWindArrowCue}) introduced as its own learning
+ * layer, so a beginner first reads the steady true breeze without the felt-wind
+ * arrow swinging around as they steer.
  */
-export const createWindArrowsCue = (rig: BoatRig): WindCue => {
+export const createTrueWindArrowCue = (rig: BoatRig): WindCue => {
   const P = RENDER_PARAMS.windViz.arrows
   const mastheadM = RENDER_PARAMS.windViz.mastheadM
   const disposables: Disposable[] = []
@@ -61,26 +62,52 @@ export const createWindArrowsCue = (rig: BoatRig): WindCue => {
   trueArrow.position.set(0, mastheadM, 0)
   rig.root.add(trueArrow) // above yaw: world direction, no heading inheritance
 
+  return {
+    layer: 'arrows',
+    setVisible(on) {
+      trueArrow.visible = on
+    },
+    update(_dt, _frame, env) {
+      trueArrow.rotation.y = windFromToThreeYaw(env.windFromRad)
+    },
+    dispose() {
+      trueArrow.removeFromParent()
+      for (const d of disposables) d.dispose()
+    },
+  }
+}
+
+/**
+ * The APPARENT wind arrow at the masthead (layer 'apparent') — the felt wind, a
+ * later learning layer the player toggles on once true wind makes sense. It is a
+ * child of rig.yaw (UNDER the yaw group), so it inherits the boat's heading; its
+ * own rotation adds only the bow-relative apparent angle via
+ * apparentBowAngleToLocalYaw(frame.apparent.angleRad), and it grows with apparent
+ * wind speed. Turning the boat swings it (unlike the true arrow), which is the
+ * whole point of teaching apparent vs. true. All sign math stays in the adapter.
+ */
+export const createApparentWindArrowCue = (rig: BoatRig): WindCue => {
+  const P = RENDER_PARAMS.windViz.arrows
+  const mastheadM = RENDER_PARAMS.windViz.mastheadM
+  const disposables: Disposable[] = []
+
   const apparentArrow = makeArrow(P.apparentLengthM, P.apparentColor, disposables)
   apparentArrow.name = 'apparent-wind-arrow'
   apparentArrow.position.set(0, mastheadM, -0.5)
   rig.yaw.add(apparentArrow) // under yaw: inherits heading
 
   return {
-    layer: 'arrows',
+    layer: 'apparent',
     setVisible(on) {
-      trueArrow.visible = on
       apparentArrow.visible = on
     },
-    update(_dt, frame, env) {
-      trueArrow.rotation.y = windFromToThreeYaw(env.windFromRad)
+    update(_dt, frame) {
       apparentArrow.rotation.y = apparentBowAngleToLocalYaw(frame.apparent.angleRad)
       // Apparent arrow grows with apparent wind speed (a felt-wind cue).
       apparentArrow.scale.z =
         (P.apparentLengthM + P.apparentLengthPerMs * frame.apparent.speed) / P.apparentLengthM
     },
     dispose() {
-      trueArrow.removeFromParent()
       apparentArrow.removeFromParent()
       for (const d of disposables) d.dispose()
     },

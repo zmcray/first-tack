@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_WIND_LAYERS, type WindLayer } from '../../render/windViz'
 import { toggleWindLayer, WIND_LAYERS } from '../windToggles'
 
-const ALL_LAYERS: WindLayer[] = ['wedge', 'arrows', 'telltales', 'particles']
+const ALL_LAYERS: WindLayer[] = ['wedge', 'arrows', 'apparent', 'telltales', 'particles']
 
 describe('wind toggle panel wiring', () => {
   it('exposes exactly one control per wind layer (no missing, no extra, no dupes)', () => {
@@ -15,11 +15,12 @@ describe('wind toggle panel wiring', () => {
     for (const { label } of WIND_LAYERS) expect(label.trim().length).toBeGreaterThan(0)
   })
 
-  it('starts default-minimal: wedge + telltales on, arrows + particles off', () => {
+  it('starts default-minimal: wedge + telltales on, arrows + apparent + particles off', () => {
     expect(DEFAULT_WIND_LAYERS).toEqual({
       wedge: true,
       telltales: true,
       arrows: false,
+      apparent: false,
       particles: false,
     })
   })

@@ -179,35 +179,39 @@ body,
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
 }
 
-.hud-helm {
-  width: 150px;
+/* The tiller indicator: an arm pivoting about the rudder head, swinging to the
+ * opposite side of the turn. The SVG is short and wide so the swing reads. */
+.hud-tiller {
+  width: 96px;
 }
 
-.hud-helm-track,
-.hud-gauge-track {
-  position: relative;
-  height: 6px;
-  border-radius: 3px;
-  background: rgba(20, 28, 30, 0.5);
-  border: 1px solid rgba(245, 237, 220, 0.2);
+.hud-tiller-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
 }
 
-.hud-helm-center {
-  position: absolute;
-  left: 50%;
-  top: -2px;
-  bottom: -2px;
-  width: 1px;
-  background: rgba(245, 237, 220, 0.55);
+.hud-tiller-arc {
+  fill: none;
+  stroke: rgba(245, 237, 220, 0.22);
+  stroke-width: 1.5;
+  stroke-linecap: round;
 }
 
-.hud-helm-fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: #ea7a86; /* coral helm */
-  border-radius: 3px;
-  box-shadow: 0 0 8px rgba(234, 122, 134, 0.7);
+.hud-tiller-arm {
+  stroke: #ea7a86; /* coral helm */
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.hud-tiller-grip {
+  fill: #ea7a86;
+  filter: drop-shadow(0 0 6px rgba(234, 122, 134, 0.7));
+}
+
+.hud-tiller-pivot {
+  fill: rgba(245, 237, 220, 0.7);
 }
 
 .hud-gauge {
@@ -215,6 +219,11 @@ body,
 }
 
 .hud-gauge-track {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(20, 28, 30, 0.5);
+  border: 1px solid rgba(245, 237, 220, 0.2);
   overflow: hidden;
 }
 

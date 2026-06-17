@@ -47,7 +47,7 @@ describe('nudgeThrottleReducer', () => {
     // Show a prompt at t=100 (wall-clock seconds). A later mistake whose `at` jumps BACKWARDS
     // (what sim-time does on Relaunch: it resets to the pre-roll) is suppressed forever, because
     // `at - lastShownAt` stays negative < cooldown. The fix is the caller passing performance.now().
-    let s = nudgeThrottleReducer(initialThrottle(), 100).state
+    const s = nudgeThrottleReducer(initialThrottle(), 100).state
     const afterReset = nudgeThrottleReducer(s, 10) // backwards "sim-time"
     expect(afterReset.show).toBe(false)
     // Monotonic wall-clock past the cooldown always recovers.

@@ -19,11 +19,11 @@ const freshFrame = () => {
 }
 
 describe('createWindViz', () => {
-  it('starts default-minimal: the low-clutter cues (wedge, telltales) on; arrows + particles off', () => {
+  it('starts default-minimal: the low-clutter cues (wedge, telltales) on; arrows + apparent + particles off', () => {
     const viz = createWindViz(new Scene(), createProceduralSloop())
     expect(viz.isLayerOn('wedge')).toBe(true)
     expect(viz.isLayerOn('telltales')).toBe(true)
-    for (const layer of ['arrows', 'particles'] as WindLayer[]) {
+    for (const layer of ['arrows', 'apparent', 'particles'] as WindLayer[]) {
       expect(viz.isLayerOn(layer)).toBe(false)
     }
     viz.dispose()

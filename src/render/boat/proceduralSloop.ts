@@ -424,13 +424,26 @@ export const createProceduralSloop = (): BoatRig => {
   jib.add(telltale(-0.1, 2.2, 0.5), telltale(-0.1, 3.9, 0.5))
   heel.add(jib)
 
-  // --- Rudder: a pivot at the stern, at/below the waterline; blade hangs down. ---
+  // --- Rudder: a pivot at the stern, at/below the waterline; blade hangs down,
+  //     and a varnished tiller rises from the same stock and reaches forward into
+  //     the cockpit. Because the tiller is a child of this pivot it shares the
+  //     blade's rotation.y, but it extends FORWARD (-Z) while the blade extends
+  //     AFT (+Z) — so it always swings to the OPPOSITE side of the turn (push the
+  //     tiller to port to bear away to starboard), which is the whole point of a
+  //     tiller and exactly what we want a learner to see. No extra sign math: the
+  //     geometry's fore/aft placement does it. ---
   const rudder = new Group()
   rudder.name = 'rudder'
   rudder.position.set(0, -0.2, 3.2)
   const rudderBlade = new Mesh(new BoxGeometry(0.05, 1.3, 0.5), paint(P.tar))
   rudderBlade.position.set(0, -0.65, 0.1)
   rudder.add(rudderBlade)
+  // Tiller: a thin teak arm from the rudder head forward to about the cockpit,
+  // at deck height (rudder pivot is at y=-0.2, so local y≈0.85 ⇒ world y≈0.65).
+  const tiller = new Mesh(new BoxGeometry(0.06, 0.06, 1.5), brightwork())
+  tiller.name = 'tiller'
+  tiller.position.set(0, 0.85, -0.75)
+  rudder.add(tiller)
   heel.add(rudder)
 
   return { root, yaw, heel, boom, jib, rudder, mainsail, jibSail }

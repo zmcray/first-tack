@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Group, type Mesh, type Object3D } from 'three'
+import { Group, Vector3, type Mesh, type Object3D } from 'three'
 import { createProceduralSloop } from '../proceduralSloop'
 import { RIG_NODE_NAMES, validateRig } from '../rigContract'
 
@@ -62,6 +62,31 @@ describe('createProceduralSloop', () => {
     const rig = createProceduralSloop()
     rig.boom.rotation.y = 0.5
     expect(rig.boom.rotation.y).toBe(0.5)
+  })
+
+  it('carries a tiller on the rudder pivot that reaches forward into the cockpit', () => {
+    const rig = createProceduralSloop()
+    const tiller = rig.rudder.getObjectByName('tiller')
+    expect(tiller).toBeTruthy()
+    // The tiller is a child of the rudder pivot (so it shares its rotation)...
+    expect(tiller!.parent).toBe(rig.rudder)
+    // ...and extends FORWARD (-Z) from the rudder head, opposite the blade (+Z).
+    expect(tiller!.position.z).toBeLessThan(0)
+  })
+
+  it('swings the tiller to the OPPOSITE side of the turn (the tiller lesson)', () => {
+    const rig = createProceduralSloop()
+    const tiller = rig.rudder.getObjectByName('tiller')!
+    const headWorldX = (): number => {
+      rig.root.updateMatrixWorld(true)
+      return tiller.getWorldPosition(new Vector3()).x
+    }
+    // + helm = starboard turn ⇒ the tiller head must go to PORT (world -X).
+    rig.rudder.rotation.y = 0.4
+    expect(headWorldX()).toBeLessThan(0)
+    // - helm = port turn ⇒ the tiller head goes to STARBOARD (world +X).
+    rig.rudder.rotation.y = -0.4
+    expect(headWorldX()).toBeGreaterThan(0)
   })
 
   it('exposes the sail meshes, parented to their booms for the leeward-belly flip', () => {

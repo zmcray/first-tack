@@ -3,7 +3,7 @@ import { Vector3 } from 'three'
 import { pointOfSail, type BoatState } from '../sim'
 import type { SimFrame } from '../sim/integrator'
 import { createSeededSimulator } from '../render/seedSimulator'
-import { createControls, shouldIgnoreKey } from '../render/controls'
+import { createControls, shouldIgnoreKey, KEY_BINDINGS } from '../render/controls'
 import { headingToThreeYaw, simPositionToThree } from '../render/frameAdapter'
 import { createLoop } from '../render/loop'
 import { createScene } from '../render/scene'
@@ -257,6 +257,8 @@ export function SimCanvas() {
         relaunch() // Free Sail: start over / recover from irons
         return
       }
+      // Stop the arrow keys (a bound steer action) from also scrolling the page.
+      if (e.code in KEY_BINDINGS) e.preventDefault()
       controls.press(e.code)
     }
     const onKeyUp = (e: KeyboardEvent): void => controls.release(e.code)
