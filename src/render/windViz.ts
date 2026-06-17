@@ -2,15 +2,16 @@ import type { Vector3, Scene } from 'three'
 import type { Environment, SimFrame } from '../sim'
 import type { BoatRig } from './boat/rigContract'
 import { createNoGoWedgeCue } from './wind/noGoWedge'
-import { createWindArrowsCue } from './wind/windArrows'
+import { createTrueWindArrowCue, createApparentWindArrowCue } from './wind/windArrows'
 import { createSailTelltalesCue } from './wind/sailTelltales'
 import { createWindParticlesCue } from './wind/windParticles'
 
 /**
  * The wind visualization layer (MCR-169): the cues that make the invisible wind
- * legible over the 3D scene. Four independently-toggleable sub-layers ... a
- * drifting wind-field, true + apparent wind arrows, sail telltales, and the
- * no-go wedge ... each driven ONLY by the sim's authoritative SimFrame / env
+ * legible over the 3D scene. Five independently-toggleable sub-layers ... a
+ * drifting wind-field, the true-wind arrow, a separate (opt-in) apparent-wind
+ * arrow, sail telltales, and the no-go wedge ... each driven ONLY by the sim's
+ * authoritative SimFrame / env
  * (MCR-167's "one frame, one truth"; nothing here recomputes wind). Default is
  * minimal (Mayer's coherence principle): only the no-go wedge shows at start.
  *
@@ -27,8 +28,9 @@ import { createWindParticlesCue } from './wind/windParticles'
  * freed on StrictMode remount / context-restore rebuild.
  */
 
-/** The four toggleable wind cues. */
-export type WindLayer = 'wedge' | 'arrows' | 'telltales' | 'particles'
+/** The toggleable wind cues. `arrows` is the true-wind arrow; `apparent` is the
+ *  separate, opt-in apparent-wind arrow (its own learning layer). */
+export type WindLayer = 'wedge' | 'arrows' | 'apparent' | 'telltales' | 'particles'
 
 /** A single self-parenting cue. Construction adds its objects to scene/rig. */
 export interface WindCue {
@@ -63,6 +65,7 @@ export const DEFAULT_WIND_LAYERS: Record<WindLayer, boolean> = {
   wedge: true,
   telltales: true,
   arrows: false,
+  apparent: false,
   particles: false,
 }
 
@@ -72,7 +75,8 @@ export const createWindViz = (scene: Scene, rig: BoatRig): WindVizHandles => {
   // telltales, particles); the composer below is agnostic to which exist.
   const cues: WindCue[] = [
     createNoGoWedgeCue(scene),
-    createWindArrowsCue(rig),
+    createTrueWindArrowCue(rig),
+    createApparentWindArrowCue(rig),
     createSailTelltalesCue(rig),
     createWindParticlesCue(scene),
   ]

@@ -9,7 +9,8 @@ import type { WindLayer } from '../render/windViz'
  */
 export const WIND_LAYERS: ReadonlyArray<{ readonly layer: WindLayer; readonly label: string }> = [
   { layer: 'wedge', label: 'No-go zone' },
-  { layer: 'arrows', label: 'Wind arrows' },
+  { layer: 'arrows', label: 'True wind' },
+  { layer: 'apparent', label: 'Apparent wind' },
   { layer: 'telltales', label: 'Telltales' },
   { layer: 'particles', label: 'Wind field' },
 ]

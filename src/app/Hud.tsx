@@ -9,7 +9,7 @@
  */
 
 import type { WindLayer } from '../render/windViz'
-import { helmBar } from './hudFormat'
+import { tillerAngleDeg } from './hudFormat'
 import { WIND_LAYERS } from './windToggles'
 
 export interface HudModel {
@@ -93,19 +93,23 @@ export function Hud({
         })}
       </svg>
 
-      {/* Control indicators: helm position (auto-centering) + sheet trim gauges.
-          Display-only, so they inherit the layer's pointer-events:none. The fill
-          shows how far each sheet is trimmed IN (eased = empty, hard = full). */}
+      {/* Control indicators: a tiller that swings opposite the turn (a tiller is
+          pushed away from the direction you bear off toward) + sheet trim gauges.
+          Display-only, so they inherit the layer's pointer-events:none. The gauge
+          fill shows how far each sheet is trimmed IN (eased = empty, hard = full). */}
       <div className="hud-controls" aria-hidden>
-        <div className="hud-helm">
-          <span className="hud-ctl-label">HELM</span>
-          <div className="hud-helm-track">
-            <span className="hud-helm-center" />
-            <span
-              className="hud-helm-fill"
-              style={{ left: `${helmBar(model.rudder).leftPct}%`, width: `${helmBar(model.rudder).widthPct}%` }}
-            />
-          </div>
+        <div className="hud-tiller">
+          <span className="hud-ctl-label">TILLER</span>
+          <svg className="hud-tiller-svg" viewBox="-40 0 80 50">
+            {/* Range arc the tiller head sweeps across. */}
+            <path className="hud-tiller-arc" d="M -28 44 A 34 34 0 0 1 28 44" />
+            {/* The arm pivots about the rudder head at the bottom (0,44). */}
+            <g transform={`rotate(${tillerAngleDeg(model.rudder)} 0 44)`}>
+              <line className="hud-tiller-arm" x1="0" y1="44" x2="0" y2="8" />
+              <circle className="hud-tiller-grip" cx="0" cy="8" r="3.2" />
+            </g>
+            <circle className="hud-tiller-pivot" cx="0" cy="44" r="2.6" />
+          </svg>
         </div>
         <div className="hud-gauge">
           <span className="hud-ctl-label">SAILS</span>
