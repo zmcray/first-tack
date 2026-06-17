@@ -109,6 +109,10 @@ export const RENDER_PARAMS = {
     maxDistanceM: 70,
     /** Scroll zoom sensitivity (m per wheel-delta unit). */
     zoomSensitivity: 0.02,
+    /** Lowest the orbit elevation may drop (radians above horizontal). Keeps the
+     *  camera at or just above the waterline so dragging down stops near parallel
+     *  with the water instead of swinging under the hull. */
+    minElevationRad: 0.04,
     /** After this idle with no drag, the orbit eases back to chase (ms). */
     orbitIdleReturnMs: 4000,
     /** Lerp rate while easing a manual orbit back to the chase pose (0..1). */

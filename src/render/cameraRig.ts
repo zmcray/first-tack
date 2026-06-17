@@ -71,6 +71,9 @@ export const clampDistance = (
 /** Smallest gap kept between the orbit elevation and the poles (radians). */
 const ELEVATION_POLE_MARGIN = 0.05
 
+/** Highest elevation the orbit may reach before the +Y pole (radians). */
+const MAX_ELEVATION = Math.PI / 2 - ELEVATION_POLE_MARGIN
+
 /**
  * Spherical → cartesian for manual orbit around `target`. Guards against
  * degeneracy: `distance` is clamped to >= minDistanceM (so the camera can never
@@ -89,10 +92,9 @@ export const orbitToPosition = (
     RENDER_PARAMS.camera.minDistanceM,
     Number.isFinite(distance) ? distance : RENDER_PARAMS.camera.minDistanceM,
   )
-  const limit = Math.PI / 2 - ELEVATION_POLE_MARGIN
   const safeElevation = Math.min(
-    limit,
-    Math.max(-limit, Number.isFinite(elevation) ? elevation : 0),
+    MAX_ELEVATION,
+    Math.max(-MAX_ELEVATION, Number.isFinite(elevation) ? elevation : 0),
   )
   const safeAzimuth = Number.isFinite(azimuth) ? azimuth : 0
   const horizontal = Math.cos(safeElevation) * safeDistance
@@ -162,10 +164,20 @@ export class CameraRig {
     this.lastOrbitMs = this.elapsedMs
   }
 
-  /** Apply a drag delta (radians) to the orbit azimuth/elevation. */
+  /**
+   * Apply a drag delta (radians) to the orbit azimuth/elevation. Elevation is
+   * clamped to [minElevationRad, MAX_ELEVATION]: the floor keeps the camera at or
+   * just above the waterline so dragging down stops near parallel with the water
+   * rather than swinging under the hull, and the ceiling holds off the +Y pole.
+   * Clamping the accumulated state (not just the render-time guard) avoids a
+   * dead-zone where dragging past the floor builds up slack you must drag back.
+   */
   updateOrbit(deltaAzimuth: number, deltaElevation: number): void {
     this.azimuth += deltaAzimuth
-    this.elevation += deltaElevation
+    this.elevation = Math.min(
+      MAX_ELEVATION,
+      Math.max(this.params.minElevationRad, this.elevation + deltaElevation),
+    )
     this.lastOrbitMs = this.elapsedMs
   }
 
