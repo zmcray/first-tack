@@ -43,7 +43,13 @@ const ORBIT_SENS = 0.005
  * inspection (pointer drag-orbit, scroll-zoom). The boat controls flow through
  * a createControls handle into sim.setControls; the mouse stays the camera.
  */
-export function SimCanvas() {
+export function SimCanvas({
+  onOpenLessons,
+  onOpenDrills,
+}: {
+  onOpenLessons: () => void
+  onOpenDrills: () => void
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [hud, setHud] = useState<HudModel | null>(null)
   // The live reflective coaching prompt (MCR-176), always-on in free-sail.
@@ -307,7 +313,14 @@ export function SimCanvas() {
     <div className="sim-root">
       <canvas ref={canvasRef} className="sim-canvas" />
       {hud && (
-        <Hud model={hud} windLayers={windLayers} onToggleLayer={toggleLayer} onRelaunch={onRelaunch} />
+        <Hud
+          model={hud}
+          windLayers={windLayers}
+          onToggleLayer={toggleLayer}
+          onRelaunch={onRelaunch}
+          onOpenLessons={onOpenLessons}
+          onOpenDrills={onOpenDrills}
+        />
       )}
       <CoachNudge nudge={nudge} />
       <Onboarding />
