@@ -65,17 +65,7 @@ export function AppShell() {
     )
   }
 
-  return (
-    <>
-      <SimCanvas />
-      <button type="button" className="open-lessons" onClick={() => go('lessons')}>
-        Lessons
-      </button>
-      <button type="button" className="open-lessons open-drills" onClick={() => openDrills(null)}>
-        Drills
-      </button>
-    </>
-  )
+  return <SimCanvas onOpenLessons={() => go('lessons')} onOpenDrills={() => openDrills(null)} />
 }
 
 const LessonView = lazy(() => import('../lessons/LessonView'))

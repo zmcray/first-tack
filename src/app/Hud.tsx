@@ -5,7 +5,7 @@
  * number on screen is the real boat state, not decoration.
  *
  * The whole layer is pointer-events:none so camera drags pass straight through
- * to the canvas; only the Logbook control opts back in.
+ * to the canvas; controls opt back in where needed.
  */
 
 import type { WindLayer } from '../render/windViz'
@@ -36,11 +36,15 @@ export function Hud({
   windLayers,
   onToggleLayer,
   onRelaunch,
+  onOpenLessons,
+  onOpenDrills,
 }: {
   model: HudModel
   windLayers: Record<WindLayer, boolean>
   onToggleLayer: (layer: WindLayer) => void
   onRelaunch: () => void
+  onOpenLessons: () => void
+  onOpenDrills: () => void
 }) {
   return (
     <div className="hud">
@@ -49,6 +53,33 @@ export function Hud({
         <p className="hud-tagline">the sailing game that teaches you to sail</p>
         <p className="hud-mode">Free Sail</p>
       </header>
+
+      <nav className="hud-nav" aria-label="Primary">
+        <button type="button" className="hud-nav-button is-primary" onClick={onOpenLessons}>
+          <span className="hud-nav-kicker">Course</span>
+          <span className="hud-nav-label">Lessons</span>
+        </button>
+        <button type="button" className="hud-nav-button" onClick={onOpenDrills}>
+          <span className="hud-nav-kicker">Practice</span>
+          <span className="hud-nav-label">Drills</span>
+        </button>
+      </nav>
+
+      <aside className="hud-course-card" aria-label="Current course">
+        <div className="hud-course-row">
+          <span className="hud-course-index">01</span>
+          <span className="hud-course-eyebrow">First Run</span>
+        </div>
+        <p className="hud-course-title">Find the wind. Hold the boat. Build the habit.</p>
+        <div className="hud-course-actions">
+          <button type="button" className="hud-course-action is-primary" onClick={onOpenLessons}>
+            Lessons
+          </button>
+          <button type="button" className="hud-course-action" onClick={onOpenDrills}>
+            Drills
+          </button>
+        </div>
+      </aside>
 
       {/* Wind-cue toggles. The HUD layer is pointer-events:none; this panel opts
           back in (like the Logbook control) so the buttons are clickable. */}
