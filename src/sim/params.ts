@@ -23,7 +23,12 @@ export const DEFAULT_PARAMS: SimParams = {
   swayDragQuad: 800,
   rudderMomentCoeff: 80,
   maxRudderRad: toRad(35),
-  weatherHelmCoeff: 150,
+  // Mild, realistic weather helm: a heeled boat wants to round up, but gently
+  // enough that a beginner holds a reach with a light touch (and the hero screen
+  // tracks a believable reach for a minute hands-off) rather than rounding into
+  // irons. The rudder, not weather helm, carries a tack through head-to-wind, so
+  // softening this leaves tacking intact (verified across 40..150 in tuning).
+  weatherHelmCoeff: 50,
   yawDampLinear: 1200,
   yawDampQuad: 2000,
   heelMaxRad: toRad(35),

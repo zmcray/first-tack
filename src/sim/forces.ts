@@ -6,6 +6,19 @@ import { add, clamp, perp, scale, vec, ZERO, type Vec2 } from './vec'
 /** Grace band: alpha at or below this still counts as luffing (sail flutter). */
 const LUFF_ALPHA_RAD = 0.03
 const MIN_FLOW_MS = 0.05
+/**
+ * Flogging-sail + rig drag coefficient when the sail is luffing or backed
+ * (alpha <= 0). A luffing sail makes no DRIVE, but the thrashing cloth and the
+ * rig still present drag to the wind, pushing the boat downwind. Head-to-wind
+ * that is pure sternway, so a boat caught in irons gathers backward way and can
+ * steer out (the rudder moment reverses under sternway) instead of sitting
+ * pinned forever — realistic, and it sharpens the no-go lesson: point too high
+ * and you don't just stall, you go backward. Small, so it never rivals the
+ * attached-flow drive of a trimmed sail. Kept low so the stalled boat's drift
+ * stays below the curriculum's "cannot make way" bar (0.4 m/s at 15deg off the
+ * wind) — the weathervane below, not sternway, is what actually escapes irons.
+ */
+const LUFF_DRAG_COEFF = 0.06
 /** Below this true wind there is nothing to luff against; shared by SimFrame. */
 export const MIN_WIND_FOR_LUFF = 0.5
 
@@ -72,13 +85,22 @@ export const sailForce = (
   const boom = boomAngleForSheet(sheet, sail)
   const alpha = Math.abs(apparent.angleRad) - boom
   const luffing = alpha <= LUFF_ALPHA_RAD
-  if (alpha <= 0 || apparent.speed < MIN_FLOW_MS) {
-    return { force: ZERO, alpha, luffing: apparent.speed >= MIN_FLOW_MS }
+  if (apparent.speed < MIN_FLOW_MS) {
+    // No flow over the sail at all: nothing to drive AND nothing to luff against.
+    return { force: ZERO, alpha, luffing: false }
   }
   // The 0.3 floor only binds if heelMaxRad ever exceeds ~72.5deg (cos 35deg
   // is 0.82 under DEFAULT_PARAMS); it guards future knockdown-capable params.
   const area = sail.areaM2 * Math.max(Math.cos(heelRad), 0.3)
   const q = dynamicPressure(rhoAir, area, apparent.speed)
+  if (alpha <= 0) {
+    // Eased past the wind / backed: no lift, but the flogging cloth + rig drag
+    // along the flow push the boat downwind (pure sternway head-to-wind), so the
+    // boat is never permanently stuck in irons. See LUFF_DRAG_COEFF.
+    const from = vec(Math.cos(apparent.angleRad), Math.sin(apparent.angleRad))
+    const flowDir = scale(from, -1)
+    return { force: scale(flowDir, q * LUFF_DRAG_COEFF), alpha, luffing: true }
+  }
   return { force: foilForce(apparent.angleRad, alpha, q, SAIL_PROFILE), alpha, luffing }
 }
 
