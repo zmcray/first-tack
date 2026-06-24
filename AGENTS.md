@@ -11,10 +11,11 @@ Linear (Mcraygroup team). File all deferred findings, residuals, and follow-ups 
 A repo wired into this system is:
 
 - A git repo with a private GitHub remote, kebab-case name matching the folder, living under `~/Developer` (never iCloud), with `node_modules`, `.next`, build output, and `.env*` gitignored.
-- Linked to a Linear project via the project's `Local Path` field, cached in `~/Documents/Work/.linear-projects.json`.
+- Linked to a Linear project, recorded in a `.linear-project.json` file at the repo root (id + slug + name). The link travels with the repo... no central cache.
 - Carrying this `AGENTS.md` plus a `CLAUDE.md` that imports it (`@AGENTS.md`).
+- **If it uses a deployed database (e.g. Supabase): an automatic migration-to-prod path, wired BEFORE the first production deploy.** Deploying code never applies DB migrations — they are a separate ship — so without this, shipped code runs ahead of the prod schema and every page touching it 500s. Default (Supabase): the native **GitHub Integration** (dashboard → project → Integrations → GitHub) — OAuth, no stored secrets, applies migrations on merge to the production branch; set **Working directory** to the folder that *contains* `supabase/` (the repo root `.`, or a subdir like `app`/`atlas` if it's nested), **Deploy to production** ON → `main`, **Automatic branching** OFF (per-PR preview DBs are billable, uncapped). Fallback: a `supabase db push` GitHub Action gated on `main` with the project's access-token / project-ref / db-password as repo secrets. `/zmcray-kickoff` sets this up.
 
-Plans live in `docs/plans/` (archive completed ones in `docs/plans/archive/`); checkpoints live in `docs/checkpoints/`. Flow is never set at the repo level: it is a per-issue property (see below). On Claude Code, `/zmcray:kickoff` performs this setup once, then hands off to `/caspian` (PRD + issues) and `/zmcray:build` (per issue). The canonical sequence for a new product is **kickoff (wire the repo) > caspian (strategy: PRD + labeled issues) > build (per issue)**.
+Plans live in `docs/plans/` (archive completed ones in `docs/plans/archive/`); checkpoints live in `docs/checkpoints/`. Flow is never set at the repo level: it is a per-issue property (see below). On Claude Code, `/zmcray-kickoff` performs this setup once, then hands off to `/caspian` (PRD + issues) and `/zmcray-build` (per issue). The canonical sequence for a new product is **kickoff (wire the repo) > caspian (strategy: PRD + labeled issues) > build (per issue)**.
 
 ## Build workflow (tool-agnostic)
 
@@ -54,6 +55,29 @@ If an issue is unlabeled, triage it in ~30 seconds, apply the label in Linear, s
 
 The **architecture pass** on `flow:design` only: gstack `/plan-eng-review` on the approved plan, or a native dedicated review of system design, data model, and failure modes. This is the one place a deeper architecture review still earns its cost; CE's plan council covers the rest.
 
+### Effort (reasoning budget)
+
+A separate axis from flow. Flow decides *which* phases run; effort decides *how hard the model reasons* while running them. They are orthogonal: a `flow:ship` fix can be reasoning-trivial, and a `flow:design` feature can be mostly boilerplate or a genuinely hard problem.
+
+Effort is an ordered dial, lowest to highest:
+
+`low` ... `medium` ... `high` ... `extra` ... `max` ... `ultracode`
+
+Apply the chosen level with your tool's reasoning-effort control (on Claude Code, the `/effort` setting). These level names are owned by the tool and change over time, so use whatever your tool currently exposes and map by intent to the nearest step it offers. Do not hard-code a tool's effort syntax into a plan or an issue.
+
+Pick the level by *reasoning difficulty*, not blast radius (blast radius is flow's job). Step up as these rise:
+
+- *novelty* ... solved this shape of problem before, or net-new?
+- *ambiguity* ... one obvious approach, or several plausible ones / multiple possible root causes?
+- *subtlety* ... algorithmic, concurrency, security, or correctness traps?
+- *simultaneity* ... how much must be held in mind at once to get it right (not files touched)?
+
+`low` for mechanical, well-trodden work; `high` is the sensible default for real but familiar reasoning; `max`/`ultracode` for novel, subtle, or high-stakes problems where deeper reasoning earns its cost.
+
+Set effort at pull-down, against the actual task, and re-tune per phase. Unlike flow, effort is not fixed for an issue... planning a hard design may warrant `max` while its implementation runs at `medium`. Set it at the start of the Plan phase and again at the start of Execute.
+
+Out of scope here: parallel orchestration / auto-workflows and run-persistence (`/goal`) are separate axes, not governed by this dial.
+
 ### Discipline that holds on every flow
 
 - **Branch:** use the Linear `gitBranchName` if the issue has one, else `feat/[short-slug]`. Never work on `main`.
@@ -62,6 +86,7 @@ The **architecture pass** on `flow:design` only: gstack `/plan-eng-review` on th
 - **Scope is the PRD (kick-back rule):** if the issue carries `prd-source` and the work wants scope beyond what the PRD defines, do not expand scope here. Post a Linear comment ("Scope exceeds PRD: [reason]. Kicking back for Caspian EXPAND."), move the issue to Backlog, and stop. Strategy changes go through Caspian, not the build loop.
 - **Escalate up only (escalation rule):** if work reveals a bigger blast radius than the label implies (auth, data migration, new architecture), escalate to the higher flow, update the label, and post a one-line Linear comment explaining why. Never de-escalate mid-build.
 - **Residuals go to Linear:** any review finding you do not fix becomes a Linear issue on the Mcraygroup team, severity mapped to priority. Do not weaken, skip, or mock a failing assertion to get CI green.
+- **Migrations reach prod separately from code:** deploying code does NOT apply database migrations. The auto-migration-to-prod path (Project setup) must already exist; when an issue adds a migration, confirm it actually reaches the prod DB — the code deploy won't carry it. Additive migrations (new columns/tables) deploy safely alongside the code; for a destructive/renaming one, apply the migration first, confirm, then ship the code.
 
 ### Plan file convention (design + standard)
 
@@ -84,6 +109,6 @@ When the build session ends: move the Linear issue to **In Review** (or **Done**
 
 ### Claude Code accelerators
 
-On Claude Code, `/zmcray:build` and `/zmcray:wrap` run this exact workflow as a guided loop (flow routing, the phase sequence, Linear sync). They are conveniences layered on top of this file, not a separate process. Any other harness reads this section and runs the same workflow directly.
+On Claude Code, `/zmcray-build` and `/zmcray-wrap` run this exact workflow as a guided loop (flow routing, the phase sequence, Linear sync). They are conveniences layered on top of this file, not a separate process. Any other harness reads this section and runs the same workflow directly.
 
 <!-- END CANONICAL WORKFLOW -->
