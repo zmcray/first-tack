@@ -20,3 +20,4 @@ Linear project: **First Tack** (Mcraygroup / MCR). Plans live in `docs/plans/`.
 | 2026-06-15 | MCR-172 + MCR-174 merged to `main` (PRs #8/#9); completed MCR-170/171 plans archived (PR #10) | — | MCR-172/174 |
 | 2026-06-16 | Build session started (flow:design; plan + eng review ENG CLEARED — ce-plan council + plan-eng-review + Codex, 7 findings folded; baseline 355 tests green) | `docs/plans/plan-2026-06-16-sim-telemetry-tutor-srs-feed.md` | MCR-176 |
 | 2026-06-16 | Closed-loop producer shipped — 6 commits, 34 new tests (389 total), closed loop verified live via checkpoint source (sim sources unit-tested; rAF paused in headless preview). PR #11 merged. Learnings: `docs/solutions/2026-06-16-review-feed-patterns.md`. Residual: MCR-250. Plan archived. | `docs/plans/archive/plan-2026-06-16-sim-telemetry-tutor-srs-feed.md` | MCR-176 |
+| 2026-06-24 | Build session started (flow:ship; baseline 421 tests green + production build green) | — | MCR-246 |
