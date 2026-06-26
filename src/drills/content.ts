@@ -40,13 +40,13 @@ const tackThroughGate: Drill = {
   scenario: { initial: { heading: toRad(-50), u: 2.5, pos: { x: 0, y: 0 } }, env: { windSpeedMs: 6, windFromRad: 0 } },
   criteria: {
     kind: 'cross-gate',
-    gate: { a: { x: -2, y: 28 }, b: { x: 12, y: 28 }, through: { x: 0, y: 1 } },
+    gate: { a: { x: -14, y: 34 }, b: { x: 2, y: 34 }, through: { x: 0, y: 1 } },
     afterManeuver: 'tack',
-    controlledSteps: 120,
+    controlledSteps: 600,
     minSpeed: 1.2,
   },
   timeLimitS: 60,
-  criteriaVersion: 1,
+  criteriaVersion: 2,
   passText: 'Tacked and sailed clean through the gate. Turning the bow through the wind without losing the boat is the whole skill.',
   gapText: {
     'crossed-without-maneuvering':
