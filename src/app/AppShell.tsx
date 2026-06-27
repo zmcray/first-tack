@@ -3,6 +3,7 @@ import { parseView, viewToSearch, type View } from '../lessons/modeParam'
 import { resolveDrill } from '../drills/content'
 import type { DrillRef } from '../lessons/schema'
 import { SimCanvas } from './SimCanvas'
+import { SurfaceErrorBoundary } from './SurfaceErrorBoundary'
 
 /**
  * Top-level view switch: Free-Sail (the default landing, per the PRD), Lessons, or
@@ -51,17 +52,21 @@ export function AppShell() {
 
   if (view === 'lessons') {
     return (
-      <Suspense fallback={null}>
-        <LessonView onExit={() => go('free-sail')} onLaunchDrill={launchDrill} />
-      </Suspense>
+      <SurfaceErrorBoundary surface="Lessons" onExit={() => go('free-sail')}>
+        <Suspense fallback={null}>
+          <LessonView onExit={() => go('free-sail')} onLaunchDrill={launchDrill} />
+        </Suspense>
+      </SurfaceErrorBoundary>
     )
   }
 
   if (view === 'drills') {
     return (
-      <Suspense fallback={null}>
-        <DrillView onExit={() => go('free-sail')} initialDrillId={pendingDrillId ?? undefined} />
-      </Suspense>
+      <SurfaceErrorBoundary surface="Drills" onExit={() => go('free-sail')}>
+        <Suspense fallback={null}>
+          <DrillView onExit={() => go('free-sail')} initialDrillId={pendingDrillId ?? undefined} />
+        </Suspense>
+      </SurfaceErrorBoundary>
     )
   }
 

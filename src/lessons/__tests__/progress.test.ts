@@ -26,6 +26,10 @@ function fakeStorage(initial?: Record<string, string>): StorageLike & { map: Map
     removeItem: (k) => {
       map.delete(k)
     },
+    key: (i) => [...map.keys()][i] ?? null,
+    get length() {
+      return map.size
+    },
   }
 }
 
@@ -227,6 +231,23 @@ describe('loadProgress', () => {
     const backupKeys = [...storage.map.keys()].filter((k) => k.includes(':backup:'))
     expect(backupKeys).toHaveLength(1)
     expect(storage.map.get(backupKeys[0])).toBe('{not valid json')
+  })
+
+  it('caps corrupt-load backups to the most recent 3 payloads', () => {
+    const key = storageKey(COURSE_ID)
+    const storage = fakeStorage({ [key]: '{broken payload 0' })
+
+    for (let i = 1; i <= 5; i++) {
+      loadProgress(COURSE_ID, COURSE_VERSION, { storage, now: () => FIXED_NOW + i })
+      storage.map.set(key, `{broken payload ${i}`)
+    }
+
+    const backupKeys = [...storage.map.keys()].filter((k) => k.includes(':backup:')).sort()
+    expect(backupKeys).toEqual([
+      `${key}:backup:${FIXED_NOW + 3}`,
+      `${key}:backup:${FIXED_NOW + 4}`,
+      `${key}:backup:${FIXED_NOW + 5}`,
+    ])
   })
 
   it('version mismatch → emptyProgress + backup written (migration seam)', () => {

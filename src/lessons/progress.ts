@@ -35,6 +35,8 @@ export interface StorageLike {
   getItem(key: string): string | null
   setItem(key: string, value: string): void
   removeItem(key: string): void
+  key?(index: number): string | null
+  readonly length?: number
 }
 
 /**
@@ -226,10 +228,36 @@ function isWellFormedProgress(parsed: unknown, courseId: CourseId, courseVersion
   )
 }
 
+const MAX_PROGRESS_BACKUPS = 3
+
+function backupPrefix(courseId: CourseId): string {
+  return `${storageKey(courseId)}:backup:`
+}
+
+function pruneBackups(storage: StorageLike, courseId: CourseId): void {
+  if (typeof storage.length !== 'number' || typeof storage.key !== 'function') return
+  const prefix = backupPrefix(courseId)
+  const keys: string[] = []
+  try {
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i)
+      if (key?.startsWith(prefix)) keys.push(key)
+    }
+    keys
+      .sort((a, b) => Number(a.slice(prefix.length)) - Number(b.slice(prefix.length)))
+      .slice(0, Math.max(0, keys.length - MAX_PROGRESS_BACKUPS))
+      .forEach((key) => storage.removeItem(key))
+  } catch {
+    // Backup pruning is quota hygiene only; a broken storage implementation must
+    // not make loadProgress throw.
+  }
+}
+
 /** Persist the raw payload under a timestamped backup key before discarding it. */
 function backup(storage: StorageLike, courseId: CourseId, raw: string, at: number): void {
   try {
-    storage.setItem(`${storageKey(courseId)}:backup:${at}`, raw)
+    storage.setItem(`${backupPrefix(courseId)}${at}`, raw)
+    pruneBackups(storage, courseId)
   } catch {
     // A failed backup write (e.g. quota) must not throw out of a load.
   }
