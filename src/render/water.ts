@@ -36,7 +36,7 @@ export interface WaterHandles {
    */
   material: ShaderMaterial
   /** Advance ripples by dt and recenter the plane on the boat. */
-  update(dtSeconds: number, boatPos: Vector3): void
+  update(dtSeconds: number, boatPos: Vector3, chop?: number): void
 }
 
 /**
@@ -51,6 +51,8 @@ const RECENTER_PERIOD_M = 200
 
 /** Procedural normal-map resolution. 256^2 is plenty for a gentle ripple field. */
 const NORMAL_MAP_SIZE = 256
+
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value))
 
 /**
  * Build a tileable RGBA normal map of gentle water ripples. Stock
@@ -132,9 +134,10 @@ export const createWater = (sun: Vector3): WaterHandles => {
 
   const material = water.material
 
-  const update = (dtSeconds: number, boatPos: Vector3): void => {
+  const update = (dtSeconds: number, boatPos: Vector3, chop = 0): void => {
     // Scroll the ripple field. flowSpeed is texture-space units/sec equivalent.
     material.uniforms['time'].value += dtSeconds * params.flowSpeed
+    material.uniforms['distortionScale'].value = params.distortionScale * (1 + clamp01(chop) * 1.35)
 
     // Quantized recenter: snap the plane origin to a world-space grid so the
     // ripple pattern stays anchored to the world rather than locking to the

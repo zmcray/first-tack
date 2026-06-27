@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Vector3 } from 'three'
-import { pointOfSail, type BoatState } from '../sim'
+import { pointOfSail, type BoatState, type ConditionsMode } from '../sim'
 import type { SimFrame } from '../sim/integrator'
 import { createSeededSimulator } from '../render/seedSimulator'
 import { createControls, shouldIgnoreKey, KEY_BINDINGS } from '../render/controls'
@@ -60,8 +60,11 @@ export function SimCanvas({
   // (reassigned on a context-restore rebuild), layersRef holds the latest state
   // so a rebuild can restore the user's toggles instead of snapping to defaults.
   const [windLayers, setWindLayers] = useState<Record<WindLayer, boolean>>(DEFAULT_WIND_LAYERS)
+  const [conditionsMode, setConditionsMode] = useState<ConditionsMode>('steady')
   const vizRef = useRef<WindVizHandles | null>(null)
   const layersRef = useRef(windLayers)
+  const conditionsModeRef = useRef<ConditionsMode>(conditionsMode)
+  const applyConditionsModeRef = useRef<(mode: ConditionsMode) => void>(() => {})
 
   // Relaunch is wired imperatively inside the effect (it reseeds the sim + the
   // scene); this ref lets the HUD button trigger it. A no-op until the effect
@@ -78,6 +81,13 @@ export function SimCanvas({
     layersRef.current = next
     vizRef.current?.setLayer(layer, next[layer])
     setWindLayers(next)
+  }, [])
+
+  const toggleConditions = useCallback(() => {
+    const next: ConditionsMode = conditionsModeRef.current === 'steady' ? 'varied' : 'steady'
+    conditionsModeRef.current = next
+    applyConditionsModeRef.current(next)
+    setConditionsMode(next)
   }, [])
 
   useEffect(() => {
@@ -129,7 +139,7 @@ export function SimCanvas({
     // `let` (not const) so Relaunch can swap in a fresh seeded sim; every closure
     // below (HUD poll, poseNow, key handlers) reads the binding, so they all see
     // the new sim after a relaunch.
-    let sim = createSeededSimulator(onStep)
+    let sim = createSeededSimulator(onStep, conditionsModeRef.current)
     // The ~8s beam-reach pre-roll fed onStep; discard any dwell it accumulated so the
     // first LIVE frame re-seeds lastT cleanly (no carry into the player's first seconds).
     classifier = initialClassifier()
@@ -154,10 +164,16 @@ export function SimCanvas({
         // Main + jib are locked together (SHEETS_LOCKED); show one SAILS gauge
         // off the main sheet (the jib tracks it).
         sailEasePct: (1 - sim.controls.mainSheet) * 100,
+        conditionsMode: sim.conditionsMode,
+        chopPct: sim.conditions.chop * 100,
       })
     }
     pushHud()
     const hudTimer = window.setInterval(pushHud, HUD_INTERVAL_MS)
+    applyConditionsModeRef.current = (mode: ConditionsMode) => {
+      sim.setConditionsMode(mode)
+      pushHud()
+    }
     // Camera seed pose read from the CURRENT sim state. Used at mount AND re-read
     // on every rebuild, so a context-restore after the boat has sailed reseeds
     // the camera where the boat actually is ... not a frozen mount snapshot.
@@ -204,7 +220,7 @@ export function SimCanvas({
       // later keyup is a harmless no-op on the new handle) — the player re-presses
       // to resume steering.
       controls.clear()
-      sim = createSeededSimulator(onStep)
+      sim = createSeededSimulator(onStep, conditionsModeRef.current)
       classifier = initialClassifier() // reset AFTER pre-roll; throttle/session cap persists
       controls = createControls(sim)
       rebuild()
@@ -305,6 +321,7 @@ export function SimCanvas({
       canvas.removeEventListener('wheel', onWheel)
       handles.dispose()
       vizRef.current = null // the windViz is disposed; don't toggle a dead scene
+      applyConditionsModeRef.current = () => {}
       relaunchRef.current = () => {} // a stray HUD click after unmount is a no-op
     }
   }, [])
@@ -317,6 +334,7 @@ export function SimCanvas({
           model={hud}
           windLayers={windLayers}
           onToggleLayer={toggleLayer}
+          onToggleConditions={toggleConditions}
           onRelaunch={onRelaunch}
           onOpenLessons={onOpenLessons}
           onOpenDrills={onOpenDrills}
