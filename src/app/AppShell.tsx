@@ -1,6 +1,7 @@
 import { lazy, startTransition, Suspense, useEffect, useState } from 'react'
 import { parseView, viewToSearch, type View } from '../lessons/modeParam'
 import { resolveDrill } from '../drills/content'
+import { tutorFromEnv } from '../lessons/claudeTutor'
 import type { DrillRef } from '../lessons/schema'
 import { SimCanvas } from './SimCanvas'
 
@@ -12,6 +13,7 @@ import { SimCanvas } from './SimCanvas'
  */
 export function AppShell() {
   const [view, setView] = useState<View>(() => parseView(window.location.search))
+  const [tutor] = useState(() => tutorFromEnv())
   // Which drill a lesson→drill launch targets (null = open the catalog).
   const [pendingDrillId, setPendingDrillId] = useState<string | null>(null)
 
@@ -52,7 +54,7 @@ export function AppShell() {
   if (view === 'lessons') {
     return (
       <Suspense fallback={null}>
-        <LessonView onExit={() => go('free-sail')} onLaunchDrill={launchDrill} />
+        <LessonView onExit={() => go('free-sail')} onLaunchDrill={launchDrill} tutor={tutor} />
       </Suspense>
     )
   }
