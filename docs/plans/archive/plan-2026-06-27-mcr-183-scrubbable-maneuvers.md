@@ -31,3 +31,7 @@ Extend the existing `ManeuverStepper` rather than add a second animation surface
 - Scope: no new routes, no Three.js scene lifecycle, no lesson schema changes.
 - Design: keeps controls compact and touch-friendly.
 - Accessibility: range input has an aria label; SVG keeps the existing descriptive label.
+
+## Outcome
+
+Shipped in PR #38 with scrubber helpers, range-driven maneuver stepping, upgraded perspective SVG marks, preserved prev/next controls, and focused tests. Verification passed: focused maneuver tests, full Vitest suite, production build, lint with the pre-existing CheckpointBlock warning, and local dev-gallery response check.
