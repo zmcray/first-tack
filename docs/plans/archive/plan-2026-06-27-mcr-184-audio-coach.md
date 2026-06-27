@@ -33,3 +33,7 @@ Implement audio coaching with the browser Web Speech API as an opt-in drill cont
 - Scope: drill runner only; no global app audio system.
 - UX: explicit opt-in avoids surprise audio and satisfies browser gesture constraints.
 - Failure modes: unsupported speech API falls back without breaking drill flow.
+
+## Outcome
+
+Shipped in PR #39 with a Web Speech API coach boundary, opt-in drill toggle, duplicate-throttled live-line speech, start/pass/fail cues, graceful unsupported-browser fallback, and focused fake-synth tests. Verification passed: focused audio tests, full Vitest suite, production build, lint with the pre-existing CheckpointBlock warning, and local drills-route response check.
