@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_WIND_LAYERS, type WindLayer } from '../../render/windViz'
-import { toggleWindLayer, WIND_LAYERS } from '../windToggles'
+import { DEFAULT_WIND_LAYERS, type WindLayer, type WindVizHandles } from '../../render/windViz'
+import { applyWindLayers, toggleWindLayer, WIND_LAYERS } from '../windToggles'
 
 const ALL_LAYERS: WindLayer[] = ['wedge', 'arrows', 'apparent', 'telltales', 'particles']
 
@@ -33,5 +33,35 @@ describe('wind toggle panel wiring', () => {
     expect(next.particles).toBe(DEFAULT_WIND_LAYERS.particles)
     expect(DEFAULT_WIND_LAYERS.arrows).toBe(false) // input not mutated
     expect(toggleWindLayer(next, 'arrows').arrows).toBe(false) // flipping twice restores
+  })
+
+  it('replays stored wind-layer state onto a rebuilt windViz handle', () => {
+    const calls: Array<[WindLayer, boolean]> = []
+    const windViz: WindVizHandles = {
+      update() {},
+      setLayer(layer, on) {
+        calls.push([layer, on])
+      },
+      isLayerOn(layer) {
+        return DEFAULT_WIND_LAYERS[layer]
+      },
+      dispose() {},
+    }
+    const stored = {
+      ...DEFAULT_WIND_LAYERS,
+      arrows: true,
+      wedge: false,
+      particles: true,
+    }
+
+    applyWindLayers(windViz, stored)
+
+    expect(calls).toEqual([
+      ['wedge', false],
+      ['telltales', true],
+      ['arrows', true],
+      ['apparent', false],
+      ['particles', true],
+    ])
   })
 })

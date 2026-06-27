@@ -15,7 +15,7 @@ import { createReviewFeed } from '../review/feed'
 import { CoachNudge } from '../review/CoachNudge'
 import { Onboarding } from '../onboarding/Onboarding'
 import { Hud, type HudModel } from './Hud'
-import { toggleWindLayer } from './windToggles'
+import { applyWindLayers, toggleWindLayer } from './windToggles'
 
 /** HUD refresh cadence (ms). Decoupled from the 60fps render loop ... the
  *  instruments only need to read smoothly, not every frame, and a lighter
@@ -173,13 +173,11 @@ export function SimCanvas({
     // Point the toggle handler at this scene's windViz and push the current
     // layer state onto it (a fresh windViz starts at DEFAULT_WIND_LAYERS, so this
     // restores any user toggles after a context-restore rebuild).
-    const applyWindLayers = (): void => {
+    const restoreWindLayers = (): void => {
       vizRef.current = handles.windViz
-      for (const layer of Object.keys(layersRef.current) as WindLayer[]) {
-        handles.windViz.setLayer(layer, layersRef.current[layer])
-      }
+      applyWindLayers(handles.windViz, layersRef.current)
     }
-    applyWindLayers()
+    restoreWindLayers()
     loop.start()
 
     const rebuild = (): void => {
@@ -189,7 +187,7 @@ export function SimCanvas({
       handles = createScene(canvas, here.pos, here.yaw)
       loop = createLoop(sim, handles, controls)
       handles.resize(window.innerWidth, window.innerHeight)
-      applyWindLayers()
+      restoreWindLayers()
       loop.start()
     }
 
