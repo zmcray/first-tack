@@ -510,6 +510,16 @@ body,
   }
 }
 
+@media (max-width: 900px), (max-height: 760px) {
+  .hud-course-card {
+    display: none;
+  }
+
+  .hud-wind-toggles {
+    bottom: calc(clamp(18px, 3vh, 30px) + 68px);
+  }
+}
+
 @media (max-width: 620px) {
   .hud-brand {
     top: 18px;
