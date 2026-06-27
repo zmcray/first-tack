@@ -138,6 +138,83 @@ body,
   text-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
 }
 
+.hud-polar {
+  position: absolute;
+  left: clamp(20px, 3vw, 40px);
+  top: calc(39% + 42px);
+  width: 170px;
+  box-sizing: border-box;
+  color: #f5eddc;
+  text-shadow: 0 1px 7px rgba(0, 0, 0, 0.52);
+}
+
+.hud-polar-head,
+.hud-polar-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hud-polar-title {
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(122, 196, 176, 0.9);
+}
+
+.hud-polar-eff {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 20px;
+  font-style: italic;
+  color: #9edbc9;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-polar-svg {
+  display: block;
+  width: 132px;
+  height: 132px;
+  margin: 2px 0 3px;
+  overflow: visible;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.25));
+}
+
+.hud-polar-ring,
+.hud-polar-axis {
+  fill: none;
+  stroke: rgba(245, 237, 220, 0.18);
+  stroke-width: 1;
+}
+
+.hud-polar-nogo {
+  fill: rgba(234, 122, 134, 0.14);
+  stroke: rgba(234, 122, 134, 0.4);
+  stroke-width: 1;
+}
+
+.hud-polar-target {
+  fill: none;
+  stroke: rgba(245, 237, 220, 0.7);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hud-polar-live {
+  fill: #ea7a86;
+  stroke: #f5eddc;
+  stroke-width: 1.4;
+}
+
+.hud-polar-meta {
+  width: 170px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: rgba(245, 237, 220, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+
 .hud-stat-value {
   font-family: Georgia, 'Times New Roman', serif;
   font-weight: 500;
@@ -507,6 +584,10 @@ body,
 
   .hud-readouts {
     top: 36%;
+  }
+
+  .hud-polar {
+    display: none;
   }
 }
 
