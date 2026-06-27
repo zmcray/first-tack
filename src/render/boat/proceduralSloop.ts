@@ -445,8 +445,9 @@ const stay = (from: P3, to: P3, mat: MeshStandardMaterial): Mesh => {
 
 /**
  * Build the boat and return the live rig handles. Every contract node (hull,
- * mast, boom, jib, rudder) is .name'd so validateRig(root) passes; `hull` is a
- * Group gathering every static part (topsides, deck, cabin, keel, ...).
+ * mast, mastheadMount, boom, jib, rudder) is .name'd so validateRig(root)
+ * passes; `hull` is a Group gathering every static part (topsides, deck,
+ * cabin, keel, ...).
  */
 export const createProceduralSloop = (): BoatRig => {
   const root = new Group()
@@ -600,6 +601,10 @@ export const createProceduralSloop = (): BoatRig => {
   mast.position.set(0, mastBaseY + mastHeight / 2, mastZ)
   heel.add(mast)
   const mastTopY = mastBaseY + mastHeight
+  const mastheadMount = new Group()
+  mastheadMount.name = 'mastheadMount'
+  mastheadMount.position.set(0, mastTopY, mastZ)
+  heel.add(mastheadMount)
 
   // --- Standing rigging: fore/back stay + cap shrouds to the masthead/hounds.
   //     Static (fixed to the hull), so parented to heel, not the boom. ---
@@ -705,5 +710,5 @@ export const createProceduralSloop = (): BoatRig => {
   rudder.add(stay([0, 0.88, -1.45], [0.28, 1.12, -1.2], sparWood()))
   heel.add(rudder)
 
-  return { root, yaw, heel, boom, jib, rudder, mainsail, jibSail }
+  return { root, yaw, heel, mastheadMount, boom, jib, rudder, mainsail, jibSail }
 }
