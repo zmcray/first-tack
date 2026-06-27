@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from 'react'
+import { useEffect, useMemo, useReducer } from 'react'
 import { createReviewFeed } from '../review/feed'
 import { now } from './clock'
 import { COURSE, COURSE_ID, COURSE_VERSION } from './content'
@@ -27,10 +27,14 @@ const COMPLETION_VIEW = {
  * Free navigation — `order` is presentation only.
  */
 export default function LessonView({
+  lessonId,
+  onLessonChange,
   onExit,
   onLaunchDrill,
   tutor,
 }: {
+  lessonId: string | null
+  onLessonChange: (lessonId: string | null) => void
   onExit: () => void
   onLaunchDrill: (ref: DrillRef) => void
   tutor?: TutorStrategy
@@ -38,21 +42,24 @@ export default function LessonView({
   const [progress, dispatch] = useReducer(progressReducer, undefined, () =>
     loadProgress(COURSE_ID, COURSE_VERSION),
   )
-  const [lessonId, setLessonId] = useState<string | null>(null)
   // The closed-loop feed (MCR-176): a wrong checkpoint becomes a review-card candidate.
   // Fire-and-forget — a degraded store never blocks a lesson.
   const reviewFeed = useMemo(() => createReviewFeed({ courseId: COURSE_ID }), [])
+
+  const current = lessonId ? (COURSE.lessons.find((l) => l.id === lessonId) ?? null) : null
 
   useEffect(() => {
     saveProgress(progress)
   }, [progress])
 
-  const openLesson = (id: string) => {
-    setLessonId(id)
-    dispatch({ type: 'visitLesson', lessonId: id, at: now() })
-  }
+  useEffect(() => {
+    if (!current) return
+    dispatch({ type: 'visitLesson', lessonId: current.id, at: now() })
+  }, [current])
 
-  const current = lessonId ? (COURSE.lessons.find((l) => l.id === lessonId) ?? null) : null
+  const openLesson = (id: string) => {
+    onLessonChange(id)
+  }
 
   if (current) {
     const idx = LESSONS.findIndex((l) => l.id === current.id)
@@ -77,7 +84,7 @@ export default function LessonView({
             }
           }}
           onLaunchDrill={onLaunchDrill}
-          onBack={() => setLessonId(null)}
+          onBack={() => onLessonChange(null)}
           onPrev={prev ? () => openLesson(prev.id) : undefined}
           onNext={next ? () => openLesson(next.id) : undefined}
           tutor={tutor}
