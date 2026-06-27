@@ -1,6 +1,6 @@
 # First Tack — Project Status
 
-**Current status:** **M2/M3 hardening in progress.** M1 + M2 lessons engine (MCR-173/175), drill system (MCR-172), Socratic tutor (MCR-174), and closed-loop producer (MCR-176) are merged to `main`. MCR-239 is active on `zack/mcr-239-lessons-progress-cross-tab-write-safety-last-write-wins`, hardening lessons progress and drill-result localStorage writes against stale cross-tab snapshots. MCR-177 is in review separately as PR #19.
+**Current status:** **M2/M3 hardening in progress.** M1 + M2 lessons engine (MCR-173/175), drill system (MCR-172), Socratic tutor (MCR-174), and closed-loop producer (MCR-176) are merged to `main`. MCR-239 shipped to PR #20, hardening lessons progress and drill-result localStorage writes against stale cross-tab snapshots. MCR-177 is in review separately as PR #19.
 
 Linear project: **First Tack** (Mcraygroup / MCR). Plans live in `docs/plans/`.
 
@@ -22,4 +22,5 @@ Linear project: **First Tack** (Mcraygroup / MCR). Plans live in `docs/plans/`.
 | 2026-06-16 | Closed-loop producer shipped — 6 commits, 34 new tests (389 total), closed loop verified live via checkpoint source (sim sources unit-tested; rAF paused in headless preview). PR #11 merged. Learnings: `docs/solutions/2026-06-16-review-feed-patterns.md`. Residual: MCR-250. Plan archived. | `docs/plans/archive/plan-2026-06-16-sim-telemetry-tutor-srs-feed.md` | MCR-176 |
 | 2026-06-24 | Build session started (flow:ship; baseline 421 tests green + production build green) | — | MCR-246 |
 | 2026-06-24 | Gate drill tuning shipped — tack gate moved onto sailed trajectory, tack criteria v2, jibe gate verified, 423 tests + build + lint green. PR #18. | — | MCR-246 |
-| 2026-06-27 | Build session started (flow:standard; merge-on-write plan; baseline 423 tests + build green) | `docs/plans/plan-2026-06-27-lessons-progress-cross-tab-write-safety.md` | MCR-239 |
+| 2026-06-27 | Build session started (flow:standard; merge-on-write plan; baseline 423 tests + build green) | `docs/plans/archive/plan-2026-06-27-lessons-progress-cross-tab-write-safety.md` | MCR-239 |
+| 2026-06-27 | Cross-tab write safety shipped — lessons progress merges per-checkpoint attempts by timestamp; drill results merge by attemptId and cap after merge. 429 tests + build + lint green; PR #20; learnings: `docs/solutions/2026-06-27-cross-tab-localstorage-merge-pattern.md`. Residuals: none. | `docs/plans/archive/plan-2026-06-27-lessons-progress-cross-tab-write-safety.md` | MCR-239 |

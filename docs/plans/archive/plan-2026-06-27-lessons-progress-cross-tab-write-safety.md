@@ -94,3 +94,19 @@ Failure modes:
 - Same-timestamp attempts: first persisted record wins for deterministic dedupe.
 
 Test strategy: test-first unit coverage in progress/results stores, then full `npm test`, `npm run build`, and `npm run lint`.
+
+## Outcome
+
+Shipped in PR #20: `https://github.com/zmcray/first-tack/pull/20`.
+
+Implemented merge-on-write for lessons progress and drill results. `saveProgress` now merges with the persisted envelope before writing, preserving per-checkpoint attempts from stale tab snapshots, deduping attempts by timestamp, keeping complete lessons complete, and taking the latest visit time. `saveDrillResults` now merges with persisted results before writing, deduping by `attemptId` and applying `RESULTS_PER_DRILL` after merge.
+
+Verification:
+
+- `npm test -- src/lessons/__tests__/progress.test.ts` passed (24 tests).
+- `npm test -- src/drills/__tests__/results.test.ts` passed (13 tests).
+- `npm test` passed (429 tests).
+- `npm run build` passed with the existing Vite chunk-size warning.
+- `npm run lint` passed with the existing `react-hooks/exhaustive-deps` warning in `src/lessons/blocks/CheckpointBlock.tsx`.
+
+Residuals filed: none.
