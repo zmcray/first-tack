@@ -118,12 +118,35 @@ export function loadDrillResults(courseId: string, env?: DrillResultsEnv): Drill
   return parsed as DrillResults
 }
 
+function mergeResults(
+  persisted: readonly DrillResult[],
+  incoming: readonly DrillResult[],
+): readonly DrillResult[] {
+  const byAttemptId = new Map<string, DrillResult>()
+  for (const result of persisted) byAttemptId.set(result.attemptId, result)
+  for (const result of incoming) {
+    if (!byAttemptId.has(result.attemptId)) byAttemptId.set(result.attemptId, result)
+  }
+  const merged = [...byAttemptId.values()].sort((a, b) => a.at - b.at)
+  return merged.length > RESULTS_PER_DRILL ? merged.slice(-RESULTS_PER_DRILL) : merged
+}
+
+export function mergeDrillResultsForSave(persisted: DrillResults, incoming: DrillResults): DrillResults {
+  const drillIds = new Set([...Object.keys(persisted.drills), ...Object.keys(incoming.drills)])
+  const drills: Record<DrillId, readonly DrillResult[]> = {}
+  for (const drillId of drillIds) {
+    drills[drillId] = mergeResults(persisted.drills[drillId] ?? [], incoming.drills[drillId] ?? [])
+  }
+  return { ...incoming, drills }
+}
+
 /** Persist results. SSR/quota-safe: signals via the return value, never throws. */
 export function saveDrillResults(results: DrillResults, env?: DrillResultsEnv): { ok: boolean } {
   const storage = resolveStorage(env)
   if (!storage) return { ok: false }
+  const merged = mergeDrillResultsForSave(loadDrillResults(results.courseId, env), results)
   try {
-    storage.setItem(storageKey(results.courseId), JSON.stringify(results))
+    storage.setItem(storageKey(results.courseId), JSON.stringify(merged))
     return { ok: true }
   } catch {
     return { ok: false }
