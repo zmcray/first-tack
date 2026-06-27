@@ -34,3 +34,7 @@ Ship variable conditions as an opt-in Free Sail mode. Steady breeze remains the 
 - Scope: no lesson/drill defaults change.
 - Design: one compact HUD toggle, not a new mode screen.
 - Failure modes: varied conditions can be disabled immediately by returning to steady mode.
+
+## Outcome
+
+Shipped in PR #37 with deterministic steady/varied condition sampling, simulator mode plumbing, a Free Sail HUD toggle, live sampled wind for wind cues, and water distortion modulation from chop. Verification passed: focused sim condition tests, full Vitest suite, production build, lint with the pre-existing CheckpointBlock warning, and local dev-server response check.
