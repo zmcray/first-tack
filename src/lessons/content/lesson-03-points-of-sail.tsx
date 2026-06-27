@@ -12,6 +12,7 @@ import type { Lesson } from '../schema'
 export const lesson03: Lesson = {
   id: 'l3-points-of-sail',
   order: 3,
+  requires: ['l2-where-is-the-wind'],
   title: 'Points of Sail and the No-Go Zone',
   subtitle: 'Every direction you can sail has a name — and one direction you cannot.',
   objectives: [
