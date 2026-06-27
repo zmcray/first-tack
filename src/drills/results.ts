@@ -1,4 +1,6 @@
+import { backupRaw, loadJson, resolveStorage, saveJson, type StorageLike } from '../storage/jsonStore'
 import type { DrillId, DrillResult } from './schema'
+export type { StorageLike } from '../storage/jsonStore'
 
 /**
  * Drill-result persistence — additive and ISOLATED from the lesson `Progress`
@@ -14,12 +16,6 @@ export const DRILLS_VERSION = 1
 
 /** Most-recent attempts kept per drill — bounds localStorage so heavy retrying can't blow quota. */
 export const RESULTS_PER_DRILL = 50
-
-export interface StorageLike {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-  removeItem(key: string): void
-}
 
 export interface DrillResultsEnv {
   storage?: StorageLike
@@ -64,24 +60,10 @@ export function storageKey(courseId: string): string {
   return `first-tack:drills:${courseId}`
 }
 
-function resolveStorage(env?: DrillResultsEnv): StorageLike | null {
-  if (env?.storage) return env.storage
-  if (typeof window !== 'undefined' && window.localStorage) return window.localStorage
-  return null
-}
-
 function isWellFormed(parsed: unknown, courseId: string): boolean {
   if (typeof parsed !== 'object' || parsed === null) return false
   const p = parsed as Record<string, unknown>
   return p.version === DRILLS_VERSION && p.courseId === courseId && typeof p.drills === 'object' && p.drills !== null
-}
-
-function backup(storage: StorageLike, courseId: string, raw: string, at: number): void {
-  try {
-    storage.setItem(`${storageKey(courseId)}:backup:${at}`, raw)
-  } catch {
-    // A failed backup write (quota) must not throw out of a load.
-  }
 }
 
 /**
@@ -90,29 +72,20 @@ function backup(storage: StorageLike, courseId: string, raw: string, at: number)
  * the raw payload, then start fresh.
  */
 export function loadDrillResults(courseId: string, env?: DrillResultsEnv): DrillResults {
-  const storage = resolveStorage(env)
+  const storage = resolveStorage(env?.storage)
   if (!storage) return emptyDrillResults(courseId)
   const now = env?.now ?? Date.now
   const key = storageKey(courseId)
-
-  let raw: string | null
-  try {
-    raw = storage.getItem(key)
-  } catch {
+  const loaded = loadJson(storage, key)
+  if (loaded.status === 'absent') return emptyDrillResults(courseId)
+  if (loaded.status === 'corrupt') {
+    backupRaw(storage, key, loaded.raw, now())
     return emptyDrillResults(courseId)
   }
-  if (raw === null) return emptyDrillResults(courseId)
-
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    backup(storage, courseId, raw, now())
-    return emptyDrillResults(courseId)
-  }
+  const parsed = loaded.value
 
   if (!isWellFormed(parsed, courseId)) {
-    backup(storage, courseId, raw, now())
+    backupRaw(storage, key, loaded.raw, now())
     return emptyDrillResults(courseId)
   }
   return parsed as DrillResults
@@ -120,12 +93,5 @@ export function loadDrillResults(courseId: string, env?: DrillResultsEnv): Drill
 
 /** Persist results. SSR/quota-safe: signals via the return value, never throws. */
 export function saveDrillResults(results: DrillResults, env?: DrillResultsEnv): { ok: boolean } {
-  const storage = resolveStorage(env)
-  if (!storage) return { ok: false }
-  try {
-    storage.setItem(storageKey(results.courseId), JSON.stringify(results))
-    return { ok: true }
-  } catch {
-    return { ok: false }
-  }
+  return saveJson(resolveStorage(env?.storage), storageKey(results.courseId), results)
 }

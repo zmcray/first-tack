@@ -1,4 +1,5 @@
 import { PROGRESS_VERSION } from './schema'
+import { backupRaw, loadJson, resolveNow, resolveStorage, saveJson, type StorageLike } from '../storage/jsonStore'
 import type {
   CheckpointAttempt,
   CheckpointId,
@@ -10,6 +11,7 @@ import type {
 } from './schema'
 
 export type { CheckpointAttempt } from './schema'
+export type { StorageLike } from '../storage/jsonStore'
 
 /**
  * Progress model + persistence — the localStorage contract MCR-178 (mastery) and
@@ -30,13 +32,6 @@ export type { CheckpointAttempt } from './schema'
 // Injectable IO seam
 // ---------------------------------------------------------------------------
 
-/** The slice of the Web Storage API this module uses. A Map-backed fake in tests. */
-export interface StorageLike {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-  removeItem(key: string): void
-}
-
 /**
  * Injected environment. Defaults: `window.localStorage` (guarded by a
  * `typeof window` check) and `Date.now`. Tests pass a fake storage + fixed clock.
@@ -44,21 +39,6 @@ export interface StorageLike {
 export interface ProgressEnv {
   storage?: StorageLike
   now?: () => number
-}
-
-/**
- * Resolve the storage adapter. Prefers an injected one; otherwise lazily reaches
- * for `window.localStorage` only when a real `window` exists (SSR-safe). Returns
- * `null` when neither is available — callers degrade, never throw.
- */
-function resolveStorage(env?: ProgressEnv): StorageLike | null {
-  if (env?.storage) return env.storage
-  if (typeof window !== 'undefined' && window.localStorage) return window.localStorage
-  return null
-}
-
-function resolveNow(env?: ProgressEnv): () => number {
-  return env?.now ?? Date.now
 }
 
 // ---------------------------------------------------------------------------
@@ -226,15 +206,6 @@ function isWellFormedProgress(parsed: unknown, courseId: CourseId, courseVersion
   )
 }
 
-/** Persist the raw payload under a timestamped backup key before discarding it. */
-function backup(storage: StorageLike, courseId: CourseId, raw: string, at: number): void {
-  try {
-    storage.setItem(`${storageKey(courseId)}:backup:${at}`, raw)
-  } catch {
-    // A failed backup write (e.g. quota) must not throw out of a load.
-  }
-}
-
 /**
  * Load persisted progress. Always returns a usable Progress and NEVER throws:
  *   - SSR / no storage → emptyProgress.
@@ -243,28 +214,18 @@ function backup(storage: StorageLike, courseId: CourseId, raw: string, at: numbe
  *   - version mismatch → run `migrate`; on failure back up + return emptyProgress.
  */
 export function loadProgress(courseId: CourseId, courseVersion: number, env?: ProgressEnv): Progress {
-  const storage = resolveStorage(env)
+  const storage = resolveStorage(env?.storage)
   if (!storage) return emptyProgress(courseId, courseVersion)
 
-  const now = resolveNow(env)
+  const now = resolveNow(env?.now)
   const key = storageKey(courseId)
-
-  let raw: string | null
-  try {
-    raw = storage.getItem(key)
-  } catch {
+  const loaded = loadJson(storage, key)
+  if (loaded.status === 'absent') return emptyProgress(courseId, courseVersion)
+  if (loaded.status === 'corrupt') {
+    backupRaw(storage, key, loaded.raw, now())
     return emptyProgress(courseId, courseVersion)
   }
-  if (raw === null) return emptyProgress(courseId, courseVersion)
-
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    // Corrupt payload — preserve it, then start fresh.
-    backup(storage, courseId, raw, now())
-    return emptyProgress(courseId, courseVersion)
-  }
+  const parsed = loaded.value
 
   const version =
     typeof parsed === 'object' && parsed !== null && 'version' in parsed
@@ -275,7 +236,7 @@ export function loadProgress(courseId: CourseId, courseVersion: number, env?: Pr
     // Unknown / stale schema version: try migration, else back up + start fresh.
     const migrated = migrate(parsed, typeof version === 'number' ? version : -1)
     if (migrated) return migrated
-    backup(storage, courseId, raw, now())
+    backupRaw(storage, key, loaded.raw, now())
     return emptyProgress(courseId, courseVersion)
   }
 
@@ -283,7 +244,7 @@ export function loadProgress(courseId: CourseId, courseVersion: number, env?: Pr
   // stale courseVersion (content rewritten + COURSE_VERSION bumped) must not reach
   // the reducer. Back up + reset on any mismatch — the same safety net as a bump.
   if (!isWellFormedProgress(parsed, courseId, courseVersion)) {
-    backup(storage, courseId, raw, now())
+    backupRaw(storage, key, loaded.raw, now())
     return emptyProgress(courseId, courseVersion)
   }
 
@@ -295,12 +256,5 @@ export function loadProgress(courseId: CourseId, courseVersion: number, env?: Pr
  * `setItem` (quota), and signals via the return value rather than throwing.
  */
 export function saveProgress(progress: Progress, env?: ProgressEnv): { ok: boolean } {
-  const storage = resolveStorage(env)
-  if (!storage) return { ok: false }
-  try {
-    storage.setItem(storageKey(progress.courseId), JSON.stringify(progress))
-    return { ok: true }
-  } catch {
-    return { ok: false }
-  }
+  return saveJson(resolveStorage(env?.storage), storageKey(progress.courseId), progress)
 }
