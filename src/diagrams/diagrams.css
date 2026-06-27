@@ -121,6 +121,53 @@
   width: 200px;
   height: 200px;
 }
+.stepper-water {
+  fill: rgba(127, 178, 217, 0.16);
+  stroke: rgba(22, 34, 46, 0.16);
+  stroke-width: 1;
+}
+.stepper-arc {
+  fill: none;
+  stroke: rgba(22, 34, 46, 0.18);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+.stepper-arc-dot {
+  fill: var(--coral);
+  stroke: #fff;
+  stroke-width: 1.2;
+}
+.stepper-hull-shadow {
+  fill: rgba(22, 34, 46, 0.18);
+  transform: translateY(5px);
+}
+.stepper-hull {
+  fill: var(--sailcloth);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.stepper-mast {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.stepper-sail {
+  fill: rgba(127, 178, 217, 0.32);
+  stroke: var(--ink);
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+.stepper-sail.is-luffing {
+  fill: rgba(217, 79, 70, 0.08);
+  stroke: var(--nogo);
+  stroke-dasharray: 4 3;
+}
+.stepper-boom {
+  stroke: var(--ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
 .stepper-controls {
   display: flex;
   gap: 10px;
@@ -139,6 +186,11 @@
 .stepper-btn:disabled {
   opacity: 0.35;
   cursor: default;
+}
+.stepper-scrubber {
+  width: 200px;
+  margin-top: 9px;
+  accent-color: var(--coral);
 }
 .stepper-caption {
   font-size: 13px;
