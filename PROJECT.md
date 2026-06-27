@@ -1,6 +1,6 @@
 # First Tack — Project Status
 
-**Current status:** **M3 — closed-loop review system in progress.** MCR-176 (closed-loop producer — sim telemetry → tutor/SRS feed) is merged; the `src/review/` module turns checkpoint failures, drill gaps, and sustained sim mistakes (pinching/luff) into deduplicated review-card candidates + a live in-sim coaching prompt. MCR-177 (FSRS-lite scheduler) is active on `zack/mcr-177-spaced-repetition-fsrs-lite`, adding a scheduler/queue layer over those candidates. MCR-178 (mastery) and MCR-181 (LLM tutor) bind to the shipped candidate/scheduler contracts later.
+**Current status:** **M3 — closed-loop review system in progress.** MCR-176 (closed-loop producer — sim telemetry → tutor/SRS feed) is merged; the `src/review/` module turns checkpoint failures, drill gaps, and sustained sim mistakes (pinching/luff) into deduplicated review-card candidates + a live in-sim coaching prompt. MCR-177 (FSRS-lite scheduler) shipped to PR #19, adding a scheduler/queue layer over those candidates. MCR-178 (mastery) and MCR-181 (LLM tutor) bind to the shipped candidate/scheduler contracts later.
 
 Linear project: **First Tack** (Mcraygroup / MCR). Plans live in `docs/plans/`.
 
@@ -22,4 +22,5 @@ Linear project: **First Tack** (Mcraygroup / MCR). Plans live in `docs/plans/`.
 | 2026-06-16 | Closed-loop producer shipped — 6 commits, 34 new tests (389 total), closed loop verified live via checkpoint source (sim sources unit-tested; rAF paused in headless preview). PR #11 merged. Learnings: `docs/solutions/2026-06-16-review-feed-patterns.md`. Residual: MCR-250. Plan archived. | `docs/plans/archive/plan-2026-06-16-sim-telemetry-tutor-srs-feed.md` | MCR-176 |
 | 2026-06-24 | Build session started (flow:ship; baseline 421 tests green + production build green) | — | MCR-246 |
 | 2026-06-24 | Gate drill tuning shipped — tack gate moved onto sailed trajectory, tack criteria v2, jibe gate verified, 423 tests + build + lint green. PR #18. | — | MCR-246 |
-| 2026-06-27 | Build session started (flow:design; plan + CEO/eng review cleared; baseline 423 tests + build green) | `docs/plans/plan-2026-06-27-spaced-repetition-fsrs-lite.md` | MCR-177 |
+| 2026-06-27 | Build session started (flow:design; plan + CEO/eng review cleared; baseline 423 tests + build green) | `docs/plans/archive/plan-2026-06-27-spaced-repetition-fsrs-lite.md` | MCR-177 |
+| 2026-06-27 | FSRS-lite scheduler shipped — isolated `first-tack:srs:*` store, due/new queue, genre derivation, soft lapses, rating summaries. 435 tests + build + lint green; PR #19; learnings: `docs/solutions/2026-06-27-srs-scheduler-patterns.md`. Residuals: none. | `docs/plans/archive/plan-2026-06-27-spaced-repetition-fsrs-lite.md` | MCR-177 |

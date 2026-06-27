@@ -224,6 +224,22 @@ No browser test is required for this issue unless implementation adds UI. If UI 
 
 This is additive. Existing persisted progress, drill results, and review candidates remain valid. There is no database migration and no production schema concern. If a user has existing `first-tack:review:*` candidates, the new scheduler starts producing queue items from them immediately.
 
+## Outcome
+
+Shipped in PR #19: `https://github.com/zmcray/first-tack/pull/19`.
+
+Implemented an additive FSRS-lite scheduler in `src/review/srs.ts` with isolated `first-tack:srs:*` persistence, due/new queue selection, atomic/scenario genre derivation, soft lapse penalties, review-rating summaries, and storage failure hardening. Added focused unit coverage in `src/review/__tests__/srs.test.ts`.
+
+Verification:
+
+- `npm test -- src/review/__tests__/srs.test.ts` passed (12 tests).
+- `npm test` passed (435 tests).
+- `npm run build` passed with the existing Vite chunk-size warning.
+- `npm run lint` passed with the existing `react-hooks/exhaustive-deps` warning in `src/lessons/blocks/CheckpointBlock.tsx`.
+- PR checks passed: Vercel and Vercel Preview Comments.
+
+Residuals filed: none.
+
 ## CEO Review
 
 Mode: HOLD SCOPE.
