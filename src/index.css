@@ -233,6 +233,26 @@ body,
   background: rgba(233, 156, 120, 0.85); /* warm coral trim */
 }
 
+.hud-control-locks {
+  display: grid;
+  gap: 4px;
+  min-width: 150px;
+  margin-left: 2px;
+  padding-bottom: 2px;
+}
+
+.hud-control-lock {
+  color: rgba(245, 237, 220, 0.5);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+}
+
+.hud-control-lock.is-unlocked {
+  color: rgba(122, 196, 176, 0.9);
+}
+
 .hud-compass {
   position: absolute;
   right: 0;

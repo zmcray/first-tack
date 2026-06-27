@@ -9,6 +9,7 @@
  */
 
 import type { WindLayer } from '../render/windViz'
+import type { ControlUnlock } from './controlUnlocks'
 import { tillerAngleDeg } from './hudFormat'
 import { WIND_LAYERS } from './windToggles'
 
@@ -38,6 +39,7 @@ export function Hud({
   onRelaunch,
   onOpenLessons,
   onOpenDrills,
+  controlUnlocks,
 }: {
   model: HudModel
   windLayers: Record<WindLayer, boolean>
@@ -45,6 +47,7 @@ export function Hud({
   onRelaunch: () => void
   onOpenLessons: () => void
   onOpenDrills: () => void
+  controlUnlocks: readonly ControlUnlock[]
 }) {
   return (
     <div className="hud">
@@ -147,6 +150,13 @@ export function Hud({
           <div className="hud-gauge-track">
             <span className="hud-gauge-fill" style={{ width: `${100 - model.sailEasePct}%` }} />
           </div>
+        </div>
+        <div className="hud-control-locks" aria-label="Control unlocks">
+          {controlUnlocks.map((unlock) => (
+            <span key={unlock.id} className={`hud-control-lock${unlock.unlocked ? ' is-unlocked' : ''}`}>
+              {unlock.unlocked ? unlock.label : `${unlock.label}: Lesson ${unlock.requiredLessonId.slice(1, 2)}`}
+            </span>
+          ))}
         </div>
       </div>
 
