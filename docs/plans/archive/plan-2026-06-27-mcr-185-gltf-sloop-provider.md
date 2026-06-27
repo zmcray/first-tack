@@ -25,3 +25,7 @@ Keep the live scene on the procedural rig for now. Loading GLTF in the current r
 - Feasibility: bounded to the boat provider modules and model docs.
 - Scope: no scene lifecycle migration, no external asset download, no new dependency.
 - Security/licensing: first-party asset means no unverified license metadata enters the repo.
+
+## Outcome
+
+Shipped in PR #35 with a validated GLTF provider, first-party separated GLTF mesh source, model-source README, updated `mastheadMount` contract coverage, and regression tests. Verification passed: focused boat tests, full Vitest suite, production build, and lint with the pre-existing CheckpointBlock warning.
