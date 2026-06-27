@@ -1,3 +1,4 @@
+import { isValidElement, type ReactNode } from 'react'
 import type { CheckpointAnswer, CheckpointScore } from './checkpoint'
 import type { Checkpoint, Misconception, TutorRung } from './schema'
 
@@ -19,14 +20,41 @@ export const TUTOR_RUNGS: readonly TutorRung[] = ['pump', 'hint', 'prompt', 'tel
 /** Served at the pump rung when a checkpoint authors no `pump` of its own. */
 export const DEFAULT_PUMP = 'What makes you say that?'
 
+export type SerializableTutorQuestion =
+  | {
+      readonly kind: 'multiple-choice'
+      readonly options: readonly { readonly id: string; readonly label: string }[]
+      readonly answerId: string
+    }
+  | { readonly kind: 'point-of-sail'; readonly windRad: number }
+  | {
+      readonly kind: 'identify'
+      readonly options: readonly { readonly id: string; readonly label: string }[]
+      readonly answerId: string
+    }
+
+export interface SerializableTutorCheckpoint {
+  readonly id: string
+  readonly promptText: string
+  readonly question: SerializableTutorQuestion
+  readonly expectations?: Checkpoint['expectations']
+  readonly misconceptions?: Checkpoint['misconceptions']
+  readonly tutor?: Checkpoint['tutor']
+}
+
 export interface TutorContext {
-  readonly checkpoint: Checkpoint
+  readonly checkpoint: SerializableTutorCheckpoint
   /** The wrong answer just submitted. */
   readonly answer: CheckpointAnswer
   /** From `scoreCheckpoint`. Precondition: `correct === false`. */
   readonly score: CheckpointScore
   /** 1-based count of wrong attempts so far, including this one. */
   readonly turn: number
+}
+
+export interface TutorRequestOptions {
+  readonly signal?: AbortSignal
+  readonly timeoutMs?: number
 }
 
 export interface TutorMove {
@@ -40,7 +68,95 @@ export interface TutorMove {
 }
 
 export interface TutorStrategy {
-  next(ctx: TutorContext): Promise<TutorMove>
+  next(ctx: TutorContext, options?: TutorRequestOptions): Promise<TutorMove>
+}
+
+function textFromReactNode(node: ReactNode): string {
+  if (node == null || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number' || typeof node === 'bigint') return String(node)
+  if (Array.isArray(node)) return normalizeText(node.map(textFromReactNode).join(' '))
+  if (isValidElement(node)) {
+    const props = node.props as { children?: ReactNode }
+    return textFromReactNode(props.children)
+  }
+  return ''
+}
+
+function normalizeText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}
+
+export function serializeTutorCheckpoint(checkpoint: Checkpoint): SerializableTutorCheckpoint {
+  const question = checkpoint.question
+  const serialQuestion: SerializableTutorQuestion =
+    question.kind === 'point-of-sail'
+      ? { kind: question.kind, windRad: question.windRad }
+      : {
+          kind: question.kind,
+          options: question.options.map((option) => ({
+            id: option.id,
+            label: normalizeText(textFromReactNode(option.label)) || option.id,
+          })),
+          answerId: question.answerId,
+        }
+
+  return {
+    id: checkpoint.id,
+    promptText: normalizeText(textFromReactNode(checkpoint.prompt)),
+    question: serialQuestion,
+    expectations: checkpoint.expectations,
+    misconceptions: checkpoint.misconceptions,
+    tutor: checkpoint.tutor,
+  }
+}
+
+export function createTutorContext({
+  checkpoint,
+  answer,
+  score,
+  turn,
+}: {
+  readonly checkpoint: Checkpoint
+  readonly answer: CheckpointAnswer
+  readonly score: CheckpointScore
+  readonly turn: number
+}): TutorContext {
+  return { checkpoint: serializeTutorCheckpoint(checkpoint), answer, score, turn }
+}
+
+const tutorAbortError = () => new Error('Tutor request aborted')
+const tutorTimeoutError = () => new Error('Tutor request timed out')
+
+export function requestTutorMove(
+  strategy: TutorStrategy,
+  ctx: TutorContext,
+  options: TutorRequestOptions = {},
+): Promise<TutorMove> {
+  const { signal, timeoutMs } = options
+  if (signal?.aborted) return Promise.reject(tutorAbortError())
+
+  return new Promise((resolve, reject) => {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+
+    const cleanup = () => {
+      if (timeoutId !== undefined) clearTimeout(timeoutId)
+      signal?.removeEventListener('abort', onAbort)
+    }
+    const settle = <T>(fn: (value: T) => void, value: T) => {
+      cleanup()
+      fn(value)
+    }
+    const onAbort = () => settle(reject, tutorAbortError())
+
+    signal?.addEventListener('abort', onAbort, { once: true })
+    if (timeoutMs !== undefined && timeoutMs > 0) {
+      timeoutId = setTimeout(() => settle(reject, tutorTimeoutError()), timeoutMs)
+    }
+
+    Promise.resolve()
+      .then(() => strategy.next(ctx, options))
+      .then((move) => settle(resolve, move), (error: unknown) => settle(reject, error))
+  })
 }
 
 /**
@@ -49,7 +165,10 @@ export interface TutorStrategy {
  * same misconception the tutor would surface — derived from the answer, independent of which
  * rung was shown.
  */
-export function matchMisconception(checkpoint: Checkpoint, answer: CheckpointAnswer): Misconception | undefined {
+export function matchMisconception(
+  checkpoint: { readonly misconceptions?: readonly Misconception[] },
+  answer: CheckpointAnswer,
+): Misconception | undefined {
   for (const m of checkpoint.misconceptions ?? []) {
     const triggers = m.triggers
     if (!triggers) continue

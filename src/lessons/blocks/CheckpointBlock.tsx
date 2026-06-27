@@ -6,7 +6,7 @@ import {
   initialSession,
 } from '../checkpointSession'
 import { now } from '../clock'
-import { matchMisconception, scriptedTutor, type TutorStrategy } from '../tutor'
+import { createTutorContext, matchMisconception, requestTutorMove, scriptedTutor, type TutorStrategy } from '../tutor'
 import type { Checkpoint, CheckpointAttempt, CheckpointQuestion, OptionId } from '../schema'
 
 /**
@@ -32,6 +32,7 @@ const POS_BANDS: ReadonlyArray<{ id: PointOfSail; label: string }> = [
 
 /** The coach line shown if the tutor strategy errors or times out — the panel never hangs. */
 const TUTOR_FALLBACK = 'Let me think about that one — take another look and try again.'
+const TUTOR_TIMEOUT_MS = 8000
 
 function Choices({
   options,
@@ -139,6 +140,7 @@ function TutorCheckpoint({
   })
   const aliveRef = useRef(true)
   const reqRef = useRef(0)
+  const abortRef = useRef<AbortController | null>(null)
   // Set on mount as well as cleared on unmount — StrictMode runs setup→cleanup→setup,
   // so clearing alone would leave the flag false on the second mount and drop every
   // tutor resolve. Mounting restores it to true.
@@ -146,6 +148,7 @@ function TutorCheckpoint({
     aliveRef.current = true
     return () => {
       aliveRef.current = false
+      abortRef.current?.abort()
     }
   }, [])
 
@@ -179,11 +182,20 @@ function TutorCheckpoint({
     if (score.correct) return
 
     const req = ++reqRef.current
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
     try {
-      const move = await tutor.next({ checkpoint, answer, score, turn: next.turn })
+      const move = await requestTutorMove(
+        tutor,
+        createTutorContext({ checkpoint, answer, score, turn: next.turn }),
+        { signal: controller.signal, timeoutMs: TUTOR_TIMEOUT_MS },
+      )
       if (aliveRef.current && req === reqRef.current) dispatch({ type: 'tutorMoveResolved', move })
     } catch {
       if (aliveRef.current && req === reqRef.current) dispatch({ type: 'tutorMoveFailed', text: TUTOR_FALLBACK })
+    } finally {
+      if (req === reqRef.current) abortRef.current = null
     }
   }
 

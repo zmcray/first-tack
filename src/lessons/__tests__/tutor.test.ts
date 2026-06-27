@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
 import type { CheckpointAnswer } from '../checkpoint'
-import { DEFAULT_PUMP, scriptedTutor, type TutorMove, type TutorStrategy } from '../tutor'
+import {
+  createTutorContext,
+  DEFAULT_PUMP,
+  requestTutorMove,
+  scriptedTutor,
+  serializeTutorCheckpoint,
+  type TutorMove,
+  type TutorStrategy,
+} from '../tutor'
 import type { Checkpoint } from '../schema'
 
 /** A choice checkpoint with a full ladder + one option-keyed misconception. */
@@ -35,7 +44,35 @@ const choiceCheckpoint = (over: Partial<Checkpoint> = {}): Checkpoint => ({
 const ans = (optionId: string): CheckpointAnswer => ({ optionId })
 
 const ask = (cp: Checkpoint, answer: CheckpointAnswer, turn: number): Promise<TutorMove> =>
-  scriptedTutor.next({ checkpoint: cp, answer, score: { correct: false, correctAnswer: 'halyard' }, turn })
+  scriptedTutor.next(createTutorContext({ checkpoint: cp, answer, score: { correct: false, correctAnswer: 'halyard' }, turn }))
+
+describe('tutor context serialization', () => {
+  it('turns checkpoint prompt and option labels into plain JSON-safe text', () => {
+    const checkpoint = choiceCheckpoint({
+      prompt: createElement('p', null, 'Which ', createElement('strong', null, 'line'), ' raises the sail?'),
+      question: {
+        kind: 'multiple-choice',
+        options: [
+          { id: 'halyard', label: createElement('span', null, 'A halyard') },
+          { id: 'sheet', label: 'A sheet' },
+        ],
+        answerId: 'halyard',
+      },
+    })
+
+    const serial = serializeTutorCheckpoint(checkpoint)
+    expect(serial.promptText).toBe('Which line raises the sail?')
+    expect(serial.question).toMatchObject({
+      kind: 'multiple-choice',
+      options: [
+        { id: 'halyard', label: 'A halyard' },
+        { id: 'sheet', label: 'A sheet' },
+      ],
+      answerId: 'halyard',
+    })
+    expect(JSON.parse(JSON.stringify(serial))).toEqual(serial)
+  })
+})
 
 describe('scriptedTutor — rung sequencing', () => {
   it('serves pump → hint → prompt → tell at turns 1 → 2 → 3 → 4', async () => {
@@ -94,7 +131,7 @@ describe('scriptedTutor — misconception matching (hint/prompt only)', () => {
       tutor: { hint: 'h', prompt: 'p', tell: 't' },
     }
     const move = await scriptedTutor.next({
-      checkpoint: cp,
+      checkpoint: serializeTutorCheckpoint(cp),
       answer: { band: 'run' },
       score: { correct: false, correctAnswer: 'beam-reach' },
       turn: 3,
@@ -145,7 +182,7 @@ describe('scriptedTutor — robustness', () => {
   it('does not crash if called with a correct score (documents the violated precondition)', async () => {
     const cp = choiceCheckpoint()
     const move = await scriptedTutor.next({
-      checkpoint: cp,
+      checkpoint: serializeTutorCheckpoint(cp),
       answer: ans('halyard'),
       score: { correct: true, correctAnswer: 'halyard' },
       turn: 1,
@@ -159,12 +196,79 @@ describe('scriptedTutor — pluggability', () => {
     const fake: TutorStrategy = {
       next: async () => ({ rung: 'hint', text: 'from an LLM', isFloor: false }),
     }
-    const move = await fake.next({
+    const move = await fake.next(createTutorContext({
       checkpoint: choiceCheckpoint(),
       answer: ans('sheet'),
       score: { correct: false, correctAnswer: 'halyard' },
       turn: 2,
-    })
+    }))
     expect(move.text).toBe('from an LLM')
+  })
+
+  it('passes AbortSignal and timeout metadata to a strategy', async () => {
+    const controller = new AbortController()
+    let seenSignal: AbortSignal | undefined
+    let seenTimeout: number | undefined
+    const fake: TutorStrategy = {
+      next: async (_ctx, options) => {
+        seenSignal = options?.signal
+        seenTimeout = options?.timeoutMs
+        return { rung: 'hint', text: 'ok', isFloor: false }
+      },
+    }
+
+    await requestTutorMove(
+      fake,
+      createTutorContext({
+        checkpoint: choiceCheckpoint(),
+        answer: ans('sheet'),
+        score: { correct: false, correctAnswer: 'halyard' },
+        turn: 2,
+      }),
+      { signal: controller.signal, timeoutMs: 123 },
+    )
+
+    expect(seenSignal).toBe(controller.signal)
+    expect(seenTimeout).toBe(123)
+  })
+
+  it('rejects a hanging strategy on timeout', async () => {
+    const hanging: TutorStrategy = {
+      next: () => new Promise<TutorMove>(() => {}),
+    }
+
+    await expect(
+      requestTutorMove(
+        hanging,
+        createTutorContext({
+          checkpoint: choiceCheckpoint(),
+          answer: ans('sheet'),
+          score: { correct: false, correctAnswer: 'halyard' },
+          turn: 2,
+        }),
+        { timeoutMs: 1 },
+      ),
+    ).rejects.toThrow('Tutor request timed out')
+  })
+
+  it('rejects immediately when the request signal aborts', async () => {
+    const controller = new AbortController()
+    const hanging: TutorStrategy = {
+      next: () => new Promise<TutorMove>(() => {}),
+    }
+
+    const promise = requestTutorMove(
+      hanging,
+      createTutorContext({
+        checkpoint: choiceCheckpoint(),
+        answer: ans('sheet'),
+        score: { correct: false, correctAnswer: 'halyard' },
+        turn: 2,
+      }),
+      { signal: controller.signal },
+    )
+    controller.abort()
+
+    await expect(promise).rejects.toThrow('Tutor request aborted')
   })
 })
