@@ -1,6 +1,9 @@
 import { lazy, startTransition, Suspense, useEffect, useState } from 'react'
 import { parseView, viewToSearch, type View } from '../lessons/modeParam'
 import { resolveDrill } from '../drills/content'
+import { drillUnlockFor } from '../drills/unlocks'
+import { COURSE_ID, COURSE_VERSION } from '../lessons/content'
+import { loadProgress } from '../lessons/progress'
 import type { DrillRef } from '../lessons/schema'
 import { SimCanvas } from './SimCanvas'
 
@@ -45,7 +48,7 @@ export function AppShell() {
   // falls back to free-sail (v1 lessons reference sub-skills with no built drill yet).
   const launchDrill = (ref: DrillRef) => {
     const drill = resolveDrill(ref)
-    if (drill) openDrills(drill.id)
+    if (drill && !drillUnlockFor(drill, loadProgress(COURSE_ID, COURSE_VERSION)).locked) openDrills(drill.id)
     else go('free-sail')
   }
 

@@ -14,6 +14,7 @@ export const SUB_SKILLS: readonly SubSkillId[] = [
 
 export type MasteryLevel = 'unobserved' | 'needs-work' | 'building' | 'mastered'
 export type MasteryNextAction = 'introduce' | 'review' | 'practice' | 'maintain'
+export type MasteryStage = 'unseen' | 'apprentice' | 'guru' | 'master'
 
 export interface MasteryEvidence {
   readonly checkpoint: {
@@ -38,6 +39,7 @@ export interface SkillMastery {
   /** 0..1 evidence density; useful for UI confidence copy later. */
   readonly confidence: number
   readonly level: MasteryLevel
+  readonly stage: MasteryStage
   readonly nextAction: MasteryNextAction
   readonly evidence: MasteryEvidence
 }
@@ -126,6 +128,19 @@ const nextActionFor = (level: MasteryLevel, reviewOccurrences: number): MasteryN
   }
 }
 
+const stageFor = (level: MasteryLevel): MasteryStage => {
+  switch (level) {
+    case 'unobserved':
+      return 'unseen'
+    case 'needs-work':
+      return 'apprentice'
+    case 'building':
+      return 'guru'
+    case 'mastered':
+      return 'master'
+  }
+}
+
 const toSkillMastery = (subSkill: SubSkillId, e: MutableEvidence): SkillMastery => {
   const totalWeight = e.positive + e.negative
   const observed = totalWeight > 0
@@ -138,6 +153,7 @@ const toSkillMastery = (subSkill: SubSkillId, e: MutableEvidence): SkillMastery 
     score,
     confidence,
     level,
+    stage: stageFor(level),
     nextAction: nextActionFor(level, e.reviewOccurrences),
     evidence: {
       checkpoint: {

@@ -191,6 +191,15 @@
 .drill-catalog-item:hover {
   border-color: #ff6a3d;
 }
+.drill-catalog-item:disabled {
+  cursor: default;
+}
+.drill-catalog-item.is-locked {
+  opacity: 0.58;
+}
+.drill-catalog-item.is-locked:hover {
+  border-color: rgba(245, 237, 220, 0.14);
+}
 .drill-catalog-item-title {
   font-weight: 700;
   font-size: 15px;
@@ -200,4 +209,11 @@
   color: #c4ccc7;
   margin-top: 4px;
   line-height: 1.45;
+}
+.drill-catalog-lock {
+  margin-top: 10px;
+  font-size: 11px;
+  color: #ffd9a8;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }

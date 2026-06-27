@@ -4,6 +4,7 @@ export type {
   MasteryInput,
   MasteryLevel,
   MasteryNextAction,
+  MasteryStage,
   MasterySummary,
   SkillMastery,
 } from './model'
