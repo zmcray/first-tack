@@ -19,8 +19,8 @@ import { DRILLS_COURSE_ID } from './content'
 import { drillResultsReducer, loadDrillResults, saveDrillResults } from './results'
 import type { Drill, DrillResult, GapCode } from './schema'
 import { COURSE_ID } from '../lessons/content'
-import { classifierReducer, initialClassifier, type Mistake } from '../review/classifier'
-import { initialThrottle, NUDGE_SHOW_S, nudgeForMistake, nudgeThrottleReducer, type CoachingNudge } from '../review/coach'
+import { classifierReducer, initialClassifier } from '../review/classifier'
+import { createNudgePresenter, type CoachingNudge } from '../review/coach'
 import { createReviewFeed } from '../review/feed'
 import { CoachNudge } from '../review/CoachNudge'
 import { createBrowserAudioCoach, cueForEval, type AudioCoach } from './audioCoach'
@@ -119,25 +119,12 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
     // the drill's own gap, not a sim:* card, is this surface's queue signal (no double-count).
     const reviewFeed = createReviewFeed({ courseId: COURSE_ID })
     let reviewClassifier = initialClassifier()
-    let throttle = initialThrottle()
-    let nudgeTimer: number | undefined
-    const showCoachingNudge = (mistake: Mistake): void => {
-      // Wall-clock, not mistake.t — sim-time resets on retry/relaunch and would wedge the
-      // cooldown (MCR-255). performance.now() is monotonic per page load.
-      const t = nudgeThrottleReducer(throttle, performance.now() / 1000)
-      throttle = t.state
-      if (!t.show) return
-      void nudgeForMistake(mistake)
-        .then((n) => {
-          if (!alive || !n) return
-          setNudge(n)
-          window.clearTimeout(nudgeTimer)
-          nudgeTimer = window.setTimeout(() => {
-            if (alive) setNudge(null)
-          }, NUDGE_SHOW_S * 1000)
-        })
-        .catch(() => {})
-    }
+    // Shared presenter (review/coach.ts): throttle + async resolve + auto-hide + alive
+    // gate. Created per mount; the session cap intentionally persists across retries.
+    const nudgePresenter = createNudgePresenter({
+      show: setNudge,
+      hide: () => setNudge(null),
+    })
 
     function onStep(state: BoatState, frame: SimFrame) {
       if (!grading) {
@@ -165,7 +152,7 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
         luffing: sample.luffing,
       })
       reviewClassifier = rc.state
-      if (rc.mistake && liveCoachingRef.current) showCoachingNudge(rc.mistake)
+      if (rc.mistake && liveCoachingRef.current) nudgePresenter.offer(rc.mistake)
       if (evalState.status !== 'running' && !recorded) {
         recorded = true
         grading = false
@@ -311,7 +298,7 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
 
     return () => {
       alive = false
-      window.clearTimeout(nudgeTimer)
+      nudgePresenter.dispose()
       loop.stop()
       clearInterval(hudTimer)
       controls.clear()

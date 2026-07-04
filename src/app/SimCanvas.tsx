@@ -10,7 +10,7 @@ import { createScene } from '../render/scene'
 import { DEFAULT_WIND_LAYERS, type WindLayer, type WindVizHandles } from '../render/windViz'
 import { COURSE_ID } from '../lessons/content'
 import { classifierReducer, initialClassifier, type Mistake } from '../review/classifier'
-import { initialThrottle, NUDGE_SHOW_S, nudgeForMistake, nudgeThrottleReducer, type CoachingNudge } from '../review/coach'
+import { createNudgePresenter, type CoachingNudge } from '../review/coach'
 import { createReviewFeed } from '../review/feed'
 import { CoachNudge } from '../review/CoachNudge'
 import { Onboarding } from '../onboarding/Onboarding'
@@ -88,31 +88,19 @@ export function SimCanvas({
     // All state lives INSIDE the effect (fresh per mount, torn down on cleanup) so a
     // StrictMode double-mount never leaves a second classifier accumulating; the store's
     // per-episode-id dedup covers any overlap. `alive` gates async setState after unmount.
-    let alive = true
     const reviewFeed = createReviewFeed({ courseId: COURSE_ID })
     let classifier = initialClassifier()
-    let throttle = initialThrottle()
-    let nudgeTimer: number | undefined
+    // The presenter owns the throttle, async resolve, auto-hide timer, and alive gate
+    // (review/coach.ts). Created per mount, so the session cap resets with the effect
+    // but survives Relaunch — exactly the old inline behavior.
+    const nudgePresenter = createNudgePresenter({
+      show: setNudge,
+      hide: () => setNudge(null),
+    })
 
     const handleMistake = (mistake: Mistake): void => {
       reviewFeed.recordSimMistake(mistake) // queue is fed regardless of the prompt throttle
-      // Throttle on WALL-CLOCK, not mistake.t: sim-time resets to the pre-roll on Relaunch,
-      // which would make the cooldown compare against a stale, higher timestamp and suppress
-      // every nudge for the rest of the session (MCR-255). performance.now() is monotonic
-      // per page load and survives Relaunch.
-      const t = nudgeThrottleReducer(throttle, performance.now() / 1000)
-      throttle = t.state
-      if (!t.show) return
-      void nudgeForMistake(mistake)
-        .then((n) => {
-          if (!alive || !n) return
-          setNudge(n)
-          window.clearTimeout(nudgeTimer)
-          nudgeTimer = window.setTimeout(() => {
-            if (alive) setNudge(null)
-          }, NUDGE_SHOW_S * 1000)
-        })
-        .catch(() => {}) // a future LLM coach (MCR-181) rejecting degrades to no prompt
+      nudgePresenter.offer(mistake)
     }
 
     const onStep = (state: BoatState, frame: SimFrame): void => {
@@ -287,8 +275,7 @@ export function SimCanvas({
     canvas.addEventListener('wheel', onWheel, { passive: false })
 
     return () => {
-      alive = false // block any in-flight nudge resolve from setState-ing after unmount
-      window.clearTimeout(nudgeTimer)
+      nudgePresenter.dispose() // block any in-flight nudge resolve from setState-ing after unmount
       loop.stop()
       clearInterval(hudTimer)
       controls.clear() // drop any held keys so a teardown can't leave one stuck
