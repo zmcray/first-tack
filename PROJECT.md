@@ -23,3 +23,4 @@ Linear project: **First Tack** (Mcraygroup / MCR). Plans live in `docs/plans/`.
 | 2026-06-24 | Build session started (flow:ship; baseline 421 tests green + production build green) | — | MCR-246 |
 | 2026-06-24 | Gate drill tuning shipped — tack gate moved onto sailed trajectory, tack criteria v2, jibe gate verified, 423 tests + build + lint green. PR #18. | — | MCR-246 |
 | 2026-06-27 | Free-sail HUD/sail-fill fix shipped — sail visual state now follows sim luffing truth, powered downwind regression covered, HUD bottom zones hardened. PR #21 green; Linear sync blocked by expired token. | `docs/plans/archive/plan-2026-06-27-free-sail-hud-sail-fill.md` | MCR-234 |
+| 2026-06-27 | Point-of-sail band labels deduped — diagrams and checkpoint chips now share one label source with fallback-safe lookup. Linear sync blocked by expired token. | — | MCR-243 |
