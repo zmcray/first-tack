@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { NO_GO_HALF_ANGLE_RAD, pointOfSail, type PointOfSail } from '../sim'
+import { pointOfSailLabel } from '../pointOfSailLabels'
 import { bandSectors, type Point, polarToSvg, windReadingFromPointer } from './geometry'
 
 /**
@@ -27,15 +28,6 @@ const BAND_FILL: Record<PointOfSail, string> = {
   'beam-reach': 'rgba(149, 196, 161, 0.26)',
   'broad-reach': 'rgba(201, 169, 110, 0.26)',
   run: 'rgba(234, 122, 134, 0.24)',
-}
-
-const BAND_LABEL: Record<PointOfSail, string> = {
-  'no-go': 'No-go zone',
-  'close-hauled': 'Close-hauled',
-  'close-reach': 'Close reach',
-  'beam-reach': 'Beam reach',
-  'broad-reach': 'Broad reach',
-  run: 'Running',
 }
 
 /** Annular wedge path between two angles (rad, +clockwise from up) and two radii. */
@@ -69,6 +61,7 @@ export function PointsOfSailWheel({
   // windRad is already the exact wind angle; classify it straight through the
   // sim (single source of truth) rather than round-tripping via an SVG vector.
   const band = pointOfSail(windRad)
+  const label = pointOfSailLabel(band)
   const marker = polarToSvg(windRad, RIM, CENTER)
 
   const updateFromEvent = (e: { clientX: number; clientY: number }): void => {
@@ -128,7 +121,7 @@ export function PointsOfSailWheel({
         className={`pos-wheel${readOnly ? '' : ' is-interactive'}`}
         viewBox={`0 0 ${SIZE} ${SIZE}`}
         role="img"
-        aria-label={`Points of sail wheel. Wind is a ${BAND_LABEL[band]}.`}
+        aria-label={`Points of sail wheel. Wind is a ${label}.`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -176,7 +169,7 @@ export function PointsOfSailWheel({
         <circle cx={marker.x} cy={marker.y} r={9} className="pos-wind-marker" />
 
         <text x={CENTER.x} y={SIZE - 10} className="pos-label" textAnchor="middle">
-          {BAND_LABEL[band]}
+          {label}
         </text>
       </svg>
     </figure>
