@@ -36,6 +36,14 @@ export interface SimulatorOptions {
 
 export interface Simulator {
   readonly state: BoatState
+  /**
+   * The state BEFORE the most recent fixed step (equal to `state` until the
+   * first step runs). With `alpha()` this is the render layer's seam for
+   * fixed-timestep interpolation ("Fix Your Timestep"): draw
+   * `prev + alpha * (curr - prev)` so motion stays smooth on displays whose
+   * refresh rate is not a multiple of the 60 Hz physics rate (MCR-494).
+   */
+  readonly prevState: BoatState
   readonly controls: Controls
   readonly env: Environment
   readonly params: SimParams
@@ -46,6 +54,11 @@ export interface Simulator {
   tick(wallDtSeconds: number): void
   /** Advance exactly n fixed steps (headless/test convenience). */
   stepN(n: number): void
+  /**
+   * Fraction of a fixed step left in the accumulator after the last tick(),
+   * in [0, 1) — the blend factor for rendering between prevState and state.
+   */
+  alpha(): number
   onEvent(listener: SimEventListener): () => void
   /**
    * The last computed SimFrame ... the render layer's single source of truth
@@ -71,11 +84,13 @@ export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
   let state = initialState(options.initial)
   let controls: Controls = { ...DEFAULT_CONTROLS, ...options.controls }
   let env: Environment = { ...DEFAULT_ENV, ...options.env }
+  let prevState = state // state before the most recent fixed step (render blend seam)
   let accumulator = 0
   let lastFrame: SimFrame | null = null
   const telemetry = createTelemetry()
 
   const advance = () => {
+    prevState = state
     // One frame drives the step, the telemetry, and the readouts: the
     // motion, the events, and the HUD can never disagree.
     const frame = computeFrame(state, controls, env, params)
@@ -90,6 +105,9 @@ export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
   return {
     get state() {
       return state
+    },
+    get prevState() {
+      return prevState
     },
     get controls() {
       return controls
@@ -115,6 +133,9 @@ export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
     },
     stepN(n) {
       for (let i = 0; i < n; i++) advance()
+    },
+    alpha() {
+      return accumulator / FIXED_DT
     },
     onEvent(listener) {
       return telemetry.subscribe(listener)
