@@ -1,5 +1,6 @@
 import { lazy, startTransition, Suspense, useEffect, useState } from 'react'
 import { parseLessonId, parseView, viewToSearch, type View, type ViewSearchOptions } from '../lessons/modeParam'
+import { tutorFromEnv } from '../lessons/claudeTutor'
 import type { DrillRef } from '../lessons/schema'
 import { SimCanvas } from './SimCanvas'
 import { SurfaceErrorBoundary } from './SurfaceErrorBoundary'
@@ -12,6 +13,7 @@ import { SurfaceErrorBoundary } from './SurfaceErrorBoundary'
  */
 export function AppShell() {
   const [view, setView] = useState<View>(() => parseView(window.location.search))
+  const [tutor] = useState(() => tutorFromEnv())
   const [lessonRouteId, setLessonRouteId] = useState<string | null>(() => parseLessonId(window.location.search))
   // Which drill a lesson→drill launch targets (null = open the catalog).
   const [pendingDrillRef, setPendingDrillRef] = useState<DrillRef | null>(null)
@@ -61,6 +63,7 @@ export function AppShell() {
             onLessonChange={(lessonId) => go('lessons', { lessonId })}
             onExit={() => go('free-sail')}
             onLaunchDrill={launchDrill}
+            tutor={tutor}
           />
         </Suspense>
       </SurfaceErrorBoundary>
