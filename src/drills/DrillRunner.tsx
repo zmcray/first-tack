@@ -4,7 +4,7 @@ import type { BoatState } from '../sim'
 import type { SimFrame } from '../sim/integrator'
 import { createControls } from '../render/controls'
 import { createSimSurface, HUD_INTERVAL_MS } from '../render/simSurface'
-import { DrillDebrief } from './DrillDebrief'
+import { DrillDebrief, logConditionsLine, logDateLine } from './DrillDebrief'
 import { createGateMarkers, disposeMarkers } from '../render/gateMarkers'
 import {
   drillEvalReducer,
@@ -276,6 +276,8 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
       {phase === 'briefing' ? (
         <div className="drill-overlay">
           <div className="drill-card">
+            <p className="drill-log-date">{logDateLine()}</p>
+            <p className="drill-log-conditions">{logConditionsLine(drill)}</p>
             <h2 className="drill-card-title">{drill.title}</h2>
             <p className="drill-card-objective">{drill.objective}</p>
             <button type="button" className="drill-start" onClick={start}>
