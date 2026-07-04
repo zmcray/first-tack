@@ -14,7 +14,7 @@ import type { BoatRig } from './rigContract'
  *   heel.rotation.z◀─ heelToThreeRoll(state.heel)       heel/roll
  *   boom.rotation.y◀─ frame.rig.mainBoomRad             main, leeward
  *   jib.rotation.y ◀─ frame.rig.jibBoomRad              jib, leeward
- *   {main,jib}sail.scale.x ◀─ sailFill(boomRad)         belly to leeward
+ *   {main,jib}sail.scale.x ◀─ sailFill(frame, boomRad)  belly to leeward
  *   rudder.rotation.y ◀─ controls.rudder * maxRudderRad steering (direct map)
  *
  * Boom sign: the boat model has starboard at +X and the boom's children extend
@@ -25,8 +25,9 @@ import type { BoatRig } from './rigContract'
  * Sail belly: each sail's camber is baked to local +X (proceduralSloop), which
  * only reads as leeward while the boom is to starboard. Mirroring the sail
  * mesh's X (scale.x = ±1) throws the draft to whichever side the boom swung;
- * scale.x eases through 0 at head-to-wind, so a tack visibly luffs flat and
- * fills again on the new side instead of staying inflated to windward.
+ * scale.x eases through 0 at head-to-wind or while the sim reports luffing, so
+ * a tack visibly luffs flat and fills again on the new side instead of staying
+ * inflated to windward.
  */
 export interface BoatView {
   readonly rig: BoatRig
@@ -47,7 +48,8 @@ const SAIL_FILL_RAD = 0.07
  * port) .. +1 (starboard), easing linearly through 0 at head-to-wind. Applied
  * as the sail mesh's scale.x, mirroring the +X-baked draft onto the leeward side.
  */
-const sailFill = (boomRad: number): number => Math.max(-1, Math.min(1, boomRad / SAIL_FILL_RAD))
+const sailFill = (frame: SimFrame, boomRad: number): number =>
+  frame.luffing ? 0 : Math.max(-1, Math.min(1, boomRad / SAIL_FILL_RAD))
 
 export const createBoatView = (rig: BoatRig): BoatView => ({
   rig,
@@ -61,8 +63,8 @@ export const createBoatView = (rig: BoatRig): BoatView => ({
     // Throw each sail's belly to the side the boom swung (leeward). The draft is
     // baked to local +X; mirroring scale.x flips it to port on the other tack
     // and flattens it through the eye of the wind.
-    if (rig.mainsail) rig.mainsail.scale.x = sailFill(frame.rig.mainBoomRad)
-    if (rig.jibSail) rig.jibSail.scale.x = sailFill(frame.rig.jibBoomRad)
+    if (rig.mainsail) rig.mainsail.scale.x = sailFill(frame, frame.rig.mainBoomRad)
+    if (rig.jibSail) rig.jibSail.scale.x = sailFill(frame, frame.rig.jibBoomRad)
     // Direct helm->blade map. + helm yaws the bow to starboard, so the rudder
     // trailing edge (aft, +Z) deflects to starboard (+rotation.y). Visual sign
     // gets a final confirm when controls land (MCR-170).
