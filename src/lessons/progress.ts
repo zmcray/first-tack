@@ -206,6 +206,50 @@ function isWellFormedProgress(parsed: unknown, courseId: CourseId, courseVersion
   )
 }
 
+// --- Deep validation (MCR-465): the envelope check trusts inner records, but a
+// hand-edited / partially-written payload can carry a lesson without
+// `checkpoints` or a checkpoint whose `attempts` is not an array — shapes the
+// reducer dereferences and would throw on. Drop individually malformed records
+// on load (never nuke the healthy rest of the store).
+
+function isValidAttempt(a: unknown): boolean {
+  if (typeof a !== 'object' || a === null) return false
+  const r = a as Record<string, unknown>
+  return typeof r.correct === 'boolean' && typeof r.at === 'number' && typeof r.correctAtTime === 'string'
+}
+
+function isValidCheckpoint(cp: unknown): cp is CheckpointProgress {
+  if (typeof cp !== 'object' || cp === null) return false
+  const r = cp as Record<string, unknown>
+  return Array.isArray(r.attempts) && r.attempts.every(isValidAttempt)
+}
+
+function isValidLessonShape(l: unknown): l is LessonProgress {
+  if (typeof l !== 'object' || l === null) return false
+  const r = l as Record<string, unknown>
+  return (
+    (r.status === 'not-started' || r.status === 'in-progress' || r.status === 'complete') &&
+    typeof r.lastVisitedAt === 'number' &&
+    typeof r.checkpoints === 'object' &&
+    r.checkpoints !== null &&
+    !Array.isArray(r.checkpoints)
+  )
+}
+
+/** Keep only lesson/checkpoint records the reducer can safely dereference. */
+function sanitizeProgress(p: Progress): Progress {
+  const lessons: Record<LessonId, LessonProgress> = {}
+  for (const [lessonId, lesson] of Object.entries(p.lessons as Record<string, unknown>)) {
+    if (!isValidLessonShape(lesson)) continue
+    const checkpoints: Record<CheckpointId, CheckpointProgress> = {}
+    for (const [cpId, cp] of Object.entries(lesson.checkpoints as Record<string, unknown>)) {
+      if (isValidCheckpoint(cp)) checkpoints[cpId] = cp
+    }
+    lessons[lessonId] = { ...lesson, checkpoints }
+  }
+  return { ...p, lessons }
+}
+
 /** The shared machinery bound to this store's key/version/envelope (MCR-467). */
 function progressStore(courseId: CourseId, courseVersion: number, env?: ProgressEnv) {
   return createPersistedStore<Progress>(
@@ -217,6 +261,7 @@ function progressStore(courseId: CourseId, courseVersion: number, env?: Progress
       // rewritten + COURSE_VERSION bumped) must not reach the reducer. Back up +
       // reset on any mismatch — the same safety net as a schema-version bump.
       isWellFormed: (parsed) => isWellFormedProgress(parsed, courseId, courseVersion),
+      sanitize: sanitizeProgress,
       migrate,
     },
     env,

@@ -89,3 +89,27 @@ describe('createReviewFeed', () => {
     expect(feed.recordDrillResult(failedDrill()).ok).toBe(false)
   })
 })
+
+describe('apply never throws (MCR-465)', () => {
+  it('recordSimMistake over a store holding a corrupt card records cleanly', () => {
+    const { storage } = fakeStorage()
+    storage.setItem(
+      `first-tack:review:${COURSE}`,
+      JSON.stringify({ version: 1, courseId: COURSE, cards: { 'sim:pinching': {} } }),
+    )
+    const feed = createReviewFeed({ courseId: COURSE, env: { storage, now: () => 5 } })
+    // Pre-fix this threw inside sim.tick → frame() → rAF never re-armed (frozen sim).
+    expect(() => feed.recordSimMistake(pinching(1))).not.toThrow()
+    expect(loadReviewCards(COURSE, { storage }).cards['sim:pinching'].occurrences).toBe(1)
+  })
+
+  it('a throwing pipeline degrades to { ok: false } instead of propagating', () => {
+    const { storage } = fakeStorage()
+    const boom = () => {
+      throw new Error('boom')
+    }
+    const feed = createReviewFeed({ courseId: COURSE, env: { storage, now: boom } })
+    expect(() => feed.recordSimMistake(pinching(1))).not.toThrow()
+    expect(feed.recordSimMistake(pinching(1))).toEqual({ ok: false })
+  })
+})

@@ -147,6 +147,42 @@ export function loadReviewCards(courseId: string, env?: ReviewEnv): ReviewCards 
   return reviewStore(courseId, env).load()
 }
 
+// --- Deep validation (MCR-465): the envelope check trusts inner records, but a
+// card missing `incidents` (or with junk counters) would throw inside the
+// reducer / eviction — and `recordSimMistake` runs inside the sim's frame loop,
+// so that throw permanently froze the sim. Drop individually malformed cards on
+// load (never nuke the healthy rest of the store).
+
+function isValidIncident(i: unknown): i is Incident {
+  if (typeof i !== 'object' || i === null) return false
+  const o = i as Record<string, unknown>
+  return typeof o.id === 'string' && typeof o.at === 'number'
+}
+
+function isValidCard(c: unknown): c is ReviewCardCandidate {
+  if (typeof c !== 'object' || c === null) return false
+  const o = c as Record<string, unknown>
+  return (
+    typeof o.cardKey === 'string' &&
+    typeof o.source === 'object' &&
+    o.source !== null &&
+    typeof o.occurrences === 'number' &&
+    typeof o.firstAt === 'number' &&
+    typeof o.lastAt === 'number' &&
+    Array.isArray(o.incidents) &&
+    o.incidents.every(isValidIncident)
+  )
+}
+
+/** Keep only cards the reducer / eviction can safely dereference. */
+function sanitizeReviewCards(v: ReviewCards): ReviewCards {
+  const cards: Record<string, ReviewCardCandidate> = {}
+  for (const [cardKey, card] of Object.entries(v.cards as Record<string, unknown>)) {
+    if (isValidCard(card)) cards[cardKey] = card
+  }
+  return { ...v, cards }
+}
+
 /** The shared machinery bound to this store's key/version/envelope (MCR-467). */
 function reviewStore(courseId: string, env?: ReviewEnv) {
   return createPersistedStore<ReviewCards>(
@@ -155,6 +191,7 @@ function reviewStore(courseId: string, env?: ReviewEnv) {
       version: REVIEW_VERSION,
       empty: () => emptyReviewCards(courseId),
       isWellFormed: (parsed) => isWellFormed(parsed, courseId),
+      sanitize: sanitizeReviewCards,
       migrate,
     },
     env,

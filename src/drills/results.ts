@@ -65,6 +65,32 @@ function isWellFormed(parsed: unknown, courseId: string): boolean {
   return p.courseId === courseId && typeof p.drills === 'object' && p.drills !== null
 }
 
+// --- Deep validation (MCR-465): the envelope check trusts inner records, but a
+// non-array drill entry (or a junk element inside one) would throw inside the
+// reducer's `prev.some(...)`. Drop individually malformed records on load
+// (never nuke the healthy rest of the store).
+
+function isValidResult(r: unknown): r is DrillResult {
+  if (typeof r !== 'object' || r === null) return false
+  const o = r as Record<string, unknown>
+  return (
+    typeof o.attemptId === 'string' &&
+    typeof o.drillId === 'string' &&
+    typeof o.passed === 'boolean' &&
+    typeof o.at === 'number'
+  )
+}
+
+/** Keep only drill lists (and entries) the reducer can safely dereference. */
+function sanitizeDrillResults(d: DrillResults): DrillResults {
+  const drills: Record<DrillId, readonly DrillResult[]> = {}
+  for (const [drillId, list] of Object.entries(d.drills as Record<string, unknown>)) {
+    if (!Array.isArray(list)) continue
+    drills[drillId] = list.filter(isValidResult)
+  }
+  return { ...d, drills }
+}
+
 /** The shared machinery bound to this store's key/version/envelope (MCR-467). */
 function drillResultsStore(courseId: string, env?: DrillResultsEnv) {
   return createPersistedStore<DrillResults>(
@@ -73,6 +99,7 @@ function drillResultsStore(courseId: string, env?: DrillResultsEnv) {
       version: DRILLS_VERSION,
       empty: () => emptyDrillResults(courseId),
       isWellFormed: (parsed) => isWellFormed(parsed, courseId),
+      sanitize: sanitizeDrillResults,
     },
     env,
   )

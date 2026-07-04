@@ -25,22 +25,31 @@ export interface ReviewFeedOptions {
 export function createReviewFeed({ courseId, env }: ReviewFeedOptions): ReviewFeed {
   const now = env?.now ?? Date.now
 
-  const apply = (input: ReviewInput | null): { ok: boolean } => {
-    if (!input) return { ok: true } // nothing to record (e.g. a passed drill)
-    const state = loadReviewCards(courseId, env)
-    const next = reviewStoreReducer(state, { type: 'recordMistake', input })
-    if (next === state) return { ok: true } // idempotent no-op — nothing to persist
-    return saveReviewCards(next, env)
+  // The whole map → load → reduce → save pipeline is guarded (MCR-465):
+  // `recordSimMistake` runs inside the sim's frame loop (onStep → tick →
+  // frame()), so an unexpected throw here would land before rAF re-arms and
+  // permanently freeze the sim. Degrade to { ok: false } instead.
+  const apply = (toInput: () => ReviewInput | null): { ok: boolean } => {
+    try {
+      const input = toInput()
+      if (!input) return { ok: true } // nothing to record (e.g. a passed drill)
+      const state = loadReviewCards(courseId, env)
+      const next = reviewStoreReducer(state, { type: 'recordMistake', input })
+      if (next === state) return { ok: true } // idempotent no-op — nothing to persist
+      return saveReviewCards(next, env)
+    } catch {
+      return { ok: false }
+    }
   }
 
   return {
-    recordCheckpointMiss: (miss) => apply(candidateFromCheckpointMiss(miss)),
-    recordDrillResult: (result) => apply(candidateFromDrillResult(result)),
+    recordCheckpointMiss: (miss) => apply(() => candidateFromCheckpointMiss(miss)),
+    recordDrillResult: (result) => apply(() => candidateFromDrillResult(result)),
     recordSimMistake: (mistake) =>
-      apply({
+      apply(() => ({
         cardKey: simCardKey(mistake.kind),
         source: { kind: 'sim', mistakeKind: mistake.kind },
         incident: { id: mistakeIncidentId(mistake), at: now() },
-      }),
+      })),
   }
 }
