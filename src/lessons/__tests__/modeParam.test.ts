@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseView, viewToSearch } from '../modeParam'
+import { parseLessonId, parseView, viewToSearch } from '../modeParam'
 
 describe('modeParam', () => {
   it('parses ?view=lessons to lessons', () => {
@@ -22,5 +22,21 @@ describe('modeParam', () => {
     expect(parseView(viewToSearch('drills'))).toBe('drills')
     expect(parseView(viewToSearch('free-sail'))).toBe('free-sail')
     expect(viewToSearch('free-sail')).toBe('')
+  })
+
+  it('serializes a lesson deep link only for the lessons view', () => {
+    expect(viewToSearch('lessons', { lessonId: 'lesson-02-where-is-the-wind' })).toBe(
+      '?view=lessons&lesson=lesson-02-where-is-the-wind',
+    )
+    expect(viewToSearch('lessons', { lessonId: '' })).toBe('?view=lessons')
+    expect(viewToSearch('free-sail', { lessonId: 'lesson-01-boat-and-language' })).toBe('')
+    expect(viewToSearch('drills', { lessonId: 'lesson-01-boat-and-language' })).toBe('?view=drills')
+  })
+
+  it('parses lesson ids only from valid lessons routes', () => {
+    expect(parseLessonId('?view=lessons&lesson=lesson-03-points-of-sail')).toBe('lesson-03-points-of-sail')
+    expect(parseLessonId('?lesson=lesson-03-points-of-sail')).toBeNull()
+    expect(parseLessonId('?view=drills&lesson=lesson-03-points-of-sail')).toBeNull()
+    expect(parseLessonId('?view=lessons&lesson=')).toBeNull()
   })
 })

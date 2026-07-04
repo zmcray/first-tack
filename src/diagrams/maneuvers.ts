@@ -48,3 +48,16 @@ export const MANEUVERS = { tack: TACK, jibe: JIBE } as const
 /** Move to a new frame index, clamped to the sequence bounds. */
 export const stepFrame = (index: number, dir: number, length: number): number =>
   clamp(index + dir, 0, length - 1)
+
+/** Convert an `<input type="range">` value into a bounded maneuver frame. */
+export const scrubFrame = (value: string, length: number): number => {
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed)) return 0
+  return clamp(Math.round(parsed), 0, length - 1)
+}
+
+/** Current frame as 0..1 progress through the maneuver. */
+export const frameProgress = (index: number, length: number): number => {
+  if (length <= 1) return 0
+  return clamp(index, 0, length - 1) / (length - 1)
+}

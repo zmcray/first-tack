@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from 'react'
+import { useEffect, useMemo, useReducer, useRef } from 'react'
 import { createReviewFeed } from '../review/feed'
 import { now } from './clock'
 import { COURSE, COURSE_ID, COURSE_VERSION } from './content'
@@ -6,6 +6,7 @@ import { LessonPlayer } from './LessonPlayer'
 import { loadProgress, progressReducer, saveProgress } from './progress'
 import type { DrillRef } from './schema'
 import type { TutorStrategy } from './tutor'
+import { nextUnlockedLesson, unlockState } from './unlocks'
 import './lessons.css'
 
 /** Lessons in recommended order (presentation only; free navigation, no gating). */
@@ -27,10 +28,14 @@ const COMPLETION_VIEW = {
  * Free navigation — `order` is presentation only.
  */
 export default function LessonView({
+  lessonId,
+  onLessonChange,
   onExit,
   onLaunchDrill,
   tutor,
 }: {
+  lessonId: string | null
+  onLessonChange: (lessonId: string | null) => void
   onExit: () => void
   onLaunchDrill: (ref: DrillRef) => void
   tutor?: TutorStrategy
@@ -38,26 +43,37 @@ export default function LessonView({
   const [progress, dispatch] = useReducer(progressReducer, undefined, () =>
     loadProgress(COURSE_ID, COURSE_VERSION),
   )
-  const [lessonId, setLessonId] = useState<string | null>(null)
+  const loadedProgress = useRef(true)
   // The closed-loop feed (MCR-176): a wrong checkpoint becomes a review-card candidate.
   // Fire-and-forget — a degraded store never blocks a lesson.
   const reviewFeed = useMemo(() => createReviewFeed({ courseId: COURSE_ID }), [])
+  const unlocked = useMemo(() => unlockState(LESSONS, progress), [progress])
+
+  const current =
+    lessonId && unlocked[lessonId] ? (COURSE.lessons.find((l) => l.id === lessonId) ?? null) : null
 
   useEffect(() => {
+    if (loadedProgress.current) {
+      loadedProgress.current = false
+      return
+    }
     saveProgress(progress)
   }, [progress])
 
-  const openLesson = (id: string) => {
-    setLessonId(id)
-    dispatch({ type: 'visitLesson', lessonId: id, at: now() })
-  }
+  useEffect(() => {
+    if (!current) return
+    dispatch({ type: 'visitLesson', lessonId: current.id, at: now() })
+  }, [current])
 
-  const current = lessonId ? (COURSE.lessons.find((l) => l.id === lessonId) ?? null) : null
+  const openLesson = (id: string) => {
+    if (!unlocked[id]) return
+    onLessonChange(id)
+  }
 
   if (current) {
     const idx = LESSONS.findIndex((l) => l.id === current.id)
     const prev = idx > 0 ? LESSONS[idx - 1] : null
-    const next = idx >= 0 && idx < LESSONS.length - 1 ? LESSONS[idx + 1] : null
+    const next = nextUnlockedLesson(LESSONS, current.id, progress)
     return (
       <div className="lessons-shell">
         <LessonPlayer
@@ -77,7 +93,7 @@ export default function LessonView({
             }
           }}
           onLaunchDrill={onLaunchDrill}
-          onBack={() => setLessonId(null)}
+          onBack={() => onLessonChange(null)}
           onPrev={prev ? () => openLesson(prev.id) : undefined}
           onNext={next ? () => openLesson(next.id) : undefined}
           tutor={tutor}
@@ -100,9 +116,15 @@ export default function LessonView({
       <ol className="lessons-toc">
         {LESSONS.map((l) => {
           const status = progress.lessons[l.id]?.status ?? 'not-started'
+          const canOpen = unlocked[l.id]
           return (
             <li key={l.id}>
-              <button type="button" className="lessons-toc-item" onClick={() => openLesson(l.id)}>
+              <button
+                type="button"
+                className={`lessons-toc-item${canOpen ? '' : ' is-locked'}`}
+                disabled={!canOpen}
+                onClick={() => openLesson(l.id)}
+              >
                 <span className="lessons-toc-num">{l.order}</span>
                 <span className="lessons-toc-text">
                   <span className="lessons-toc-title">{l.title}</span>
@@ -114,6 +136,8 @@ export default function LessonView({
                   </span>
                 ) : status === 'in-progress' ? (
                   <span className="lessons-toc-status">in progress</span>
+                ) : !canOpen ? (
+                  <span className="lessons-toc-status">locked</span>
                 ) : null}
               </button>
             </li>

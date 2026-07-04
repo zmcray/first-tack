@@ -12,6 +12,7 @@ import type { Lesson } from '../schema'
 export const lesson03: Lesson = {
   id: 'l3-points-of-sail',
   order: 3,
+  requires: ['l2-where-is-the-wind'],
   title: 'Points of Sail and the No-Go Zone',
   subtitle: 'Every direction you can sail has a name — and one direction you cannot.',
   objectives: [
@@ -166,9 +167,9 @@ export const lesson03: Lesson = {
       kind: 'drill',
       id: 'l3-drill-ladder',
       drill: {
-        id: 'l3-drill-points-of-sail-ladder',
-        subSkill: 'points-of-sail-ladder',
-        label: <span>Sail the ladder — pause at every point of sail</span>,
+        id: 'd-hold-close-haul',
+        subSkill: 'hold-close-hauled',
+        label: <span>Practice holding a close-hauled course</span>,
       },
     },
   ],

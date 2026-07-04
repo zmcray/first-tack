@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import type { PointOfSail } from '../../sim'
+import { POINT_OF_SAIL_CHOICES, pointOfSailLabelForId } from '../../pointOfSailLabels'
 import { scoreCheckpoint, type CheckpointScore } from '../checkpoint'
 import {
   checkpointSessionReducer,
@@ -19,16 +19,6 @@ export interface CheckpointMissContext {
   readonly optionId?: OptionId
   readonly misconceptionId?: string
 }
-
-/** Band chips for a point-of-sail question. Labels are display-only; scoring derives the answer from the sim. */
-const POS_BANDS: ReadonlyArray<{ id: PointOfSail; label: string }> = [
-  { id: 'no-go', label: 'No-go zone' },
-  { id: 'close-hauled', label: 'Close-hauled' },
-  { id: 'close-reach', label: 'Close reach' },
-  { id: 'beam-reach', label: 'Beam reach' },
-  { id: 'broad-reach', label: 'Broad reach' },
-  { id: 'run', label: 'Running' },
-]
 
 /** The coach line shown if the tutor strategy errors or times out — the panel never hangs. */
 const TUTOR_FALLBACK = 'Let me think about that one — take another look and try again.'
@@ -82,7 +72,7 @@ function Affordance({
       // No wheel here — the wheel labels the band, which would give away the
       // answer. The scenario lives in the authored prompt; the band is scored
       // against the sim classifier (KTD-3). The teaching wheel is its own block.
-      return <Choices options={POS_BANDS} selected={selected} disabled={disabled} onSelect={onSelect} />
+      return <Choices options={POINT_OF_SAIL_CHOICES} selected={selected} disabled={disabled} onSelect={onSelect} />
     default:
       // Safe fallback: a future question kind must not crash v1.
       return <p className="lesson-checkpoint-unsupported">This question type isn’t available yet.</p>
@@ -92,7 +82,7 @@ function Affordance({
 /** The display label for a chosen option/band, echoed back in the coach panel. */
 function labelFor(question: CheckpointQuestion, id: string | null): React.ReactNode {
   if (id === null) return null
-  if (question.kind === 'point-of-sail') return POS_BANDS.find((b) => b.id === id)?.label ?? id
+  if (question.kind === 'point-of-sail') return pointOfSailLabelForId(id) ?? id
   return question.options.find((o) => o.id === id)?.label ?? id
 }
 
