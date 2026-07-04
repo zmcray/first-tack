@@ -1,25 +1,40 @@
-import { useState } from 'react'
-import { DRILLS } from './content'
+import { useEffect, useState } from 'react'
+import { DRILLS, resolveDrill } from './content'
 import { DrillRunner } from './DrillRunner'
+import type { DrillRef } from '../lessons/schema'
 import type { Drill } from './schema'
 import './drills.css'
 
 /**
  * The standalone drills surface: a catalog of the v1 drills that launches the
  * runner. Lazy-loaded by AppShell (like LessonView) so it code-splits out of the
- * free-sail path. `initialDrillId` opens a specific drill directly — the path a
- * lesson→drill launch arrives on.
+ * free-sail path. `initialDrillRef` opens a specific drill directly — the path a
+ * lesson→drill launch arrives on. The ref is resolved HERE (id first, then
+ * sub-skill) so drill definitions stay inside this lazy chunk; an unbuilt drill
+ * falls back to free-sail via `onExit` (v1 lessons reference sub-skills with no
+ * built drill yet).
  */
 export default function DrillView({
   onExit,
-  initialDrillId,
+  initialDrillRef,
 }: {
   onExit: () => void
-  initialDrillId?: string
+  initialDrillRef?: DrillRef
 }) {
-  const [active, setActive] = useState<Drill | null>(
-    () => (initialDrillId ? (DRILLS.find((d) => d.id === initialDrillId) ?? null) : null),
+  // Resolve the launch ref ONCE, at mount; `active` then tracks catalog navigation.
+  const [launched] = useState<Drill | null>(
+    () => (initialDrillRef ? (resolveDrill(initialDrillRef) ?? null) : null),
   )
+  const [active, setActive] = useState<Drill | null>(launched)
+
+  // A launch ref that resolves to no built drill falls back to free-sail.
+  const unresolvedLaunch = initialDrillRef != null && launched == null
+  useEffect(() => {
+    if (unresolvedLaunch) onExit()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-time launch routing only
+  }, [])
+
+  if (unresolvedLaunch) return null
 
   if (active) return <DrillRunner drill={active} onExit={() => setActive(null)} />
 

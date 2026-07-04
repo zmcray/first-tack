@@ -135,6 +135,16 @@ export function PointsOfSailWheel({
         onPointerCancel={onPointerUp}
         onLostPointerCapture={onLostPointerCapture}
       >
+        {/* Thin diagonal hatch for the no-go wedge (restricted-water chart
+            grammar). Duplicate ids across wheel instances are harmless: the
+            pattern content is identical everywhere. */}
+        <defs>
+          <pattern id="nogo-hatch" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
+            <rect width="6" height="6" className="pos-nogo-hatch-bg" />
+            <line x1="0" y1="0" x2="0" y2="6" className="pos-nogo-hatch-line" />
+          </pattern>
+        </defs>
+
         {/* Band sectors, drawn on both the starboard (+) and port (-) halves. */}
         {sectors.flatMap((s) =>
           [1, -1].map((side) => {
