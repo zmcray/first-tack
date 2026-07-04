@@ -1,6 +1,6 @@
-import { dot, sub, type Vec2 } from '../sim'
-import type { PointOfSail, SimEventType } from '../sim'
-import { FIXED_DT } from '../sim/integrator'
+import { dot, pointOfSail, sub, type Vec2 } from '../sim'
+import type { BoatState, PointOfSail, SimEventType } from '../sim'
+import { FIXED_DT, type SimFrame } from '../sim/integrator'
 import type { DrillCriteria, Gate, GapCode } from './schema'
 
 /**
@@ -25,6 +25,27 @@ export interface DrillSample {
   readonly luffing: boolean
   /** Sim events emitted during this step (tack_complete, no_go_entry, …). */
   readonly events: readonly SimEventType[]
+}
+
+/**
+ * The ONE mapping from the sim's per-step truth (onStep `state` + `frame`, plus the
+ * events drained since the last step) to a `DrillSample`. Exported so both the shipped
+ * runner and integration tests exercise the same seam (MCR-499) — never re-implement it.
+ */
+export function drillSampleFromStep(
+  state: BoatState,
+  frame: SimFrame,
+  events: readonly SimEventType[],
+): DrillSample {
+  return {
+    t: state.t,
+    twa: frame.twa,
+    pointOfSail: pointOfSail(frame.twa),
+    pos: state.pos,
+    speed: Math.hypot(state.u, state.v),
+    luffing: frame.luffing,
+    events,
+  }
 }
 
 export interface DrillEvalState {
