@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createSimulator, pointOfSail } from '../sim'
+import { createSimulator } from '../sim'
 import type { BoatState } from '../sim'
 import type { SimFrame } from '../sim/integrator'
 import { createControls } from '../render/controls'
@@ -8,6 +8,7 @@ import { DrillDebrief } from './DrillDebrief'
 import { createGateMarkers, disposeMarkers } from '../render/gateMarkers'
 import {
   drillEvalReducer,
+  drillSampleFromStep,
   initialDrillEval,
   type DrillEvalState,
   type DrillSample,
@@ -127,15 +128,7 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
       }
       const events = eventBuf
       eventBuf = []
-      const sample: DrillSample = {
-        t: state.t,
-        twa: frame.twa,
-        pointOfSail: pointOfSail(frame.twa),
-        pos: state.pos,
-        speed: Math.hypot(state.u, state.v),
-        luffing: frame.luffing,
-        events,
-      }
+      const sample = drillSampleFromStep(state, frame, events)
       evalState = drillEvalReducer(spec, sample, evalState)
       // Live coaching (opt-in): ALWAYS reduce the classifier so its dwell clock stays
       // continuous (a toggle off→on must not leave a stale lastT that fabricates a full
