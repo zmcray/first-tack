@@ -1,3 +1,5 @@
+import { createPersistedStore } from '../app/persistedStore'
+import type { PersistedStoreEnv } from '../app/persistedStore'
 import { INCIDENT_RING, MAX_REVIEW_CARDS, REVIEW_VERSION } from './schema'
 import type { Incident, ReviewCardCandidate } from './schema'
 
@@ -14,16 +16,9 @@ import type { Incident, ReviewCardCandidate } from './schema'
  *     + clock; SSR/quota/corruption-safe, never throws.
  */
 
-export interface StorageLike {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-  removeItem(key: string): void
-}
+export type { StorageLike } from '../app/persistedStore'
 
-export interface ReviewEnv {
-  storage?: StorageLike
-  now?: () => number
-}
+export type ReviewEnv = PersistedStoreEnv
 
 export interface ReviewCards {
   readonly version: number
@@ -126,24 +121,10 @@ export function storageKey(courseId: string): string {
   return `first-tack:review:${courseId}`
 }
 
-function resolveStorage(env?: ReviewEnv): StorageLike | null {
-  if (env?.storage) return env.storage
-  if (typeof window !== 'undefined' && window.localStorage) return window.localStorage
-  return null
-}
-
 function isWellFormed(parsed: unknown, courseId: string): boolean {
   if (typeof parsed !== 'object' || parsed === null) return false
   const p = parsed as Record<string, unknown>
-  return p.version === REVIEW_VERSION && p.courseId === courseId && typeof p.cards === 'object' && p.cards !== null
-}
-
-function backup(storage: StorageLike, courseId: string, raw: string, at: number): void {
-  try {
-    storage.setItem(`${storageKey(courseId)}:backup:${at}`, raw)
-  } catch {
-    // A failed backup write (quota) must not throw out of a load.
-  }
+  return p.courseId === courseId && typeof p.cards === 'object' && p.cards !== null
 }
 
 /**
@@ -163,54 +144,24 @@ export function migrate(raw: unknown, fromVersion: number): ReviewCards | null {
  * start fresh.
  */
 export function loadReviewCards(courseId: string, env?: ReviewEnv): ReviewCards {
-  const storage = resolveStorage(env)
-  if (!storage) return emptyReviewCards(courseId)
-  const now = env?.now ?? Date.now
-  const key = storageKey(courseId)
+  return reviewStore(courseId, env).load()
+}
 
-  let raw: string | null
-  try {
-    raw = storage.getItem(key)
-  } catch {
-    return emptyReviewCards(courseId)
-  }
-  if (raw === null) return emptyReviewCards(courseId)
-
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    backup(storage, courseId, raw, now())
-    return emptyReviewCards(courseId)
-  }
-
-  const version =
-    typeof parsed === 'object' && parsed !== null && 'version' in parsed
-      ? (parsed as { version: unknown }).version
-      : undefined
-
-  if (version !== REVIEW_VERSION) {
-    const migrated = migrate(parsed, typeof version === 'number' ? version : -1)
-    if (migrated) return migrated
-    backup(storage, courseId, raw, now())
-    return emptyReviewCards(courseId)
-  }
-
-  if (!isWellFormed(parsed, courseId)) {
-    backup(storage, courseId, raw, now())
-    return emptyReviewCards(courseId)
-  }
-  return parsed as ReviewCards
+/** The shared machinery bound to this store's key/version/envelope (MCR-467). */
+function reviewStore(courseId: string, env?: ReviewEnv) {
+  return createPersistedStore<ReviewCards>(
+    {
+      key: storageKey(courseId),
+      version: REVIEW_VERSION,
+      empty: () => emptyReviewCards(courseId),
+      isWellFormed: (parsed) => isWellFormed(parsed, courseId),
+      migrate,
+    },
+    env,
+  )
 }
 
 /** Persist candidates. SSR/quota-safe: signals via the return value, never throws. */
 export function saveReviewCards(cards: ReviewCards, env?: ReviewEnv): { ok: boolean } {
-  const storage = resolveStorage(env)
-  if (!storage) return { ok: false }
-  try {
-    storage.setItem(storageKey(cards.courseId), JSON.stringify(cards))
-    return { ok: true }
-  } catch {
-    return { ok: false }
-  }
+  return reviewStore(cards.courseId, env).save(cards)
 }
