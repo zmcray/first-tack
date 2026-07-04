@@ -1,3 +1,6 @@
+import type { DrillEvalState } from './evaluator'
+import type { DrillCriteria } from './schema'
+
 export interface SpeechUtteranceLike {
   text: string
   rate: number
@@ -20,6 +23,27 @@ export interface AudioCoachOptions {
   readonly createUtterance: (text: string) => SpeechUtteranceLike
   readonly nowMs?: () => number
   readonly duplicateWindowMs?: number
+}
+
+/** The minimal drill shape cue production needs (a `Drill` satisfies it structurally). */
+export interface CueSpec {
+  readonly criteria: DrillCriteria
+}
+
+/**
+ * The spoken cue for the current grading phase — a COARSE, stable string (never the
+ * ticking HUD counter), so the coach's duplicate window suppresses repeats and the
+ * speech queue stays bounded while the phase holds (MCR-462).
+ */
+export function cueForEval(drill: CueSpec, evalState: DrillEvalState): string {
+  if (drill.criteria.kind === 'hold-band') {
+    return evalState.holdS > 0
+      ? `Holding ${drill.criteria.band}. Keep it steady.`
+      : `Find ${drill.criteria.band} and hold it.`
+  }
+  return evalState.maneuverArmed
+    ? 'Maneuver done. Now sail through the gate.'
+    : `${drill.criteria.afterManeuver === 'tack' ? 'Tack' : 'Jibe'}, then cross the gate.`
 }
 
 const normalizeCue = (text: string): string => text.replace(/\s+/g, ' ').trim()

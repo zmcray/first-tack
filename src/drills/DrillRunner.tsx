@@ -23,7 +23,7 @@ import { classifierReducer, initialClassifier, type Mistake } from '../review/cl
 import { initialThrottle, NUDGE_SHOW_S, nudgeForMistake, nudgeThrottleReducer, type CoachingNudge } from '../review/coach'
 import { createReviewFeed } from '../review/feed'
 import { CoachNudge } from '../review/CoachNudge'
-import { createBrowserAudioCoach, type AudioCoach } from './audioCoach'
+import { createBrowserAudioCoach, cueForEval, type AudioCoach } from './audioCoach'
 import './drills.css'
 
 const HUD_INTERVAL_MS = 120
@@ -188,6 +188,7 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
       const next = drillResultsReducer(loadDrillResults(DRILLS_COURSE_ID), { type: 'recordResult', result })
       saveDrillResults(next)
       reviewFeed.recordDrillResult(result) // closed loop: a failed drill becomes a review-card candidate
+      audioRef.current?.stop() // latest-wins: flush any queued phase cues so the verdict speaks now
       audioRef.current?.speak(
         result.passed
           ? `Passed. ${drill.passText}`
@@ -246,7 +247,10 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
       if (!alive) return
       const line = liveLine(drill, evalState)
       setLive(line)
-      if (grading && audioCoachRef.current) audioRef.current?.speak(line)
+      // Speak the coarse per-phase cue, NOT the ticking HUD line — every HUD tick is
+      // textually distinct, which defeated exact-text dedup and flooded the speech
+      // queue at ~8 utterances/s in hold-band drills (MCR-462).
+      if (grading && audioCoachRef.current) audioRef.current?.speak(cueForEval(drill, evalState))
     }
     pushHud()
     const hudTimer = window.setInterval(pushHud, HUD_INTERVAL_MS)
