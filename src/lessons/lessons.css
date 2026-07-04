@@ -1,11 +1,12 @@
 /*
  * Lessons surface — editorial-maritime "pilot book" per DESIGN.md. Loaded ONLY
- * from the lazy LessonView, so these styles + fonts code-split out of the
- * Free-Sail/3D path (MCR-205). Palette tokens mirror DESIGN.md / diagrams.css;
- * everything is scoped under .lessons-shell so it never leaks onto the sim or
- * into the diagram internals (.pos-wheel / .diagram / .stepper-svg).
+ * from the lazy LessonView, so these styles code-split out of the Free-Sail/3D
+ * path (MCR-205). Webfonts load from index.html (MCR-510) so drills and the HUD
+ * get the canonical faces even when this chunk never loads. Palette tokens
+ * mirror DESIGN.md / diagrams.css; everything is scoped under .lessons-shell so
+ * it never leaks onto the sim or into the diagram internals (.pos-wheel /
+ * .diagram / .stepper-svg).
  */
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,480..700&family=Literata:ital,opsz,wght@0,7..72,400..600;1,7..72,400..520&family=B612:wght@400;700&display=swap');
 
 .lessons-shell {
   --tar: #1c2422;
