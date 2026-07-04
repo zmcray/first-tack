@@ -21,16 +21,27 @@ export const DEFAULT_PARAMS: SimParams = {
   hullDragQuad: 45,
   swayDragLinear: 300,
   swayDragQuad: 800,
-  rudderMomentCoeff: 80,
+  // Physical rudder (foil in the local flow). Area trimmed below the real
+  // ~0.5 m^2 because the model has no added yaw inertia; with the damping
+  // below it turns ~90deg in 3-4 s at hull speed, like the real boat.
+  rudderAreaM2: 0.28,
+  rudderLeverM: 3.0,
   maxRudderRad: toRad(35),
-  // Mild, realistic weather helm: a heeled boat wants to round up, but gently
-  // enough that a beginner holds a reach with a light touch (and the hero screen
-  // tracks a believable reach for a minute hands-off) rather than rounding into
-  // irons. The rudder, not weather helm, carries a tack through head-to-wind, so
-  // softening this leaves tacking intact (verified across 40..150 in tuning).
+  // Sail lead: main CE aft of the keel rounds up, jib forward bears away.
+  // Chosen so balanced close-hauled trim carries slight weather helm (main
+  // Fy ~1.4x jib Fy at these areas) and easing the main visibly bears off.
+  mainCeLeverM: -0.6,
+  jibCeLeverM: 0.7,
+  // Mild heel-induced weather helm on top of sail lead: a heeled boat wants to
+  // round up, but gently enough that a beginner holds a reach with a light
+  // touch rather than rounding into irons.
   weatherHelmCoeff: 50,
-  yawDampLinear: 1200,
-  yawDampQuad: 2000,
+  // Most yaw damping at speed now comes from the rudder blade's own flow
+  // feedback (v - r*lever), which scales with u^2 — so a fast boat is settled
+  // while a slow boat mid-tack keeps the yaw momentum that carries the bow
+  // through the eye of the wind. These hull terms only mop up the rest.
+  yawDampLinear: 800,
+  yawDampQuad: 2500,
   heelMaxRad: toRad(35),
   heelTauS: 1.5,
   // Full heel up to a beam reach; faded to zero by a deep broad reach, so

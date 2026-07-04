@@ -64,11 +64,15 @@ describe('shipped DRILLS', () => {
 
   it('tuned tack gate is reachable after a committed keyboard tack', () => {
     const drill = DRILLS.find((d) => d.id === 'd-tack-through-gate')!
+    // Retimed for the physical-rudder feel pass: the boat now tacks in ~5 s,
+    // then sails like a real one — foot off to rebuild speed, then pinch up
+    // (a KeyA correction at 12 s) to lay the gate.
     const out = runKeyboardScript(drill, (t) => {
       if (t < 2) return ['KeyW']
       if (t < 4) return []
-      if (t < 30) return ['KeyD']
-      if (t < 33) return []
+      if (t < 9) return ['KeyD']
+      if (t < 12) return ['KeyW']
+      if (t < 14) return ['KeyW', 'KeyA']
       return ['KeyW']
     })
     expect(out.status).toBe('passed')
@@ -76,11 +80,14 @@ describe('shipped DRILLS', () => {
 
   it('jibe gate remains reachable, while an undercommitted bear-away fails before jibing', () => {
     const drill = DRILLS.find((d) => d.id === 'd-jibe-through-gate')!
+    // Retimed for the physical rudder: turn through the stern in ~4.5 s, then
+    // check the swing with opposite helm so the exit heading lays the gate.
     const pass = runKeyboardScript(drill, (t) => {
       if (t < 3) return ['KeyS']
       if (t < 5) return []
-      if (t < 10) return ['KeyD']
-      if (t < 12) return []
+      if (t < 9.5) return ['KeyD']
+      if (t < 11.5) return ['KeyA']
+      if (t < 12.5) return []
       return ['KeyS']
     })
     expect(pass.status).toBe('passed')
@@ -88,7 +95,7 @@ describe('shipped DRILLS', () => {
     const earlyCross = runKeyboardScript(drill, (t) => {
       if (t < 3) return ['KeyS']
       if (t < 5) return []
-      if (t < 8) return ['KeyD']
+      if (t < 6.5) return ['KeyD']
       return []
     })
     expect(earlyCross.status).toBe('failed')

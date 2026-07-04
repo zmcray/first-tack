@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createSimulator } from '../index'
 import { toRad } from '../vec'
-import { bestTrim, holdHeading, sailSteady } from './helpers'
+import { bestTrim, holdHeading, rudderToHold, sailSteady } from './helpers'
 
 /**
  * The acceptance criteria of MCR-167: the curriculum's teaching truths must
@@ -10,8 +10,37 @@ import { bestTrim, holdHeading, sailSteady } from './helpers'
  */
 describe('curriculum claims', () => {
   it('no-go zone emerges: the boat cannot make way 15 degrees off the wind', () => {
-    const deep = bestTrim(15, 40, 5)
-    expect(deep.speedMs).toBeLessThan(0.4)
+    // The physical rudder (MCR feel pass) cannot pin a stalled boat at 15deg:
+    // with no flow over the blade it falls off, builds way on a reach, and
+    // luffs back up — real in-irons behavior. The teaching claim is therefore
+    // conditional on heading: WHILE the bow points inside the zone, the boat
+    // makes no way, at any trim. Sample speed only when |TWA| <= 20deg.
+    const grid = [0, 0.25, 0.5, 0.75, 1]
+    let worst = 0
+    for (const main of grid) {
+      for (const jib of grid) {
+        const target = -toRad(15)
+        const sim = createSimulator({
+          initial: { heading: target, u: 0.5 },
+          env: { windSpeedMs: 6, windFromRad: 0 },
+          controls: { rudder: 0, mainSheet: main, jibSheet: jib },
+        })
+        let sum = 0
+        let n = 0
+        for (let i = 0; i < 40 * 60; i++) {
+          const s = sim.state
+          sim.setControls({ rudder: rudderToHold(target, s.heading, s.r) })
+          sim.stepN(1)
+          if (i >= 10 * 60 && Math.abs(sim.frame().twa) <= toRad(20)) {
+            sum += Math.hypot(sim.state.u, sim.state.v)
+            n++
+          }
+        }
+        expect(n).toBeGreaterThan(0) // the boat does spend time in the zone
+        worst = Math.max(worst, sum / n)
+      }
+    }
+    expect(worst).toBeLessThan(0.4)
   })
 
   it('best upwind VMG lives at a close-hauled angle, outside the no-go zone', () => {
