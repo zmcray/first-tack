@@ -1,4 +1,4 @@
-import type { WindLayer } from '../render/windViz'
+import type { WindLayer, WindVizHandles } from '../render/windViz'
 
 /**
  * The wind-cue toggles, in display order ... one control per windViz layer so a
@@ -25,3 +25,17 @@ export const toggleWindLayer = (
   current: Record<WindLayer, boolean>,
   layer: WindLayer,
 ): Record<WindLayer, boolean> => ({ ...current, [layer]: !current[layer] })
+
+/**
+ * Replay stored HUD toggle state onto a freshly-created windViz handle. SimCanvas
+ * calls this after the initial scene build and again after WebGL context restore,
+ * when a new windViz starts from defaults but should inherit the user's toggles.
+ */
+export const applyWindLayers = (
+  windViz: WindVizHandles,
+  layers: Record<WindLayer, boolean>,
+): void => {
+  for (const layer of Object.keys(layers) as WindLayer[]) {
+    windViz.setLayer(layer, layers[layer])
+  }
+}
