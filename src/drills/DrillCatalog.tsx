@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { COURSE_ID, COURSE_VERSION } from '../lessons/courseMeta'
+import { loadProgress } from '../lessons/progress'
 import { DRILLS, resolveDrill } from './content'
 import { DrillRunner } from './DrillRunner'
+import { deriveDrillUnlocks } from './unlocks'
 import type { DrillRef } from '../lessons/schema'
 import type { Drill } from './schema'
 import './drills.css'
@@ -12,7 +15,8 @@ import './drills.css'
  * lesson→drill launch arrives on. The ref is resolved HERE (id first, then
  * sub-skill) so drill definitions stay inside this lazy chunk; an unbuilt drill
  * falls back to free-sail via `onExit` (v1 lessons reference sub-skills with no
- * built drill yet).
+ * built drill yet). A drill still locked by lesson progress (MCR-178) opens the
+ * catalog instead, where the lock state is visible.
  */
 export default function DrillView({
   onExit,
@@ -21,11 +25,15 @@ export default function DrillView({
   onExit: () => void
   initialDrillRef?: DrillRef
 }) {
+  const [progress] = useState(() => loadProgress(COURSE_ID, COURSE_VERSION))
+  const unlocks = useMemo(() => deriveDrillUnlocks(DRILLS, progress), [progress])
   // Resolve the launch ref ONCE, at mount; `active` then tracks catalog navigation.
   const [launched] = useState<Drill | null>(
     () => (initialDrillRef ? (resolveDrill(initialDrillRef) ?? null) : null),
   )
-  const [active, setActive] = useState<Drill | null>(launched)
+  const [active, setActive] = useState<Drill | null>(
+    launched && !unlocks[launched.id]?.locked ? launched : null,
+  )
 
   // A launch ref that resolves to no built drill falls back to free-sail.
   const unresolvedLaunch = initialDrillRef != null && launched == null
@@ -48,14 +56,25 @@ export default function DrillView({
           </button>
         </div>
         <ul className="drill-catalog-list">
-          {DRILLS.map((drill) => (
+          {DRILLS.map((drill) => {
+            const unlock = unlocks[drill.id]
+            return (
             <li key={drill.id}>
-              <button type="button" className="drill-catalog-item" onClick={() => setActive(drill)}>
+              <button
+                type="button"
+                className={`drill-catalog-item${unlock.locked ? ' is-locked' : ''}`}
+                onClick={() => {
+                  if (!unlock.locked) setActive(drill)
+                }}
+                disabled={unlock.locked}
+              >
                 <div className="drill-catalog-item-title">{drill.title}</div>
                 <div className="drill-catalog-item-objective">{drill.objective}</div>
+                {unlock.locked ? <div className="drill-catalog-lock">Complete Points of Sail to unlock</div> : null}
               </button>
             </li>
-          ))}
+            )
+          })}
         </ul>
       </div>
     </div>

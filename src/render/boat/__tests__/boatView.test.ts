@@ -86,6 +86,41 @@ describe('createBoatView.update', () => {
     expect(view.rig.jibSail!.scale.x).toBeLessThan(0)
   })
 
+  it('keeps a powered downwind frame filled instead of visually becalmed', () => {
+    // MCR-234 regression: an east-ish heading with wind from the west is moving
+    // well, so the sails must read filled, not collapsed on the centerline.
+    const sim = createSimulator({
+      initial: { heading: (83 * Math.PI) / 180 },
+      env: { windFromRad: (270 * Math.PI) / 180, windSpeedMs: 8.7 },
+      controls: { rudder: 0, mainSheet: 0.5, jibSheet: 0.5 },
+    })
+    sim.stepN(120)
+    const frame = sim.frame()
+    const view = createBoatView(createProceduralSloop())
+    view.update(sim.state, frame, sim.controls, MAX_RUDDER)
+
+    expect(frame.luffing).toBe(false)
+    expect(Math.abs(frame.rig.mainBoomRad)).toBeGreaterThan(0.5)
+    expect(Math.abs(view.rig.mainsail!.scale.x)).toBeCloseTo(1, 6)
+    expect(Math.abs(view.rig.jibSail!.scale.x)).toBeCloseTo(1, 6)
+  })
+
+  it('flattens the sail belly when the sim says the sails are luffing', () => {
+    const sim = createSimulator({
+      initial: { heading: (50 * Math.PI) / 180 },
+      env: { windFromRad: 0, windSpeedMs: 7 },
+      controls: { rudder: 0, mainSheet: 0, jibSheet: 0 },
+    })
+    sim.stepN(60)
+    const frame = sim.frame()
+    const view = createBoatView(createProceduralSloop())
+    view.update(sim.state, frame, sim.controls, MAX_RUDDER)
+
+    expect(frame.luffing).toBe(true)
+    expect(view.rig.mainsail!.scale.x).toBeCloseTo(0, 6)
+    expect(view.rig.jibSail!.scale.x).toBeCloseTo(0, 6)
+  })
+
   it('flattens the sail (scale.x → 0) head-to-wind, so a tack luffs instead of staying inflated', () => {
     // Boom pinned near centerline (in irons): the belly must collapse, not snap.
     const view = createBoatView(createProceduralSloop())

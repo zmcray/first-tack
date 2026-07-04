@@ -59,7 +59,7 @@ export const createLoop = (
     // can never disagree about the same instant (MCR-167's "one frame, one truth").
     const simFrame = sim.frame()
     boatView.update(pose, simFrame, sim.controls, sim.params.maxRudderRad)
-    water.update(dt, boatPos)
+    water.update(dt, boatPos, sim.conditions.chop)
     windViz.update(dt, simFrame, sim.env, boatPos)
     cameraRig.update(dt, boatPos, yaw)
     camera.position.copy(cameraRig.current.position)

@@ -4,7 +4,8 @@ import type { BoatState } from '../sim'
 import type { SimFrame } from '../sim/integrator'
 import { createControls } from '../render/controls'
 import { createSimSurface, HUD_INTERVAL_MS } from '../render/simSurface'
-import { DrillDebrief, logConditionsLine, logDateLine } from './DrillDebrief'
+import { DrillDebrief } from './DrillDebrief'
+import { logConditionsLine, logDateLine } from './logbook'
 import { createGateMarkers, disposeMarkers } from '../render/gateMarkers'
 import {
   drillEvalReducer,

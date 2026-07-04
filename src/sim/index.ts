@@ -2,6 +2,7 @@ import { computeFrame, FIXED_DT, initialState, step, type SimFrame } from './int
 import { DEFAULT_PARAMS } from './params'
 import { createTelemetry, type SimEventListener, type TelemetryDetector } from './telemetry'
 import type { BoatState, Controls, Environment, Readouts, SimParams } from './types'
+import { sampleConditions, type ConditionSample, type ConditionsMode } from './conditions'
 import { vmgUpwind } from './wind'
 import { msToKnots, toDeg } from './vec'
 
@@ -19,12 +20,15 @@ export {
   type SimEventType,
   type PointOfSail,
 } from './telemetry'
+export { sampleConditions, type ConditionSample, type ConditionsMode } from './conditions'
 
 export interface SimulatorOptions {
   readonly params?: SimParams
   readonly initial?: Partial<BoatState>
   readonly controls?: Partial<Controls>
   readonly env?: Partial<Environment>
+  /** Opt-in M4+ variable conditions. Defaults to steady for v1 lessons/drills. */
+  readonly conditionsMode?: ConditionsMode
   /**
    * Observe every FIXED physics step (60 Hz), with the post-step state and the
    * frame that drove it — the seam the drill evaluator (MCR-172) grades through.
@@ -46,10 +50,13 @@ export interface Simulator {
   readonly prevState: BoatState
   readonly controls: Controls
   readonly env: Environment
+  readonly conditionsMode: ConditionsMode
+  readonly conditions: ConditionSample
   readonly params: SimParams
   readonly telemetry: TelemetryDetector
   setControls(partial: Partial<Controls>): void
   setEnvironment(partial: Partial<Environment>): void
+  setConditionsMode(mode: ConditionsMode): void
   /** Advance by wall-clock seconds; physics runs in fixed FIXED_DT steps. */
   tick(wallDtSeconds: number): void
   /** Advance exactly n fixed steps (headless/test convenience). */
@@ -83,7 +90,9 @@ export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
   const params = options.params ?? DEFAULT_PARAMS
   let state = initialState(options.initial)
   let controls: Controls = { ...DEFAULT_CONTROLS, ...options.controls }
-  let env: Environment = { ...DEFAULT_ENV, ...options.env }
+  let baseEnv: Environment = { ...DEFAULT_ENV, ...options.env }
+  let conditionsMode: ConditionsMode = options.conditionsMode ?? 'steady'
+  let conditions = sampleConditions(conditionsMode, baseEnv, state.t)
   let prevState = state // state before the most recent fixed step (render blend seam)
   let accumulator = 0
   let lastFrame: SimFrame | null = null
@@ -91,11 +100,12 @@ export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
 
   const advance = () => {
     prevState = state
+    conditions = sampleConditions(conditionsMode, baseEnv, state.t)
     // One frame drives the step, the telemetry, and the readouts: the
     // motion, the events, and the HUD can never disagree.
-    const frame = computeFrame(state, controls, env, params)
-    state = step(state, controls, env, params, FIXED_DT, frame)
-    telemetry.update(state, env, frame)
+    const frame = computeFrame(state, controls, conditions.environment, params)
+    state = step(state, controls, conditions.environment, params, FIXED_DT, frame)
+    telemetry.update(state, conditions.environment, frame)
     lastFrame = frame
     // Per-fixed-step observer (drill grading). After telemetry so an onStep
     // consumer sees the same step the events were emitted from.
@@ -113,7 +123,13 @@ export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
       return controls
     },
     get env() {
-      return env
+      return conditions.environment
+    },
+    get conditionsMode() {
+      return conditionsMode
+    },
+    get conditions() {
+      return conditions
     },
     params,
     telemetry,
@@ -121,7 +137,14 @@ export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
       controls = { ...controls, ...partial }
     },
     setEnvironment(partial) {
-      env = { ...env, ...partial }
+      baseEnv = { ...baseEnv, ...partial }
+      conditions = sampleConditions(conditionsMode, baseEnv, state.t)
+      lastFrame = null
+    },
+    setConditionsMode(mode) {
+      conditionsMode = mode
+      conditions = sampleConditions(conditionsMode, baseEnv, state.t)
+      lastFrame = null
     },
     tick(wallDtSeconds) {
       if (!Number.isFinite(wallDtSeconds) || wallDtSeconds <= 0) return
@@ -141,10 +164,10 @@ export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
       return telemetry.subscribe(listener)
     },
     frame(): SimFrame {
-      return lastFrame ?? computeFrame(state, controls, env, params)
+      return lastFrame ?? computeFrame(state, controls, conditions.environment, params)
     },
     readouts(): Readouts {
-      const frame = lastFrame ?? computeFrame(state, controls, env, params)
+      const frame = lastFrame ?? computeFrame(state, controls, conditions.environment, params)
       const speed = Math.hypot(state.u, state.v)
       return {
         speedKn: msToKnots(speed),
@@ -152,10 +175,10 @@ export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
         heelDeg: toDeg(state.heel),
         leewayDeg: speed > 0.1 ? toDeg(Math.atan2(state.v, state.u)) : 0,
         twaDeg: toDeg(frame.twa),
-        twsKn: msToKnots(env.windSpeedMs),
+        twsKn: msToKnots(conditions.environment.windSpeedMs),
         awaDeg: toDeg(frame.apparent.angleRad),
         awsKn: msToKnots(frame.apparent.speed),
-        vmgKn: msToKnots(vmgUpwind(state, env)),
+        vmgKn: msToKnots(vmgUpwind(state, conditions.environment)),
         luffing: frame.luffing,
       }
     },

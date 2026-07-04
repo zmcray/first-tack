@@ -10,6 +10,7 @@ import type { Lesson } from '../schema'
 export const lesson02: Lesson = {
   id: 'l2-where-is-the-wind',
   order: 2,
+  requires: ['l1-boat-and-language'],
   title: 'Where Is the Wind?',
   subtitle: 'You cannot sail what you cannot find. The wind is invisible — so you read it.',
   objectives: [

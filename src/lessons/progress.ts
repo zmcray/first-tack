@@ -8,6 +8,7 @@ import type {
   CourseId,
   LessonId,
   LessonProgress,
+  LessonStatus,
   Progress,
 } from './schema'
 
@@ -279,10 +280,83 @@ export function loadProgress(courseId: CourseId, courseVersion: number, env?: Pr
   return progressStore(courseId, courseVersion, env).load()
 }
 
+const statusRank: Record<LessonStatus, number> = {
+  'not-started': 0,
+  'in-progress': 1,
+  complete: 2,
+}
+
+function strongestStatus(a: LessonStatus, b: LessonStatus): LessonStatus {
+  return statusRank[a] >= statusRank[b] ? a : b
+}
+
+function mergeCompletedAt(a?: number, b?: number): number | undefined {
+  if (a === undefined) return b
+  if (b === undefined) return a
+  return Math.min(a, b)
+}
+
+function mergeAttempts(
+  persisted: readonly CheckpointAttempt[],
+  incoming: readonly CheckpointAttempt[],
+): readonly CheckpointAttempt[] {
+  const byAt = new Map<number, CheckpointAttempt>()
+  for (const attempt of persisted) byAt.set(attempt.at, attempt)
+  for (const attempt of incoming) {
+    if (!byAt.has(attempt.at)) byAt.set(attempt.at, attempt)
+  }
+  return [...byAt.values()].sort((a, b) => a.at - b.at)
+}
+
+function mergeCheckpointProgress(
+  persisted: CheckpointProgress | undefined,
+  incoming: CheckpointProgress | undefined,
+): CheckpointProgress {
+  return {
+    attempts: mergeAttempts(persisted?.attempts ?? [], incoming?.attempts ?? []),
+  }
+}
+
+function mergeLessonProgress(persisted: LessonProgress | undefined, incoming: LessonProgress): LessonProgress {
+  if (!persisted) return incoming
+
+  const checkpointIds = new Set([...Object.keys(persisted.checkpoints), ...Object.keys(incoming.checkpoints)])
+  const checkpoints: Record<CheckpointId, CheckpointProgress> = {}
+  for (const checkpointId of checkpointIds) {
+    checkpoints[checkpointId] = mergeCheckpointProgress(
+      persisted.checkpoints[checkpointId],
+      incoming.checkpoints[checkpointId],
+    )
+  }
+
+  const completedAt = mergeCompletedAt(persisted.completedAt, incoming.completedAt)
+  return {
+    status: strongestStatus(persisted.status, incoming.status),
+    ...(completedAt === undefined ? {} : { completedAt }),
+    lastVisitedAt: Math.max(persisted.lastVisitedAt, incoming.lastVisitedAt),
+    checkpoints,
+  }
+}
+
+export function mergeProgressForSave(persisted: Progress, incoming: Progress): Progress {
+  const lessonIds = new Set([...Object.keys(persisted.lessons), ...Object.keys(incoming.lessons)])
+  const lessons: Record<LessonId, LessonProgress> = {}
+  for (const lessonId of lessonIds) {
+    const incomingLesson = incoming.lessons[lessonId]
+    lessons[lessonId] = incomingLesson
+      ? mergeLessonProgress(persisted.lessons[lessonId], incomingLesson)
+      : persisted.lessons[lessonId]
+  }
+  return { ...incoming, lessons }
+}
+
 /**
  * Persist progress. SSR/quota-safe: guards storage, swallows a throwing
  * `setItem` (quota), and signals via the return value rather than throwing.
  */
 export function saveProgress(progress: Progress, env?: ProgressEnv): { ok: boolean } {
-  return progressStore(progress.courseId, progress.courseVersion, env).save(progress)
+  const store = progressStore(progress.courseId, progress.courseVersion, env)
+  // Cross-tab write safety (MCR-239): merge with the currently persisted
+  // envelope before writing, so a concurrent tab's attempts survive.
+  return store.save(mergeProgressForSave(store.load(), progress))
 }

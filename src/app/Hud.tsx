@@ -9,7 +9,11 @@
  */
 
 import type { WindLayer } from '../render/windViz'
+import type { ConditionsMode } from '../sim'
+import type { ControlUnlock } from './controlUnlocks'
 import { tillerAngleDeg } from './hudFormat'
+import type { PolarOverlayModel } from './polarOverlay'
+import { POLAR_VIEWBOX } from './polarOverlay'
 import { WIND_LAYERS } from './windToggles'
 
 export interface HudModel {
@@ -20,9 +24,13 @@ export interface HudModel {
   readonly twaDeg: number
   /** Rudder position, -1 (full port helm) .. +1 (full starboard helm). */
   readonly rudder: number
+  /** Live speed-vs-angle polar overlay, derived from simulator readouts only. */
+  readonly polar: PolarOverlayModel
   /** Sheet ease, 0 (sheeted hard) .. 100 (fully eased). Main + jib move as one
    *  for now (SHEETS_LOCKED), so the HUD shows a single SAILS gauge. */
   readonly sailEasePct: number
+  readonly conditionsMode: ConditionsMode
+  readonly chopPct: number
 }
 
 /** Compass heading as a zero-padded 3-digit string, e.g. 42 -> "042". */
@@ -35,16 +43,20 @@ export function Hud({
   model,
   windLayers,
   onToggleLayer,
+  onToggleConditions,
   onRelaunch,
   onOpenLessons,
   onOpenDrills,
+  controlUnlocks,
 }: {
   model: HudModel
   windLayers: Record<WindLayer, boolean>
   onToggleLayer: (layer: WindLayer) => void
+  onToggleConditions: () => void
   onRelaunch: () => void
   onOpenLessons: () => void
   onOpenDrills: () => void
+  controlUnlocks: readonly ControlUnlock[]
 }) {
   return (
     <div className="hud">
@@ -95,6 +107,14 @@ export function Hud({
             {label}
           </button>
         ))}
+        <button
+          type="button"
+          className={`hud-toggle hud-toggle-conditions${model.conditionsMode === 'varied' ? ' is-on' : ''}`}
+          aria-pressed={model.conditionsMode === 'varied'}
+          onClick={onToggleConditions}
+        >
+          {model.conditionsMode === 'varied' ? `Varied · ${Math.round(model.chopPct)}% chop` : 'Steady conditions'}
+        </button>
       </div>
 
       <div className="hud-wind">
@@ -116,6 +136,26 @@ export function Hud({
           <span className="hud-stat-unit">kn</span>
         </div>
       </div>
+
+      <aside className="hud-polar" aria-label="Speed by wind angle polar">
+        <div className="hud-polar-head">
+          <span className="hud-polar-title">Polar</span>
+          <span className="hud-polar-eff">{Math.round(model.polar.efficiencyPct)}%</span>
+        </div>
+        <svg className="hud-polar-svg" viewBox={`0 0 ${POLAR_VIEWBOX.size} ${POLAR_VIEWBOX.size}`} aria-hidden>
+          <circle className="hud-polar-ring" cx={POLAR_VIEWBOX.center} cy={POLAR_VIEWBOX.center} r={POLAR_VIEWBOX.radius * 0.5} />
+          <circle className="hud-polar-ring" cx={POLAR_VIEWBOX.center} cy={POLAR_VIEWBOX.center} r={POLAR_VIEWBOX.radius} />
+          <path className="hud-polar-nogo" d={model.polar.noGoPathD} />
+          <line className="hud-polar-axis" x1={POLAR_VIEWBOX.center} y1={10} x2={POLAR_VIEWBOX.center} y2={122} />
+          <line className="hud-polar-axis" x1={10} y1={POLAR_VIEWBOX.center} x2={122} y2={POLAR_VIEWBOX.center} />
+          <path className="hud-polar-target" d={model.polar.targetPathD} />
+          <circle className="hud-polar-live" cx={model.polar.livePoint.x} cy={model.polar.livePoint.y} r="4.2" />
+        </svg>
+        <div className="hud-polar-meta">
+          <span>{Math.round(model.polar.absTwaDeg)}° TWA</span>
+          <span>{model.polar.speedKn.toFixed(1)} / {model.polar.targetSpeedKn.toFixed(1)} kn</span>
+        </div>
+      </aside>
 
       {/* Faint heading-tape ticks on the right edge (mockup detail). */}
       <svg className="hud-compass" viewBox="0 0 24 320" preserveAspectRatio="none" aria-hidden>
@@ -149,6 +189,13 @@ export function Hud({
           <div className="hud-gauge-track">
             <span className="hud-gauge-fill" style={{ width: `${100 - model.sailEasePct}%` }} />
           </div>
+        </div>
+        <div className="hud-control-locks" aria-label="Control unlocks">
+          {controlUnlocks.map((unlock) => (
+            <span key={unlock.id} className={`hud-control-lock${unlock.unlocked ? ' is-unlocked' : ''}`}>
+              {unlock.unlocked ? unlock.label : `${unlock.label}: Lesson ${unlock.requiredLessonId.slice(1, 2)}`}
+            </span>
+          ))}
         </div>
       </div>
 
