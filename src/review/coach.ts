@@ -59,3 +59,63 @@ export function nudgeThrottleReducer(state: ThrottleState, at: number): { state:
   if (state.lastShownAt !== null && at - state.lastShownAt < NUDGE_COOLDOWN_S) return { state, show: false }
   return { state: { visibleSince: at, lastShownAt: at, shownCount: state.shownCount + 1 }, show: true }
 }
+
+export interface NudgePresenterOptions {
+  /**
+   * Monotonic WALL-CLOCK seconds (default `performance.now() / 1000`) — NOT sim-time.
+   * Sim-time resets to the pre-roll on relaunch/retry, which would make the cooldown
+   * compare against a stale, higher timestamp and suppress every later prompt (MCR-255).
+   */
+  readonly now?: () => number
+  /** Surface a resolved nudge (e.g. React setState). */
+  readonly show: (nudge: CoachingNudge) => void
+  /** Auto-dismiss after NUDGE_SHOW_S. */
+  readonly hide: () => void
+}
+
+export interface NudgePresenter {
+  /** Offer a freshly detected mistake; the presenter decides whether a prompt surfaces. */
+  offer(mistake: Mistake): void
+  /** Tear down: block in-flight resolves from calling show/hide and clear the auto-hide timer. */
+  dispose(): void
+}
+
+/**
+ * The presentation engine for the in-sim reflective prompt, shared by every sim surface
+ * (free-sail SimCanvas, DrillRunner, and any future scenario player). Owns the throttle
+ * state, the async `nudgeForMistake` resolve, the NUDGE_SHOW_S auto-hide timer, and the
+ * alive gate so a resolve landing after teardown never calls back into a dead component.
+ * When MCR-181 makes the resolve genuinely async (LLM coach), retry/timeout/cancellation
+ * policy lands here exactly once.
+ */
+export function createNudgePresenter({
+  now = () => performance.now() / 1000,
+  show,
+  hide,
+}: NudgePresenterOptions): NudgePresenter {
+  let throttle = initialThrottle()
+  let alive = true
+  let hideTimer: ReturnType<typeof setTimeout> | undefined
+
+  return {
+    offer(mistake) {
+      const t = nudgeThrottleReducer(throttle, now())
+      throttle = t.state
+      if (!t.show) return
+      void nudgeForMistake(mistake)
+        .then((n) => {
+          if (!alive || !n) return
+          show(n)
+          clearTimeout(hideTimer)
+          hideTimer = setTimeout(() => {
+            if (alive) hide()
+          }, NUDGE_SHOW_S * 1000)
+        })
+        .catch(() => {}) // a future LLM coach (MCR-181) rejecting degrades to no prompt
+    },
+    dispose() {
+      alive = false
+      clearTimeout(hideTimer)
+    },
+  }
+}

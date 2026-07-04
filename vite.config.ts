@@ -5,6 +5,19 @@ import react from '@vitejs/plugin-react'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        // Split the big stable libraries (three, react) into a long-cacheable
+        // vendor chunk so the app entry stays small and the 500 kB chunk
+        // warning only fires if OUR code bloats.
+        manualChunks(id) {
+          if (id.includes('node_modules/three/')) return 'three'
+          if (id.includes('node_modules/react') || id.includes('node_modules/scheduler')) return 'react'
+        },
+      },
+    },
+  },
   test: {
     // Curriculum tests brute-force sheet trim across a grid of 60s sails.
     testTimeout: 60_000,
