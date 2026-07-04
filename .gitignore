@@ -29,3 +29,4 @@ dist-ssr
 # Tooling artifacts
 .playwright-mcp/
 .vercel
+.gstack/
