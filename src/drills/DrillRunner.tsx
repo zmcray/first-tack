@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Vector3 } from 'three'
 import { createSimulator, pointOfSail } from '../sim'
 import type { BoatState } from '../sim'
 import type { SimFrame } from '../sim/integrator'
-import { createControls, shouldIgnoreKey } from '../render/controls'
-import { headingToThreeYaw, simPositionToThree } from '../render/frameAdapter'
-import { createLoop } from '../render/loop'
-import { createScene } from '../render/scene'
+import { createControls } from '../render/controls'
+import { createSimSurface, HUD_INTERVAL_MS } from '../render/simSurface'
 import { DrillDebrief } from './DrillDebrief'
 import { createGateMarkers, disposeMarkers } from '../render/gateMarkers'
 import {
@@ -26,9 +23,6 @@ import { CoachNudge } from '../review/CoachNudge'
 import { createBrowserAudioCoach, cueForEval, type AudioCoach } from './audioCoach'
 import './drills.css'
 
-const HUD_INTERVAL_MS = 120
-const ORBIT_SENS = 0.005
-
 type Phase = 'briefing' | 'running' | 'debrief'
 interface Outcome {
   readonly passed: boolean
@@ -46,8 +40,8 @@ function liveLine(drill: Drill, evalState: DrillEvalState): string {
 }
 
 /**
- * Runs one drill end to end. A thin imperative shell over the existing
- * sim/render lifecycle (mirrors SimCanvas: StrictMode + context-loss hardening),
+ * Runs one drill end to end. Composes the shared sim-surface shell
+ * (`render/simSurface.ts` — StrictMode + context-loss hardening, input wiring),
  * feeding the PURE evaluator a per-fixed-step sample via the sim's `onStep` seam.
  * On the evaluator's first terminal status it records exactly one DrillResult
  * (attempt-latched) and shows the task-gap-action debrief.
@@ -186,30 +180,20 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
       setPhase('debrief')
     }
 
-    const poseNow = (): { pos: Vector3; yaw: number } => {
-      const [px, , pz] = simPositionToThree(sim.state.pos)
-      return { pos: new Vector3(px, 0, pz), yaw: headingToThreeYaw(sim.state.heading) }
-    }
-
-    let handles = createScene(canvas, poseNow().pos, poseNow().yaw)
-    let gate = drill.criteria.kind === 'cross-gate' ? createGateMarkers(drill.criteria.gate) : null
-    if (gate) handles.scene.add(gate)
-    let loop = createLoop(sim, handles, controls)
-    handles.resize(window.innerWidth, window.innerHeight)
-    loop.start()
-
-    const rebuild = (): void => {
-      loop.stop()
-      if (gate) disposeMarkers(gate)
-      handles.dispose()
-      const here = poseNow()
-      handles = createScene(canvas, here.pos, here.yaw)
-      gate = drill.criteria.kind === 'cross-gate' ? createGateMarkers(drill.criteria.gate) : null
-      if (gate) handles.scene.add(gate)
-      loop = createLoop(sim, handles, controls)
-      handles.resize(window.innerWidth, window.innerHeight)
-      loop.start()
-    }
+    // The shared shell (render/simSurface.ts) owns createScene/createLoop, the
+    // camera seed pose, the context-loss rebuild, and all pointer/wheel/key/blur
+    // wiring; drills contribute the gate markers through the decorate seam.
+    const surface = createSimSurface({
+      canvas,
+      getSim: () => sim,
+      getControls: () => controls,
+      decorate: (handles) => {
+        if (drill.criteria.kind !== 'cross-gate') return
+        const gate = createGateMarkers(drill.criteria.gate)
+        handles.scene.add(gate)
+        return () => disposeMarkers(gate)
+      },
+    })
 
     // Start / retry: reseed the sim to the scenario, reset grading, begin a fresh attempt.
     const beginAttempt = (): void => {
@@ -226,7 +210,7 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
       recorded = false
       eventBuf = []
       grading = true
-      rebuild()
+      surface.rebuild()
     }
     beginRef.current = beginAttempt
 
@@ -242,80 +226,12 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
     pushHud()
     const hudTimer = window.setInterval(pushHud, HUD_INTERVAL_MS)
 
-    const onResize = (): void => handles.resize(window.innerWidth, window.innerHeight)
-    const onContextLost = (e: Event): void => {
-      e.preventDefault()
-      loop.stop()
-    }
-    const onContextRestored = (): void => rebuild()
-
-    let dragging = false
-    let lastX = 0
-    let lastY = 0
-    const onPointerDown = (e: PointerEvent): void => {
-      dragging = true
-      lastX = e.clientX
-      lastY = e.clientY
-      handles.cameraRig.beginOrbit()
-      canvas.setPointerCapture(e.pointerId)
-    }
-    const onPointerMove = (e: PointerEvent): void => {
-      if (!dragging) return
-      const dx = e.clientX - lastX
-      const dy = e.clientY - lastY
-      lastX = e.clientX
-      lastY = e.clientY
-      handles.cameraRig.updateOrbit(-dx * ORBIT_SENS, -dy * ORBIT_SENS)
-    }
-    const finishDrag = (e: PointerEvent): void => {
-      if (!dragging) return
-      dragging = false
-      handles.cameraRig.endOrbit()
-      if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
-    }
-    const onWheel = (e: WheelEvent): void => {
-      e.preventDefault()
-      handles.cameraRig.zoom(e.deltaY)
-    }
-    const onKeyDown = (e: KeyboardEvent): void => {
-      if (shouldIgnoreKey(e)) return
-      controls.press(e.code)
-    }
-    const onKeyUp = (e: KeyboardEvent): void => controls.release(e.code)
-    const onBlur = (): void => controls.clear()
-
-    window.addEventListener('resize', onResize)
-    window.addEventListener('keydown', onKeyDown)
-    window.addEventListener('keyup', onKeyUp)
-    window.addEventListener('blur', onBlur)
-    canvas.addEventListener('webglcontextlost', onContextLost)
-    canvas.addEventListener('webglcontextrestored', onContextRestored)
-    canvas.addEventListener('pointerdown', onPointerDown)
-    canvas.addEventListener('pointermove', onPointerMove)
-    canvas.addEventListener('pointerup', finishDrag)
-    canvas.addEventListener('pointercancel', finishDrag)
-    canvas.addEventListener('wheel', onWheel, { passive: false })
-
     return () => {
       alive = false
       nudgePresenter.dispose()
-      loop.stop()
       clearInterval(hudTimer)
-      controls.clear()
       unsubscribe()
-      window.removeEventListener('resize', onResize)
-      window.removeEventListener('keydown', onKeyDown)
-      window.removeEventListener('keyup', onKeyUp)
-      window.removeEventListener('blur', onBlur)
-      canvas.removeEventListener('webglcontextlost', onContextLost)
-      canvas.removeEventListener('webglcontextrestored', onContextRestored)
-      canvas.removeEventListener('pointerdown', onPointerDown)
-      canvas.removeEventListener('pointermove', onPointerMove)
-      canvas.removeEventListener('pointerup', finishDrag)
-      canvas.removeEventListener('pointercancel', finishDrag)
-      canvas.removeEventListener('wheel', onWheel)
-      if (gate) disposeMarkers(gate)
-      handles.dispose()
+      surface.dispose()
       audioRef.current?.stop()
       audioRef.current = null
       audioCoachRef.current = false
