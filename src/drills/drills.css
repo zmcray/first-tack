@@ -25,6 +25,8 @@
 }
 .drill-live {
   margin-left: auto;
+  /* Instrument face (DESIGN.md): live numerals in B612 Mono, tabular-nums. */
+  font-family: 'B612 Mono', ui-monospace, monospace;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
   color: #ffd9a8;

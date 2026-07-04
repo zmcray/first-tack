@@ -114,6 +114,13 @@ body,
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
 }
 
+/* The live TWS numeral inside the wind label: instrument face, upright. */
+.hud-wind-speed {
+  font-family: 'B612 Mono', ui-monospace, monospace;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
 .hud-readouts {
   position: absolute;
   right: clamp(22px, 3vw, 44px);
@@ -139,9 +146,10 @@ body,
 }
 
 .hud-stat-value {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 500;
-  font-style: italic; /* hand-annotation feel from the mockup */
+  /* Instrument face (DESIGN.md): B612 Mono, tabular numerals — the cockpit
+   * display convention for every live number (HDG, kn). */
+  font-family: 'B612 Mono', ui-monospace, monospace;
+  font-weight: 400;
   font-size: clamp(20px, 2.1vw, 28px);
   color: #ea9a72; /* coral */
   font-variant-numeric: tabular-nums;
