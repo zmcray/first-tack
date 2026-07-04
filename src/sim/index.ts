@@ -6,47 +6,19 @@ import { sampleConditions, type ConditionSample, type ConditionsMode } from './c
 import { vmgUpwind } from './wind'
 import { msToKnots, toDeg } from './vec'
 
+// The public seam (MCR-480): createSimulator plus the domain vocabulary
+// consumers actually bind to — the shared types/vec math, the fixed-step
+// constants, and the point-of-sail classification. Physics internals
+// (foil, forces, wind resolution, telemetry construction) stay inside sim/.
 export * from './types'
 export * from './vec'
+export { initialState, FIXED_DT, type SimFrame } from './integrator'
 export {
-  apparentWind,
-  trueWindAngle,
-  vmgUpwind,
-  forwardVec,
-  starboardVec,
-  windVelocity,
-  boatVelocityWorld,
-  type RelativeWind,
-} from './wind'
-export {
-  flatPlate,
-  liftingFoil,
-  dynamicPressure,
-  SAIL_PROFILE,
-  KEEL_PROFILE,
-  type FoilProfile,
-  type FoilCoeffs,
-} from './foil'
-export {
-  sailForce,
-  keelForce,
-  netForces,
-  boomRender,
-  boomAngleForSheet,
-  MIN_WIND_FOR_LUFF,
-  type NetForces,
-} from './forces'
-export { step, computeFrame, initialState, FIXED_DT, type SimFrame } from './integrator'
-export { DEFAULT_PARAMS } from './params'
-export {
-  createTelemetry,
   pointOfSail,
   NO_GO_HALF_ANGLE_RAD,
   type SimEvent,
   type SimEventType,
-  type SimEventListener,
   type PointOfSail,
-  type TelemetryDetector,
 } from './telemetry'
 export { sampleConditions, type ConditionSample, type ConditionsMode } from './conditions'
 
@@ -68,6 +40,14 @@ export interface SimulatorOptions {
 
 export interface Simulator {
   readonly state: BoatState
+  /**
+   * The state BEFORE the most recent fixed step (equal to `state` until the
+   * first step runs). With `alpha()` this is the render layer's seam for
+   * fixed-timestep interpolation ("Fix Your Timestep"): draw
+   * `prev + alpha * (curr - prev)` so motion stays smooth on displays whose
+   * refresh rate is not a multiple of the 60 Hz physics rate (MCR-494).
+   */
+  readonly prevState: BoatState
   readonly controls: Controls
   readonly env: Environment
   readonly conditionsMode: ConditionsMode
@@ -81,6 +61,11 @@ export interface Simulator {
   tick(wallDtSeconds: number): void
   /** Advance exactly n fixed steps (headless/test convenience). */
   stepN(n: number): void
+  /**
+   * Fraction of a fixed step left in the accumulator after the last tick(),
+   * in [0, 1) — the blend factor for rendering between prevState and state.
+   */
+  alpha(): number
   onEvent(listener: SimEventListener): () => void
   /**
    * The last computed SimFrame ... the render layer's single source of truth
@@ -108,11 +93,13 @@ export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
   let baseEnv: Environment = { ...DEFAULT_ENV, ...options.env }
   let conditionsMode: ConditionsMode = options.conditionsMode ?? 'steady'
   let conditions = sampleConditions(conditionsMode, baseEnv, state.t)
+  let prevState = state // state before the most recent fixed step (render blend seam)
   let accumulator = 0
   let lastFrame: SimFrame | null = null
   const telemetry = createTelemetry()
 
   const advance = () => {
+    prevState = state
     conditions = sampleConditions(conditionsMode, baseEnv, state.t)
     // One frame drives the step, the telemetry, and the readouts: the
     // motion, the events, and the HUD can never disagree.
@@ -128,6 +115,9 @@ export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
   return {
     get state() {
       return state
+    },
+    get prevState() {
+      return prevState
     },
     get controls() {
       return controls
@@ -166,6 +156,9 @@ export const createSimulator = (options: SimulatorOptions = {}): Simulator => {
     },
     stepN(n) {
       for (let i = 0; i < n; i++) advance()
+    },
+    alpha() {
+      return accumulator / FIXED_DT
     },
     onEvent(listener) {
       return telemetry.subscribe(listener)

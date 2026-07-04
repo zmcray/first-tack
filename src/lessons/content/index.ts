@@ -10,12 +10,12 @@ import { lesson03 } from './lesson-03-points-of-sail'
  * `assertValidCourse` runs at module load, so an invalid lesson fails fast in
  * dev/test rather than rendering broken.
  *
- * COURSE_ID / COURSE_VERSION namespace the persisted progress store
- * (`first-tack:progress:${COURSE_ID}`). Bump COURSE_VERSION when lesson ids
- * change in a way that should reset/migrate progress.
+ * COURSE_ID / COURSE_VERSION live in `../courseMeta` (re-exported here) so
+ * entry-path modules can import them without pulling this barrel — and its
+ * load-time validation — into the free-sail chunk.
  */
-export const COURSE_ID = 'first-tack-v1'
-export const COURSE_VERSION = 1
+export { COURSE_ID, COURSE_VERSION } from '../courseMeta'
+import { COURSE_ID, COURSE_VERSION } from '../courseMeta'
 
 export const COURSE: Course = assertValidCourse({
   id: COURSE_ID,

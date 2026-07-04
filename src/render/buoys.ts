@@ -42,12 +42,17 @@ const BUOY_SPECS: readonly BuoySpec[] = [
   { position: [60, 0, -120], color: RENDER_PARAMS.palette.buoyOrange, name: 'buoy-mark' },
 ]
 
-const makeBuoy = (spec: BuoySpec): Group => {
-  const buoy = new Group()
-  buoy.name = spec.name
+/**
+ * One navigation mark: a float cylinder straddling the waterline plus a cone
+ * topmark above it. The single source of mark geometry — used by the fixed
+ * demo-course buoys here AND the drill gate marks (`render/gateMarkers.ts`),
+ * so a visual retune of buoys can never silently miss the gates.
+ */
+export const makeMark = (color: number): Group => {
+  const mark = new Group()
 
   const material = new MeshStandardMaterial({
-    color: spec.color,
+    color,
     roughness: 0.55,
     metalness: 0.1,
   })
@@ -66,8 +71,15 @@ const makeBuoy = (spec: BuoySpec): Group => {
   )
   topmark.position.y = float.position.y + FLOAT_HEIGHT / 2 + TOPMARK_HEIGHT / 2
 
-  buoy.add(float)
-  buoy.add(topmark)
+  mark.add(float)
+  mark.add(topmark)
+
+  return mark
+}
+
+const makeBuoy = (spec: BuoySpec): Group => {
+  const buoy = makeMark(spec.color)
+  buoy.name = spec.name
 
   const [x, y, z] = spec.position
   buoy.position.set(x, y, z)
