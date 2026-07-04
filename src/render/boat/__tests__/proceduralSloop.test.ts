@@ -22,6 +22,7 @@ describe('createProceduralSloop', () => {
     expect(rig.boom).toBeDefined()
     expect(rig.jib).toBeDefined()
     expect(rig.rudder).toBeDefined()
+    expect(rig.mastheadMount).toBeDefined()
   })
 
   it('satisfies the rig contract (validateRig passes, nothing missing)', () => {
@@ -48,6 +49,7 @@ describe('createProceduralSloop', () => {
     expect(rig.heel.getObjectByName('rudder')).toBeTruthy()
     expect(rig.heel.getObjectByName('hull')).toBeTruthy()
     expect(rig.heel.getObjectByName('mast')).toBeTruthy()
+    expect(rig.heel.getObjectByName('mastheadMount')).toBeTruthy()
   })
 
   it('positions pivots so the geometry reads correctly (aft/forward/above)', () => {

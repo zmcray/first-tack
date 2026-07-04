@@ -14,6 +14,7 @@ import type { Group, Object3D } from 'three'
  *        └─ heel (Group)                 renderer sets rotation.z (heel/roll)
  *            ├─ hull                      (+ deck, keel)
  *            ├─ mast
+ *            ├─ mastheadMount             world-space wind/camera attachment reference
  *            ├─ boom (pivot)             renderer sets rotation.y (main sheeted in/out)
  *            │   └─ mainsail
  *            ├─ jib (pivot)              renderer sets rotation.y
@@ -24,7 +25,7 @@ import type { Group, Object3D } from 'three'
  */
 
 /** The named nodes any boat model must expose somewhere under its root. */
-export const RIG_NODE_NAMES = ['hull', 'mast', 'boom', 'jib', 'rudder'] as const
+export const RIG_NODE_NAMES = ['hull', 'mast', 'mastheadMount', 'boom', 'jib', 'rudder'] as const
 
 /** The live handles the renderer touches each frame. */
 export interface BoatRig {
@@ -34,6 +35,8 @@ export interface BoatRig {
   yaw: Group
   /** Child of yaw; renderer sets rotation.z (heel/roll). */
   heel: Group
+  /** Attachment reference at the masthead for future wind/camera cues. */
+  mastheadMount: Object3D
   /** Main boom pivot (descendant of heel); rotation.y swings the main. */
   boom: Object3D
   /** Jib clew pivot (descendant of heel); rotation.y swings the jib. */
