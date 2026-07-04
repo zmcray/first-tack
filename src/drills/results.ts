@@ -1,3 +1,5 @@
+import { createPersistedStore } from '../app/persistedStore'
+import type { PersistedStoreEnv } from '../app/persistedStore'
 import type { DrillId, DrillResult } from './schema'
 
 /**
@@ -15,16 +17,9 @@ export const DRILLS_VERSION = 1
 /** Most-recent attempts kept per drill — bounds localStorage so heavy retrying can't blow quota. */
 export const RESULTS_PER_DRILL = 50
 
-export interface StorageLike {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-  removeItem(key: string): void
-}
+export type { StorageLike } from '../app/persistedStore'
 
-export interface DrillResultsEnv {
-  storage?: StorageLike
-  now?: () => number
-}
+export type DrillResultsEnv = PersistedStoreEnv
 
 export interface DrillResults {
   readonly version: number
@@ -64,24 +59,50 @@ export function storageKey(courseId: string): string {
   return `first-tack:drills:${courseId}`
 }
 
-function resolveStorage(env?: DrillResultsEnv): StorageLike | null {
-  if (env?.storage) return env.storage
-  if (typeof window !== 'undefined' && window.localStorage) return window.localStorage
-  return null
-}
-
 function isWellFormed(parsed: unknown, courseId: string): boolean {
   if (typeof parsed !== 'object' || parsed === null) return false
   const p = parsed as Record<string, unknown>
-  return p.version === DRILLS_VERSION && p.courseId === courseId && typeof p.drills === 'object' && p.drills !== null
+  return p.courseId === courseId && typeof p.drills === 'object' && p.drills !== null
 }
 
-function backup(storage: StorageLike, courseId: string, raw: string, at: number): void {
-  try {
-    storage.setItem(`${storageKey(courseId)}:backup:${at}`, raw)
-  } catch {
-    // A failed backup write (quota) must not throw out of a load.
+// --- Deep validation (MCR-465): the envelope check trusts inner records, but a
+// non-array drill entry (or a junk element inside one) would throw inside the
+// reducer's `prev.some(...)`. Drop individually malformed records on load
+// (never nuke the healthy rest of the store).
+
+function isValidResult(r: unknown): r is DrillResult {
+  if (typeof r !== 'object' || r === null) return false
+  const o = r as Record<string, unknown>
+  return (
+    typeof o.attemptId === 'string' &&
+    typeof o.drillId === 'string' &&
+    typeof o.passed === 'boolean' &&
+    typeof o.at === 'number'
+  )
+}
+
+/** Keep only drill lists (and entries) the reducer can safely dereference. */
+function sanitizeDrillResults(d: DrillResults): DrillResults {
+  const drills: Record<DrillId, readonly DrillResult[]> = {}
+  for (const [drillId, list] of Object.entries(d.drills as Record<string, unknown>)) {
+    if (!Array.isArray(list)) continue
+    drills[drillId] = list.filter(isValidResult)
   }
+  return { ...d, drills }
+}
+
+/** The shared machinery bound to this store's key/version/envelope (MCR-467). */
+function drillResultsStore(courseId: string, env?: DrillResultsEnv) {
+  return createPersistedStore<DrillResults>(
+    {
+      key: storageKey(courseId),
+      version: DRILLS_VERSION,
+      empty: () => emptyDrillResults(courseId),
+      isWellFormed: (parsed) => isWellFormed(parsed, courseId),
+      sanitize: sanitizeDrillResults,
+    },
+    env,
+  )
 }
 
 /**
@@ -90,32 +111,7 @@ function backup(storage: StorageLike, courseId: string, raw: string, at: number)
  * the raw payload, then start fresh.
  */
 export function loadDrillResults(courseId: string, env?: DrillResultsEnv): DrillResults {
-  const storage = resolveStorage(env)
-  if (!storage) return emptyDrillResults(courseId)
-  const now = env?.now ?? Date.now
-  const key = storageKey(courseId)
-
-  let raw: string | null
-  try {
-    raw = storage.getItem(key)
-  } catch {
-    return emptyDrillResults(courseId)
-  }
-  if (raw === null) return emptyDrillResults(courseId)
-
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    backup(storage, courseId, raw, now())
-    return emptyDrillResults(courseId)
-  }
-
-  if (!isWellFormed(parsed, courseId)) {
-    backup(storage, courseId, raw, now())
-    return emptyDrillResults(courseId)
-  }
-  return parsed as DrillResults
+  return drillResultsStore(courseId, env).load()
 }
 
 function mergeResults(
@@ -142,13 +138,8 @@ export function mergeDrillResultsForSave(persisted: DrillResults, incoming: Dril
 
 /** Persist results. SSR/quota-safe: signals via the return value, never throws. */
 export function saveDrillResults(results: DrillResults, env?: DrillResultsEnv): { ok: boolean } {
-  const storage = resolveStorage(env)
-  if (!storage) return { ok: false }
-  const merged = mergeDrillResultsForSave(loadDrillResults(results.courseId, env), results)
-  try {
-    storage.setItem(storageKey(results.courseId), JSON.stringify(merged))
-    return { ok: true }
-  } catch {
-    return { ok: false }
-  }
+  const store = drillResultsStore(results.courseId, env)
+  // Cross-tab write safety (MCR-239): merge with the currently persisted
+  // envelope before writing, deduping by attemptId under the per-drill cap.
+  return store.save(mergeDrillResultsForSave(store.load(), results))
 }

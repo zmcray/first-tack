@@ -1,5 +1,21 @@
 import type { Drill, GapCode } from './schema'
 
+/** Sim default wind when a scenario doesn't override it (sim/index.ts DEFAULT_ENV). */
+const DEFAULT_WIND_MS = 6
+const KNOTS_PER_MS = 1.9438444924406046
+
+/** Log-entry date line, e.g. "4 Jul 2026". */
+export const logDateLine = (at = new Date()): string =>
+  at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** Conditions line in the instrument voice, e.g. "Wind 12 kn from 045°". */
+export const logConditionsLine = (drill: Drill): string => {
+  const windMs = drill.scenario.env?.windSpeedMs ?? DEFAULT_WIND_MS
+  const fromRad = drill.scenario.env?.windFromRad ?? 0
+  const fromDeg = ((Math.round((fromRad * 180) / Math.PI) % 360) + 360) % 360
+  return `Wind ${Math.round(windMs * KNOTS_PER_MS)} kn from ${String(fromDeg).padStart(3, '0')}°`
+}
+
 /** Human-readable name for each gap, shown as the "gap" line of the debrief. */
 const GAP_LABEL: Record<GapCode, string> = {
   'timed-out': 'Ran out of time',
@@ -34,6 +50,10 @@ export function DrillDebrief({
   return (
     <div className="drill-overlay">
       <div className="drill-card drill-debrief">
+        {/* Logbook-entry header: date line + conditions in B612 Mono. */}
+        <p className="drill-log-date">{logDateLine()}</p>
+        <p className="drill-log-conditions">{logConditionsLine(drill)}</p>
+
         <span className={`drill-stamp ${outcome.passed ? 'is-pass' : 'is-fail'}`}>
           {outcome.passed ? 'Passed' : 'Not yet'}
         </span>
@@ -44,7 +64,7 @@ export function DrillDebrief({
         </p>
 
         {!outcome.passed && outcome.gap ? (
-          <p className="drill-debrief-line">
+          <p className="drill-debrief-line is-gap">
             <span className="drill-debrief-label">Gap</span>
             {GAP_LABEL[outcome.gap]}
           </p>

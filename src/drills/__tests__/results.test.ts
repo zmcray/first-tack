@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   drillResultsReducer,
+  DRILLS_VERSION,
   emptyDrillResults,
   loadDrillResults,
   RESULTS_PER_DRILL,
@@ -167,5 +168,29 @@ describe('loadDrillResults / saveDrillResults', () => {
     expect(kept).toHaveLength(RESULTS_PER_DRILL)
     expect(kept[0].attemptId).toBe('a5')
     expect(kept[kept.length - 1].attemptId).toBe('b4')
+  })
+})
+
+describe('deep validation of persisted records (MCR-465)', () => {
+  const envelope = (drills: Record<string, unknown>) =>
+    JSON.stringify({ version: DRILLS_VERSION, courseId: COURSE, drills })
+
+  it('drops a non-array drill entry on load — reducer survives recording into it', () => {
+    const { storage } = fakeStorage()
+    storage.setItem(storageKey(COURSE), envelope({ 'd-bad': {}, 'd-ok': [result({ drillId: 'd-ok' })] }))
+    const loaded = loadDrillResults(COURSE, { storage })
+    expect(loaded.drills['d-bad']).toBeUndefined()
+    expect(loaded.drills['d-ok']).toHaveLength(1)
+    // The probe: prev.some(r => r.attemptId …) — must not throw post-load.
+    expect(() =>
+      drillResultsReducer(loaded, { type: 'recordResult', result: result({ drillId: 'd-bad' }) }),
+    ).not.toThrow()
+  })
+
+  it('drops malformed entries inside a drill list (null / missing attemptId)', () => {
+    const { storage } = fakeStorage()
+    storage.setItem(storageKey(COURSE), envelope({ 'd-x': [null, { passed: true }, result()] }))
+    const loaded = loadDrillResults(COURSE, { storage })
+    expect(loaded.drills['d-x']).toEqual([result()])
   })
 })
