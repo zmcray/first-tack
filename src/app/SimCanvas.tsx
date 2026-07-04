@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { pointOfSail, type BoatState } from '../sim'
+import { pointOfSail, type BoatState, type ConditionsMode } from '../sim'
 import type { SimFrame } from '../sim/integrator'
 import { createSeededSimulator } from '../render/seedSimulator'
 import { createControls } from '../render/controls'
@@ -14,7 +14,8 @@ import { CoachNudge } from '../review/CoachNudge'
 import { Onboarding } from '../onboarding/Onboarding'
 import { deriveControlUnlocks, isControlActionUnlocked } from './controlUnlocks'
 import { Hud, type HudModel } from './Hud'
-import { toggleWindLayer } from './windToggles'
+import { createPolarOverlayModel } from './polarOverlay'
+import { applyWindLayers, toggleWindLayer } from './windToggles'
 
 /**
  * The React component that owns the free-sail Three.js surface. The hardened
@@ -45,8 +46,11 @@ export function SimCanvas({
   // (reassigned on a context-restore rebuild), layersRef holds the latest state
   // so a rebuild can restore the user's toggles instead of snapping to defaults.
   const [windLayers, setWindLayers] = useState<Record<WindLayer, boolean>>(DEFAULT_WIND_LAYERS)
+  const [conditionsMode, setConditionsMode] = useState<ConditionsMode>('steady')
   const vizRef = useRef<WindVizHandles | null>(null)
   const layersRef = useRef(windLayers)
+  const conditionsModeRef = useRef<ConditionsMode>(conditionsMode)
+  const applyConditionsModeRef = useRef<(mode: ConditionsMode) => void>(() => {})
 
   // Relaunch is wired imperatively inside the effect (it reseeds the sim + the
   // scene); this ref lets the HUD button trigger it. A no-op until the effect
@@ -63,6 +67,13 @@ export function SimCanvas({
     layersRef.current = next
     vizRef.current?.setLayer(layer, next[layer])
     setWindLayers(next)
+  }, [])
+
+  const toggleConditions = useCallback(() => {
+    const next: ConditionsMode = conditionsModeRef.current === 'steady' ? 'varied' : 'steady'
+    conditionsModeRef.current = next
+    applyConditionsModeRef.current(next)
+    setConditionsMode(next)
   }, [])
 
   useEffect(() => {
@@ -102,7 +113,7 @@ export function SimCanvas({
     // `let` (not const) so Relaunch can swap in a fresh seeded sim; every closure
     // below (HUD poll, poseNow, key handlers) reads the binding, so they all see
     // the new sim after a relaunch.
-    let sim = createSeededSimulator(onStep)
+    let sim = createSeededSimulator(onStep, conditionsModeRef.current)
     // The ~8s beam-reach pre-roll fed onStep; discard any dwell it accumulated so the
     // first LIVE frame re-seeds lastT cleanly (no carry into the player's first seconds).
     classifier = initialClassifier()
@@ -126,13 +137,24 @@ export function SimCanvas({
         twsKn: r.twsKn,
         twaDeg: r.twaDeg,
         rudder: sim.controls.rudder,
+        polar: createPolarOverlayModel({
+          speedKn: r.speedKn,
+          twaDeg: r.twaDeg,
+          twsKn: r.twsKn,
+        }),
         // Main + jib are locked together (SHEETS_LOCKED); show one SAILS gauge
         // off the main sheet (the jib tracks it).
         sailEasePct: (1 - sim.controls.mainSheet) * 100,
+        conditionsMode: sim.conditionsMode,
+        chopPct: sim.conditions.chop * 100,
       })
     }
     pushHud()
     const hudTimer = window.setInterval(pushHud, HUD_INTERVAL_MS)
+    applyConditionsModeRef.current = (mode: ConditionsMode) => {
+      sim.setConditionsMode(mode)
+      pushHud()
+    }
 
     // The shared shell (render/simSurface.ts) owns createScene/createLoop, the
     // camera seed pose, the context-loss rebuild, and all pointer/wheel/key/blur
@@ -147,9 +169,7 @@ export function SimCanvas({
       // context-restore rebuild).
       decorate: (handles) => {
         vizRef.current = handles.windViz
-        for (const layer of Object.keys(layersRef.current) as WindLayer[]) {
-          handles.windViz.setLayer(layer, layersRef.current[layer])
-        }
+        applyWindLayers(handles.windViz, layersRef.current)
       },
       onKeyDown: (e) => {
         if (e.code === 'KeyR') {
@@ -171,7 +191,7 @@ export function SimCanvas({
       // later keyup is a harmless no-op on the new handle) — the player re-presses
       // to resume steering.
       controls.clear()
-      sim = createSeededSimulator(onStep)
+      sim = createSeededSimulator(onStep, conditionsModeRef.current)
       classifier = initialClassifier() // reset AFTER pre-roll; throttle/session cap persists
       controls = createControls(sim, { isActionUnlocked })
       surface.rebuild()
@@ -184,6 +204,7 @@ export function SimCanvas({
       clearInterval(hudTimer)
       surface.dispose()
       vizRef.current = null // the windViz is disposed; don't toggle a dead scene
+      applyConditionsModeRef.current = () => {}
       relaunchRef.current = () => {} // a stray HUD click after unmount is a no-op
     }
   }, [controlUnlocks])
@@ -196,6 +217,7 @@ export function SimCanvas({
           model={hud}
           windLayers={windLayers}
           onToggleLayer={toggleLayer}
+          onToggleConditions={toggleConditions}
           onRelaunch={onRelaunch}
           onOpenLessons={onOpenLessons}
           onOpenDrills={onOpenDrills}

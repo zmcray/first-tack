@@ -167,9 +167,9 @@ export const lesson03: Lesson = {
       kind: 'drill',
       id: 'l3-drill-ladder',
       drill: {
-        id: 'l3-drill-points-of-sail-ladder',
-        subSkill: 'points-of-sail-ladder',
-        label: <span>Sail the ladder — pause at every point of sail</span>,
+        id: 'd-hold-close-haul',
+        subSkill: 'hold-close-hauled',
+        label: <span>Practice holding a close-hauled course</span>,
       },
     },
   ],

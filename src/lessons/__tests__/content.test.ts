@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { resolveDrill } from '../../drills/content'
 import { NO_GO_HALF_ANGLE_RAD, pointOfSail } from '../../sim'
 import { validateCourse } from '../validate'
 import { COURSE } from '../content'
@@ -35,6 +36,15 @@ describe('shipped COURSE', () => {
     expect(COURSE.lessons.length).toBeGreaterThanOrEqual(3)
     expect(COURSE.lessons.find((l) => l.order === 2)).toBeDefined()
     expect(COURSE.lessons.find((l) => l.order === 3)).toBeDefined()
+  })
+
+  it('routes the lesson 3 drill CTA to the shipped close-hauled drill', () => {
+    const l3 = COURSE.lessons.find((l) => l.order === 3)
+    const drillBlock = l3?.blocks.find((b) => b.kind === 'drill')
+
+    expect(drillBlock?.kind).toBe('drill')
+    if (drillBlock?.kind !== 'drill') return
+    expect(resolveDrill(drillBlock.drill)?.id).toBe('d-hold-close-haul')
   })
 })
 

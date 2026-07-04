@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { JIBE, MANEUVERS, stepFrame, TACK } from '../maneuvers'
+import { frameProgress, JIBE, MANEUVERS, scrubFrame, stepFrame, TACK } from '../maneuvers'
 
 describe('stepFrame', () => {
   it('advances and retreats within bounds', () => {
@@ -13,6 +13,31 @@ describe('stepFrame', () => {
   it('clamps an out-of-range jump', () => {
     expect(stepFrame(99, 0, 5)).toBe(4)
     expect(stepFrame(-99, 0, 5)).toBe(0)
+  })
+})
+
+describe('scrubFrame', () => {
+  it('maps a range value into a bounded integer frame index', () => {
+    expect(scrubFrame('0', 5)).toBe(0)
+    expect(scrubFrame('2', 5)).toBe(2)
+    expect(scrubFrame('999', 5)).toBe(4)
+    expect(scrubFrame('-4', 5)).toBe(0)
+  })
+
+  it('falls back to the first frame for invalid range values', () => {
+    expect(scrubFrame('not-a-number', 5)).toBe(0)
+  })
+})
+
+describe('frameProgress', () => {
+  it('normalizes the current frame into 0..1 progress', () => {
+    expect(frameProgress(0, 5)).toBe(0)
+    expect(frameProgress(2, 5)).toBe(0.5)
+    expect(frameProgress(4, 5)).toBe(1)
+  })
+
+  it('handles a single-frame sequence without dividing by zero', () => {
+    expect(frameProgress(0, 1)).toBe(0)
   })
 })
 
