@@ -1,18 +1,20 @@
 import { lazy, startTransition, Suspense, useEffect, useState } from 'react'
-import { parseView, viewToSearch, type View } from '../lessons/modeParam'
+import { parseLessonId, parseView, viewToSearch, type View, type ViewSearchOptions } from '../lessons/modeParam'
 import { tutorFromEnv } from '../lessons/claudeTutor'
 import type { DrillRef } from '../lessons/schema'
 import { SimCanvas } from './SimCanvas'
+import { SurfaceErrorBoundary } from './SurfaceErrorBoundary'
 
 /**
  * Top-level view switch: Free-Sail (the default landing, per the PRD), Lessons, or
  * Drills. The Lessons and Drills surfaces are lazy-loaded so their bundles and CSS
- * code-split out of the Free-Sail/3D path. View is synced to `?view` for
- * reload-survival (not deep-linking).
+ * code-split out of the Free-Sail/3D path. View is synced to `?view`, and
+ * lessons may carry `?lesson=<id>` for reload-safe deep links.
  */
 export function AppShell() {
   const [view, setView] = useState<View>(() => parseView(window.location.search))
   const [tutor] = useState(() => tutorFromEnv())
+  const [lessonRouteId, setLessonRouteId] = useState<string | null>(() => parseLessonId(window.location.search))
   // Which drill a lesson→drill launch targets (null = open the catalog).
   const [pendingDrillRef, setPendingDrillRef] = useState<DrillRef | null>(null)
 
@@ -20,21 +22,26 @@ export function AppShell() {
     const onPop = () => {
       const next = parseView(window.location.search)
       if (next !== 'drills') setPendingDrillRef(null) // don't reopen a stale drill on a later ?view=drills
+      setLessonRouteId(next === 'lessons' ? parseLessonId(window.location.search) : null)
       setView(next)
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  const go = (next: View) => {
-    const search = viewToSearch(next)
+  const go = (next: View, options: ViewSearchOptions = {}) => {
+    const search = viewToSearch(next, options)
     try {
       window.history.pushState(null, '', search === '' ? window.location.pathname : search)
     } catch {
       setView(parseView(window.location.search))
+      setLessonRouteId(parseLessonId(window.location.search))
       return
     }
-    startTransition(() => setView(next))
+    startTransition(() => {
+      setLessonRouteId(next === 'lessons' ? (options.lessonId ?? null) : null)
+      setView(next)
+    })
   }
 
   const openDrills = (ref: DrillRef | null) => {
@@ -43,22 +50,33 @@ export function AppShell() {
   }
 
   // Hand the raw DrillRef to the lazy drills chunk — resolving it there keeps
-  // drill content (resolveDrill + definitions) out of the free-sail entry chunk.
+  // drill content (resolveDrill + definitions) out of the free-sail entry chunk;
+  // DrillCatalog also applies the progress-based unlock gate (MCR-178) there.
   const launchDrill = (ref: DrillRef) => openDrills(ref)
 
   if (view === 'lessons') {
     return (
-      <Suspense fallback={null}>
-        <LessonView onExit={() => go('free-sail')} onLaunchDrill={launchDrill} tutor={tutor} />
-      </Suspense>
+      <SurfaceErrorBoundary surface="Lessons" onExit={() => go('free-sail')}>
+        <Suspense fallback={null}>
+          <LessonView
+            lessonId={lessonRouteId}
+            onLessonChange={(lessonId) => go('lessons', { lessonId })}
+            onExit={() => go('free-sail')}
+            onLaunchDrill={launchDrill}
+            tutor={tutor}
+          />
+        </Suspense>
+      </SurfaceErrorBoundary>
     )
   }
 
   if (view === 'drills') {
     return (
-      <Suspense fallback={null}>
-        <DrillView onExit={() => go('free-sail')} initialDrillRef={pendingDrillRef ?? undefined} />
-      </Suspense>
+      <SurfaceErrorBoundary surface="Drills" onExit={() => go('free-sail')}>
+        <Suspense fallback={null}>
+          <DrillView onExit={() => go('free-sail')} initialDrillRef={pendingDrillRef ?? undefined} />
+        </Suspense>
+      </SurfaceErrorBoundary>
     )
   }
 
