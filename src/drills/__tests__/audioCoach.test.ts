@@ -129,10 +129,9 @@ describe('audio coach cue stream (MCR-462 regression)', () => {
     let now = 0
     const { coach, spoken } = fakeCoach(() => now)
     let evalState = initialDrillEval()
-    let t = 0
     for (let tick = 0; tick < 250; tick += 1) {
       now = tick * 120
-      t = now / 1000
+      const t = now / 1000
       const band: PointOfSail = t < 10 ? 'beam-reach' : 'close-hauled'
       evalState = drillEvalReducer(holdBandSpec, holdSample(t, band), evalState)
       coach.speak(cueForEval(holdBandSpec, evalState))
