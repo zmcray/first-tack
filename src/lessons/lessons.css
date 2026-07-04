@@ -82,6 +82,125 @@
   padding: 16px 32px 64px;
   max-width: 1080px;
 }
+.lessons-progress-map {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 22px 32px 10px;
+  border-bottom: 1px solid rgba(28, 36, 34, 0.12);
+}
+.lessons-progress-map-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 12px;
+  font-family: 'B612', sans-serif;
+}
+.lessons-progress-map-head h2 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.lessons-progress-map-head span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.lessons-progress-rows,
+.lessons-skill-map {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lessons-progress-rows {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.lessons-progress-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+}
+.lessons-progress-step {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(28, 36, 34, 0.22);
+  border-radius: 50%;
+  color: var(--teak);
+  font-family: 'B612', sans-serif;
+  font-size: 12px;
+}
+.lessons-progress-row.is-complete .lessons-progress-step {
+  background: var(--teak);
+  color: var(--sailcloth);
+  border-color: var(--teak);
+}
+.lessons-progress-main {
+  min-width: 0;
+}
+.lessons-progress-title,
+.lessons-progress-meta {
+  display: block;
+}
+.lessons-progress-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.lessons-progress-meta {
+  color: var(--muted);
+  font-family: 'B612', sans-serif;
+  font-size: 11px;
+}
+.lessons-progress-bar {
+  grid-column: 2;
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  background: rgba(28, 36, 34, 0.12);
+}
+.lessons-progress-bar span {
+  display: block;
+  height: 100%;
+  background: var(--bronze);
+}
+.lessons-skill-map {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.lessons-skill {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  border: 1px solid rgba(28, 36, 34, 0.16);
+  padding: 5px 8px;
+  font-family: 'B612', sans-serif;
+  font-size: 11px;
+}
+.lessons-skill span {
+  color: var(--muted);
+}
+.lessons-skill strong {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.lessons-skill.is-apprentice strong {
+  color: var(--port);
+}
+.lessons-skill.is-guru strong {
+  color: var(--teak);
+}
+.lessons-skill.is-master strong {
+  color: var(--starboard);
+}
 .lessons-toc li {
   border-bottom: 1px solid rgba(28, 36, 34, 0.12);
 }
@@ -460,6 +579,9 @@
 }
 
 @media (max-width: 900px) {
+  .lessons-progress-rows {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .lesson-prose.has-margin {
     grid-template-columns: minmax(0, 1fr);
   }

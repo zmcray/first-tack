@@ -48,7 +48,8 @@ export function AppShell() {
   }
 
   // Hand the raw DrillRef to the lazy drills chunk — resolving it there keeps
-  // drill content (resolveDrill + definitions) out of the free-sail entry chunk.
+  // drill content (resolveDrill + definitions) out of the free-sail entry chunk;
+  // DrillCatalog also applies the progress-based unlock gate (MCR-178) there.
   const launchDrill = (ref: DrillRef) => openDrills(ref)
 
   if (view === 'lessons') {
