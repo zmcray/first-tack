@@ -20,7 +20,13 @@ export interface StorageLike {
   getItem(key: string): string | null
   setItem(key: string, value: string): void
   removeItem?(key: string): void
+  /** Optional enumeration (real localStorage has these); enables backup pruning. */
+  key?(index: number): string | null
+  readonly length?: number
 }
+
+/** Quota hygiene (MCR-240 follow-up): keep only the newest N backup payloads per key. */
+const MAX_BACKUPS = 3
 
 /**
  * Injected environment. Defaults: `window.localStorage` (guarded by a
@@ -88,10 +94,30 @@ export function createPersistedStore<T>(config: PersistedStoreConfig<T>, env?: P
     if (!storage) return config.empty()
     const now = resolveNow(env)
 
+    /** Drop all but the newest MAX_BACKUPS backup keys. Needs an enumerable storage. */
+    const pruneBackups = (): void => {
+      if (typeof storage.length !== 'number' || typeof storage.key !== 'function' || !storage.removeItem) return
+      const prefix = `${config.key}:backup:`
+      try {
+        const keys: string[] = []
+        for (let i = 0; i < storage.length; i++) {
+          const k = storage.key(i)
+          if (k?.startsWith(prefix)) keys.push(k)
+        }
+        keys
+          .sort((a, b) => Number(a.slice(prefix.length)) - Number(b.slice(prefix.length)))
+          .slice(0, Math.max(0, keys.length - MAX_BACKUPS))
+          .forEach((k) => storage.removeItem?.(k))
+      } catch {
+        // Backup pruning is quota hygiene only; a broken storage must not make load throw.
+      }
+    }
+
     /** Persist the raw payload under a timestamped backup key before discarding it. */
     const backup = (raw: string): void => {
       try {
         storage.setItem(`${config.key}:backup:${now()}`, raw)
+        pruneBackups()
       } catch {
         // A failed backup write (e.g. quota) must not throw out of a load.
       }

@@ -13,7 +13,7 @@ import { CoachNudge } from '../review/CoachNudge'
 import { Onboarding } from '../onboarding/Onboarding'
 import { Hud, type HudModel } from './Hud'
 import { createPolarOverlayModel } from './polarOverlay'
-import { toggleWindLayer } from './windToggles'
+import { applyWindLayers, toggleWindLayer } from './windToggles'
 
 /**
  * The React component that owns the free-sail Three.js surface. The hardened
@@ -148,9 +148,7 @@ export function SimCanvas({
       // context-restore rebuild).
       decorate: (handles) => {
         vizRef.current = handles.windViz
-        for (const layer of Object.keys(layersRef.current) as WindLayer[]) {
-          handles.windViz.setLayer(layer, layersRef.current[layer])
-        }
+        applyWindLayers(handles.windViz, layersRef.current)
       },
       onKeyDown: (e) => {
         if (e.code === 'KeyR') {
