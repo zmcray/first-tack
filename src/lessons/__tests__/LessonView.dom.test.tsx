@@ -1,12 +1,26 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url":"http://localhost/"}
 
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import LessonView from '../LessonView'
 import { COURSE_ID } from '../content'
 import { storageKey } from '../progress'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+function Harness() {
+  const [lessonId, setLessonId] = useState<string | null>(null)
+  return (
+    <LessonView
+      lessonId={lessonId}
+      onLessonChange={setLessonId}
+      onExit={() => {}}
+      onLaunchDrill={() => {}}
+    />
+  )
+}
 
 function textOf(node: Element): string {
   return node.textContent?.replace(/\s+/g, ' ').trim() ?? ''
@@ -74,7 +88,7 @@ describe('LessonView DOM wiring', () => {
     document.body.append(host)
     root = createRoot(host)
     await act(async () => {
-      root.render(<LessonView onExit={() => {}} onLaunchDrill={() => {}} />)
+      root.render(<Harness />)
     })
   })
 

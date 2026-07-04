@@ -9,6 +9,7 @@
  */
 
 import type { WindLayer } from '../render/windViz'
+import type { ConditionsMode } from '../sim'
 import { tillerAngleDeg } from './hudFormat'
 import type { PolarOverlayModel } from './polarOverlay'
 import { POLAR_VIEWBOX } from './polarOverlay'
@@ -27,6 +28,8 @@ export interface HudModel {
   /** Sheet ease, 0 (sheeted hard) .. 100 (fully eased). Main + jib move as one
    *  for now (SHEETS_LOCKED), so the HUD shows a single SAILS gauge. */
   readonly sailEasePct: number
+  readonly conditionsMode: ConditionsMode
+  readonly chopPct: number
 }
 
 /** Compass heading as a zero-padded 3-digit string, e.g. 42 -> "042". */
@@ -39,6 +42,7 @@ export function Hud({
   model,
   windLayers,
   onToggleLayer,
+  onToggleConditions,
   onRelaunch,
   onOpenLessons,
   onOpenDrills,
@@ -46,6 +50,7 @@ export function Hud({
   model: HudModel
   windLayers: Record<WindLayer, boolean>
   onToggleLayer: (layer: WindLayer) => void
+  onToggleConditions: () => void
   onRelaunch: () => void
   onOpenLessons: () => void
   onOpenDrills: () => void
@@ -99,6 +104,14 @@ export function Hud({
             {label}
           </button>
         ))}
+        <button
+          type="button"
+          className={`hud-toggle hud-toggle-conditions${model.conditionsMode === 'varied' ? ' is-on' : ''}`}
+          aria-pressed={model.conditionsMode === 'varied'}
+          onClick={onToggleConditions}
+        >
+          {model.conditionsMode === 'varied' ? `Varied · ${Math.round(model.chopPct)}% chop` : 'Steady conditions'}
+        </button>
       </div>
 
       <div className="hud-wind">
