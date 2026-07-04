@@ -13,10 +13,9 @@ import {
   type DrillEvalState,
   type DrillSample,
 } from './evaluator'
-import { DRILLS_COURSE_ID } from './content'
 import { drillResultsReducer, loadDrillResults, saveDrillResults } from './results'
 import type { Drill, DrillResult, GapCode } from './schema'
-import { COURSE_ID } from '../lessons/content'
+import { COURSE_ID } from '../lessons/courseMeta'
 import { classifierReducer, initialClassifier } from '../review/classifier'
 import { createNudgePresenter, type CoachingNudge } from '../review/coach'
 import { createReviewFeed } from '../review/feed'
@@ -159,7 +158,7 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
         attemptId,
         at: Date.now(),
       }
-      const next = drillResultsReducer(loadDrillResults(DRILLS_COURSE_ID), { type: 'recordResult', result })
+      const next = drillResultsReducer(loadDrillResults(COURSE_ID), { type: 'recordResult', result })
       saveDrillResults(next)
       reviewFeed.recordDrillResult(result) // closed loop: a failed drill becomes a review-card candidate
       audioRef.current?.stop() // latest-wins: flush any queued phase cues so the verdict speaks now

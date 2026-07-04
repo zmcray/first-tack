@@ -10,8 +10,6 @@ import { assertValidDrills } from './validate'
  * id matches the lessons course so a learner's drills + lessons share a namespace.
  */
 
-export const DRILLS_COURSE_ID = 'first-tack-v1'
-
 /** Hold the close-hauled groove without pinching into the no-go zone. */
 const holdCloseHaul: Drill = {
   id: 'd-hold-close-haul',
