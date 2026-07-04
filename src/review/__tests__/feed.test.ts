@@ -77,6 +77,29 @@ describe('createReviewFeed', () => {
     expect(card.incidents.map((i) => i.at)).toEqual([1000, 2000])
   })
 
+  it('does not collide sim incident ids across runs (MCR-487): same episodeStartT in two sessions both count', () => {
+    const { storage } = fakeStorage()
+    // Session 1: pinching episode starting at sim t=10.
+    const feed1 = createReviewFeed({ courseId: COURSE, env: { storage, now: () => 1000 } })
+    feed1.recordSimMistake(pinching(10))
+    // Session 2 (new feed = new run, sim clock restarted): a DIFFERENT mistake that
+    // happens to share the same sim-time episode start must NOT be dropped as a dup.
+    const feed2 = createReviewFeed({ courseId: COURSE, env: { storage, now: () => 2000 } })
+    feed2.recordSimMistake(pinching(10))
+
+    const card = loadReviewCards(COURSE, { storage }).cards['sim:pinching']
+    expect(card.occurrences).toBe(2)
+    expect(card.incidents.map((i) => i.at)).toEqual([1000, 2000])
+  })
+
+  it('within one run, the same episode is still a no-op across repeated feeds of the same mistake', () => {
+    const { storage } = fakeStorage()
+    const feed = createReviewFeed({ courseId: COURSE, env: { storage, now: () => 5 } })
+    feed.recordSimMistake(pinching(10))
+    feed.recordSimMistake(pinching(10))
+    expect(loadReviewCards(COURSE, { storage }).cards['sim:pinching'].occurrences).toBe(1)
+  })
+
   it('returns ok:false on a throwing storage without throwing', () => {
     const storage: StorageLike = {
       getItem: () => null,
