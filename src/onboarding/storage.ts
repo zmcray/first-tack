@@ -6,28 +6,16 @@
  * localStorage just degrades to "treat as unseen" rather than breaking Free Sail.
  */
 
+import { resolveStorage } from '../app/persistedStore'
+import type { PersistedStoreEnv } from '../app/persistedStore'
+
 const STORAGE_KEY = 'first-tack:onboarding:v1'
 const SEEN = 'seen'
 
 /** The slice of the Web Storage API this module uses. A Map-backed fake in tests. */
-export interface StorageLike {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-}
+export type { StorageLike } from '../app/persistedStore'
 
-export interface OnboardingEnv {
-  storage?: StorageLike
-}
-
-/**
- * Resolve the storage adapter: an injected one, else `window.localStorage` only
- * when a real `window` exists (SSR-safe). Returns null when neither is available.
- */
-function resolveStorage(env?: OnboardingEnv): StorageLike | null {
-  if (env?.storage) return env.storage
-  if (typeof window !== 'undefined' && window.localStorage) return window.localStorage
-  return null
-}
+export type OnboardingEnv = Pick<PersistedStoreEnv, 'storage'>
 
 /**
  * Whether the controls tour has run to completion before. Defaults to `false`

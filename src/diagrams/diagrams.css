@@ -8,9 +8,14 @@
  */
 .diagrams,
 .diagram {
-  --coral: #ea7a86;
+  /* Buoy Orange — the single interactive accent (DESIGN.md, MCR-500):
+   * wind cue + drag handle + slider, one token. */
+  --buoy: #ff6a3d;
   --sailcloth: #f5eddc;
-  --nogo: #d94f46;
+  /* Chart Magenta — restricted water on a paper chart (DESIGN.md, MCR-511). */
+  --nogo: #c7327a;
+  /* Port Red keeps its own job: luffing/stalled. */
+  --port: #d94f46;
   --ink: #16222e;
   --muted: rgba(22, 34, 46, 0.45);
   font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -24,10 +29,10 @@
   align-items: center;
 }
 
-/* Coral wind cue (marker dot / "wind" label), routed through the one --coral
- * token so an M1 palette reconciliation only has to touch one definition. */
+/* Wind cue (marker dot / "wind" label), routed through the one --buoy token so
+ * a palette change only has to touch one definition. */
 .diagram-wind-cue {
-  fill: var(--coral);
+  fill: var(--buoy);
 }
 
 /* --- Points-of-sail wheel --- */
@@ -50,12 +55,21 @@
   stroke: var(--ink);
   stroke-width: 1.2;
 }
+/* No-go wedge: translucent fill + thin diagonal hatching + crisp outline —
+ * restricted-water chart grammar (DESIGN.md Color, MCR-511). */
 .pos-nogo {
-  fill: none;
+  fill: url(#nogo-hatch);
   stroke: var(--nogo);
   stroke-width: 1.5;
-  stroke-dasharray: 4 3;
-  opacity: 0.85;
+}
+.pos-nogo-hatch-bg {
+  fill: var(--nogo);
+  opacity: 0.14;
+}
+.pos-nogo-hatch-line {
+  stroke: var(--nogo);
+  stroke-width: 1;
+  opacity: 0.55;
 }
 .pos-boat {
   fill: var(--sailcloth);
@@ -64,11 +78,11 @@
   stroke-linejoin: round;
 }
 .pos-wind-line {
-  stroke: var(--coral);
+  stroke: var(--buoy);
   stroke-width: 2;
 }
 .pos-wind-marker {
-  fill: var(--coral);
+  fill: var(--buoy);
   stroke: #fff;
   stroke-width: 1.5;
 }
@@ -98,10 +112,10 @@
 .trim-sail.is-luffing {
   fill: none;
   stroke-dasharray: 4 3;
-  stroke: var(--nogo);
+  stroke: var(--port); /* luffing is Port Red's job, not the no-go magenta */
 }
 .trim-wind-arrow {
-  stroke: var(--coral);
+  stroke: var(--buoy);
   stroke-width: 2;
   fill: none;
   stroke-linecap: round;
@@ -112,7 +126,7 @@
   font-weight: 600;
 }
 .trim-range {
-  accent-color: var(--coral);
+  accent-color: var(--buoy);
   width: 200px;
 }
 
