@@ -44,7 +44,8 @@
 
 /* Opt-in live-coaching toggle (MCR-176). Default off; the drill debrief + live line
    carry grading feedback, so coaching is a deliberate add (Mayer coherence). */
-.drill-coach-toggle {
+.drill-coach-toggle,
+.drill-audio-toggle {
   font-family: 'B612', sans-serif;
   font-size: 12px;
   letter-spacing: 0.04em;
@@ -55,10 +56,15 @@
   padding: 6px 12px;
   cursor: pointer;
 }
-.drill-coach-toggle.is-on {
+.drill-coach-toggle.is-on,
+.drill-audio-toggle.is-on {
   background: rgba(120, 170, 200, 0.32);
   border-color: rgba(180, 220, 245, 0.7);
   color: #eaf6ff;
+}
+.drill-audio-toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* Briefing + debrief modal */

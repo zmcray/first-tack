@@ -23,6 +23,7 @@ import { classifierReducer, initialClassifier, type Mistake } from '../review/cl
 import { initialThrottle, NUDGE_SHOW_S, nudgeForMistake, nudgeThrottleReducer, type CoachingNudge } from '../review/coach'
 import { createReviewFeed } from '../review/feed'
 import { CoachNudge } from '../review/CoachNudge'
+import { createBrowserAudioCoach, type AudioCoach } from './audioCoach'
 import './drills.css'
 
 const HUD_INTERVAL_MS = 120
@@ -61,12 +62,35 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
   // mirrors it so the imperative onStep reads the latest without re-running the effect.
   const [nudge, setNudge] = useState<CoachingNudge | null>(null)
   const [liveCoaching, setLiveCoaching] = useState(false)
+  const [audioCoach, setAudioCoach] = useState(false)
+  const [audioAvailable, setAudioAvailable] = useState(true)
   const liveCoachingRef = useRef(false)
+  const audioCoachRef = useRef(false)
+  const audioRef = useRef<AudioCoach | null>(null)
   const toggleLiveCoaching = useCallback(() => {
     const next = !liveCoachingRef.current
     liveCoachingRef.current = next
     setLiveCoaching(next)
   }, [])
+  const toggleAudioCoach = useCallback(() => {
+    if (audioCoachRef.current) {
+      audioRef.current?.stop()
+      audioRef.current = null
+      audioCoachRef.current = false
+      setAudioCoach(false)
+      return
+    }
+    const coach = createBrowserAudioCoach()
+    if (!coach) {
+      setAudioAvailable(false)
+      return
+    }
+    audioRef.current = coach
+    audioCoachRef.current = true
+    setAudioAvailable(true)
+    setAudioCoach(true)
+    coach.speak(`Audio coach on. ${drill.objective}`, { force: true })
+  }, [drill.objective])
 
   // Imperative hooks the React controls drive (set inside the effect, no-ops until mounted).
   const beginRef = useRef<() => void>(() => {})
@@ -164,6 +188,12 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
       const next = drillResultsReducer(loadDrillResults(DRILLS_COURSE_ID), { type: 'recordResult', result })
       saveDrillResults(next)
       reviewFeed.recordDrillResult(result) // closed loop: a failed drill becomes a review-card candidate
+      audioRef.current?.speak(
+        result.passed
+          ? `Passed. ${drill.passText}`
+          : `Try again. ${result.gap ? drill.gapText[result.gap] ?? 'Review the drill target and retry.' : 'Review the drill target and retry.'}`,
+        { force: true },
+      )
       setOutcome({ passed: result.passed, gap: result.gap })
       setPhase('debrief')
     }
@@ -214,7 +244,9 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
 
     const pushHud = (): void => {
       if (!alive) return
-      setLive(liveLine(drill, evalState))
+      const line = liveLine(drill, evalState)
+      setLive(line)
+      if (grading && audioCoachRef.current) audioRef.current?.speak(line)
     }
     pushHud()
     const hudTimer = window.setInterval(pushHud, HUD_INTERVAL_MS)
@@ -293,6 +325,9 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
       canvas.removeEventListener('wheel', onWheel)
       if (gate) disposeMarkers(gate)
       handles.dispose()
+      audioRef.current?.stop()
+      audioRef.current = null
+      audioCoachRef.current = false
       beginRef.current = () => {}
     }
   }, [drill])
@@ -301,7 +336,8 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
     beginRef.current()
     setOutcome(null)
     setPhase('running')
-  }, [])
+    audioRef.current?.speak(`Start drill. ${drill.objective}`, { force: true })
+  }, [drill.objective])
 
   return (
     <div className="drill-root">
@@ -321,6 +357,17 @@ export function DrillRunner({ drill, onExit }: { drill: Drill; onExit: () => voi
             onClick={toggleLiveCoaching}
           >
             Live coaching: {liveCoaching ? 'on' : 'off'}
+          </button>
+        ) : null}
+        {phase === 'running' ? (
+          <button
+            type="button"
+            className={`drill-audio-toggle${audioCoach ? ' is-on' : ''}`}
+            aria-pressed={audioCoach}
+            disabled={!audioAvailable && !audioCoach}
+            onClick={toggleAudioCoach}
+          >
+            {audioAvailable ? `Audio coach: ${audioCoach ? 'on' : 'off'}` : 'Audio unavailable'}
           </button>
         ) : null}
       </header>
