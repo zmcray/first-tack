@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer } from 'react'
+import { useEffect, useMemo, useReducer, useRef } from 'react'
 import { createReviewFeed } from '../review/feed'
 import { now } from './clock'
 import { COURSE, COURSE_ID, COURSE_VERSION } from './content'
@@ -42,6 +42,7 @@ export default function LessonView({
   const [progress, dispatch] = useReducer(progressReducer, undefined, () =>
     loadProgress(COURSE_ID, COURSE_VERSION),
   )
+  const loadedProgress = useRef(true)
   // The closed-loop feed (MCR-176): a wrong checkpoint becomes a review-card candidate.
   // Fire-and-forget — a degraded store never blocks a lesson.
   const reviewFeed = useMemo(() => createReviewFeed({ courseId: COURSE_ID }), [])
@@ -49,6 +50,10 @@ export default function LessonView({
   const current = lessonId ? (COURSE.lessons.find((l) => l.id === lessonId) ?? null) : null
 
   useEffect(() => {
+    if (loadedProgress.current) {
+      loadedProgress.current = false
+      return
+    }
     saveProgress(progress)
   }, [progress])
 

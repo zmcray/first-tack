@@ -45,6 +45,55 @@ body,
   background: var(--tar); /* never pure black: any pre-render frame reads intentional */
 }
 
+.surface-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  padding: 32px;
+  box-sizing: border-box;
+  background: var(--sailcloth);
+  color: var(--tar);
+  text-align: center;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.surface-error-kicker {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(28, 36, 34, 0.62);
+}
+
+.surface-error-title {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 500;
+  font-size: clamp(30px, 5vw, 54px);
+}
+
+.surface-error-copy {
+  margin: 0;
+  color: rgba(28, 36, 34, 0.7);
+}
+
+.surface-error-action {
+  justify-self: center;
+  margin-top: 8px;
+  border: 1px solid rgba(28, 36, 34, 0.28);
+  background: transparent;
+  color: var(--tar);
+  border-radius: 2px;
+  padding: 9px 16px;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
 .sim-root {
   position: relative;
   width: 100%;
@@ -539,6 +588,16 @@ body,
 
   .hud-readouts {
     top: 36%;
+  }
+}
+
+@media (max-width: 900px), (max-height: 760px) {
+  .hud-course-card {
+    display: none;
+  }
+
+  .hud-wind-toggles {
+    bottom: calc(clamp(18px, 3vh, 30px) + 68px);
   }
 }
 
