@@ -15,8 +15,10 @@
   gap: 16px;
   padding: 12px 18px;
   font-family: 'B612', sans-serif;
-  color: #f5eddc;
-  background: linear-gradient(180deg, rgba(20, 26, 30, 0.55), rgba(20, 26, 30, 0));
+  /* Chart ink over the scene: Tar with the Sailcloth halo, no gradient scrim
+     (DESIGN.md halo rule — nothing dims a pixel of the world). */
+  color: var(--tar);
+  text-shadow: var(--halo);
   z-index: 5;
 }
 .drill-title {
@@ -25,64 +27,81 @@
 }
 .drill-live {
   margin-left: auto;
+  /* Instrument face (DESIGN.md): live numerals in B612 Mono, tabular-nums. */
+  font-family: 'B612 Mono', ui-monospace, monospace;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  color: #ffd9a8;
 }
 
-.drill-back {
+/* Ink-outline chart-object buttons over the scene (matches the HUD grammar). */
+.drill-back,
+.drill-coach-toggle,
+.drill-audio-toggle {
   font-family: 'B612', sans-serif;
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  background: rgba(20, 26, 30, 0.5);
-  color: #f5eddc;
-  border: 1px solid rgba(245, 237, 220, 0.35);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: transparent;
+  color: var(--tar);
+  text-shadow: var(--halo);
+  border: var(--ink-border);
+  box-shadow: var(--paper-ring);
   border-radius: 2px;
   padding: 6px 12px;
   cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease;
 }
-
+.drill-back:hover,
+.drill-coach-toggle:hover,
+.drill-audio-toggle:hover {
+  border-color: var(--buoy);
+  color: var(--buoy);
+}
 /* Opt-in live-coaching toggle (MCR-176). Default off; the drill debrief + live line
    carry grading feedback, so coaching is a deliberate add (Mayer coherence). */
-.drill-coach-toggle {
-  font-family: 'B612', sans-serif;
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  background: rgba(20, 26, 30, 0.5);
-  color: #f5eddc;
-  border: 1px solid rgba(245, 237, 220, 0.35);
-  border-radius: 2px;
-  padding: 6px 12px;
-  cursor: pointer;
+.drill-coach-toggle.is-on,
+.drill-audio-toggle.is-on {
+  border-width: 2px;
+  font-weight: 700;
 }
-.drill-coach-toggle.is-on {
-  background: rgba(120, 170, 200, 0.32);
-  border-color: rgba(180, 220, 245, 0.7);
-  color: #eaf6ff;
+.drill-audio-toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
-/* Briefing + debrief modal */
+/* Briefing + debrief: a logbook entry laid over the world — a sailcloth paper
+   panel, NOT a scrim + glass modal (DESIGN.md Surfaces). The wrapper only
+   positions; it never dims the scene, and drags outside the entry still reach
+   the canvas. */
 .drill-overlay {
   position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(12, 16, 18, 0.45);
+  background: none;
+  pointer-events: none;
   z-index: 10;
 }
 .drill-card {
-  max-width: 46ch;
+  pointer-events: auto;
+  width: min(52ch, calc(100vw - 40px));
+  box-sizing: border-box;
   margin: 20px;
-  padding: 26px 28px;
-  background: rgba(20, 26, 30, 0.92);
-  border: 1px solid rgba(245, 237, 220, 0.18);
-  border-radius: 4px;
-  color: #f5eddc;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
+  padding: 22px 26px 24px;
+  background: var(--sailcloth);
+  color: var(--tar);
+  border: 1px solid rgba(28, 36, 34, 0.35);
+  border-left: 3px solid var(--teak); /* the logbook binding edge */
+  border-radius: 2px;
+  font-family: 'Literata', Georgia, serif;
+  font-size: 15px;
+  line-height: 1.55;
 }
 .drill-card-title {
   font-family: 'Fraunces', serif;
+  font-variation-settings: 'SOFT' 0, 'WONK' 0;
+  font-weight: 560;
   font-size: 24px;
   margin: 0 0 12px;
 }
@@ -91,13 +110,31 @@
   margin: 0 0 22px;
 }
 
+/* Log-entry header: the date line, and conditions in the instrument face. */
+.drill-log-date {
+  margin: 0 0 2px;
+  font-family: 'B612', sans-serif;
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--teak);
+}
+.drill-log-conditions {
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(28, 36, 34, 0.16); /* hairline chart rule */
+  font-family: 'B612 Mono', ui-monospace, monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
 .drill-start {
   font-family: 'B612', sans-serif;
   font-size: 12px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  background: #ff6a3d;
-  color: #161d20;
+  background: var(--buoy);
+  color: var(--tar); /* Buoy Orange carries Tar ink (AA rule) */
   border: none;
   border-radius: 2px;
   padding: 10px 20px;
@@ -105,10 +142,12 @@
   font-weight: 700;
 }
 
-/* Debrief: task-gap-action */
+/* Debrief: task-gap-action. The verdict is a Fraunces rubber stamp struck 2deg
+   off-axis; what-you-did in roman, the gap in the tutor's italic. */
 .drill-stamp {
   display: inline-block;
   font-family: 'Fraunces', serif;
+  font-variation-settings: 'SOFT' 0, 'WONK' 0;
   font-weight: 600;
   font-size: 18px;
   text-transform: uppercase;
@@ -120,10 +159,10 @@
   margin-bottom: 16px;
 }
 .drill-stamp.is-pass {
-  color: #5fd39a;
+  color: var(--starboard);
 }
 .drill-stamp.is-fail {
-  color: #ff8a6a;
+  color: var(--port);
 }
 .drill-debrief-line {
   display: grid;
@@ -132,18 +171,29 @@
   margin: 0 0 12px;
   line-height: 1.5;
 }
+/* The gap speaks in the tutor's voice: Literata italic. */
+.drill-debrief-line.is-gap {
+  font-style: italic;
+}
 .drill-debrief-label {
   font-family: 'B612', sans-serif;
+  font-style: normal;
   font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #9aa7a2;
+  color: var(--teak);
   padding-top: 3px;
 }
 .drill-debrief-actions {
   display: flex;
   gap: 12px;
   margin-top: 20px;
+}
+/* On paper, the secondary action is plain ink (no over-scene halo ring). */
+.drill-card .drill-back {
+  text-shadow: none;
+  box-shadow: none;
+  border: 1px solid rgba(28, 36, 34, 0.35);
 }
 
 /* Catalog */

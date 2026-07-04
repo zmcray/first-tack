@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { boomAngleForSheet, boomRender, createSimulator, DEFAULT_PARAMS } from '../index'
+import { createSimulator } from '../index'
+import { boomAngleForSheet, boomRender } from '../forces'
+import { DEFAULT_PARAMS } from '../params'
 import { heelPointOfSailFactor } from '../integrator'
 import { toRad } from '../vec'
 import type { RelativeWind } from '../wind'
