@@ -1,15 +1,9 @@
+import { createPersistedStore, type PersistedStoreEnv } from '../app/persistedStore'
 import type { ReviewCardCandidate } from './schema'
 
-export interface StorageLike {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-  removeItem(key: string): void
-}
+export type { StorageLike } from '../app/persistedStore'
 
-export interface SrsEnv {
-  storage?: StorageLike
-  now?: () => number
-}
+export type SrsEnv = PersistedStoreEnv
 
 export type ReviewRating = 'again' | 'hard' | 'good' | 'easy'
 export type ReviewGenre = 'atomic' | 'scenario'
@@ -216,24 +210,10 @@ export function srsStorageKey(courseId: string): string {
   return `first-tack:srs:${courseId}`
 }
 
-function resolveStorage(env?: SrsEnv): StorageLike | null {
-  if (env?.storage) return env.storage
-  if (typeof window !== 'undefined' && window.localStorage) return window.localStorage
-  return null
-}
-
 function isWellFormed(parsed: unknown, courseId: string): boolean {
   if (typeof parsed !== 'object' || parsed === null) return false
   const p = parsed as Record<string, unknown>
   return p.version === SRS_VERSION && p.courseId === courseId && typeof p.cards === 'object' && p.cards !== null
-}
-
-function backup(storage: StorageLike, courseId: string, raw: string, at: number): void {
-  try {
-    storage.setItem(`${srsStorageKey(courseId)}:backup:${at}`, raw)
-  } catch {
-    // A failed backup write must not throw out of a load.
-  }
 }
 
 export function migrateSrsSchedule(raw: unknown, fromVersion: number): SrsSchedule | null {
@@ -242,55 +222,23 @@ export function migrateSrsSchedule(raw: unknown, fromVersion: number): SrsSchedu
   return null
 }
 
+/** Bind the shared persisted-store machinery (MCR-467) to one course's SRS key. */
+const srsStore = (courseId: string, env?: SrsEnv) =>
+  createPersistedStore<SrsSchedule>(
+    {
+      key: srsStorageKey(courseId),
+      version: SRS_VERSION,
+      empty: () => emptySrsSchedule(courseId),
+      isWellFormed: (parsed) => isWellFormed(parsed, courseId),
+      migrate: migrateSrsSchedule,
+    },
+    env,
+  )
+
 export function loadSrsSchedule(courseId: string, env?: SrsEnv): SrsSchedule {
-  const storage = resolveStorage(env)
-  if (!storage) return emptySrsSchedule(courseId)
-  const now = env?.now ?? Date.now
-  const key = srsStorageKey(courseId)
-
-  let raw: string | null
-  try {
-    raw = storage.getItem(key)
-  } catch {
-    return emptySrsSchedule(courseId)
-  }
-  if (raw === null) return emptySrsSchedule(courseId)
-
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    backup(storage, courseId, raw, now())
-    return emptySrsSchedule(courseId)
-  }
-
-  const version =
-    typeof parsed === 'object' && parsed !== null && 'version' in parsed
-      ? (parsed as { version: unknown }).version
-      : undefined
-
-  if (version !== SRS_VERSION) {
-    const migrated = migrateSrsSchedule(parsed, typeof version === 'number' ? version : -1)
-    if (migrated) return migrated
-    backup(storage, courseId, raw, now())
-    return emptySrsSchedule(courseId)
-  }
-
-  if (!isWellFormed(parsed, courseId)) {
-    backup(storage, courseId, raw, now())
-    return emptySrsSchedule(courseId)
-  }
-
-  return parsed as SrsSchedule
+  return srsStore(courseId, env).load()
 }
 
 export function saveSrsSchedule(schedule: SrsSchedule, env?: SrsEnv): { ok: boolean } {
-  const storage = resolveStorage(env)
-  if (!storage) return { ok: false }
-  try {
-    storage.setItem(srsStorageKey(schedule.courseId), JSON.stringify(schedule))
-    return { ok: true }
-  } catch {
-    return { ok: false }
-  }
+  return srsStore(schedule.courseId, env).save(schedule)
 }
