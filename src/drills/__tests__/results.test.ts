@@ -108,6 +108,67 @@ describe('loadDrillResults / saveDrillResults', () => {
     }
     expect(saveDrillResults(emptyDrillResults(COURSE), { storage }).ok).toBe(false)
   })
+
+  it('merge-on-write preserves attempts written from another stale tab snapshot', () => {
+    const { storage } = fakeStorage()
+    let tabA = emptyDrillResults(COURSE)
+    let tabB = emptyDrillResults(COURSE)
+
+    tabA = drillResultsReducer(tabA, { type: 'recordResult', result: result({ attemptId: 'a1', at: 1 }) })
+    expect(saveDrillResults(tabA, { storage }).ok).toBe(true)
+
+    tabB = drillResultsReducer(tabB, { type: 'recordResult', result: result({ attemptId: 'a2', at: 2 }) })
+    expect(saveDrillResults(tabB, { storage }).ok).toBe(true)
+
+    const loaded = loadDrillResults(COURSE, { storage })
+    expect(loaded.drills['d-hold-close-haul'].map((r) => r.attemptId)).toEqual(['a1', 'a2'])
+  })
+
+  it('merge-on-write dedupes by attemptId with first persisted write winning', () => {
+    const { storage } = fakeStorage()
+    let tabA = emptyDrillResults(COURSE)
+    let tabB = emptyDrillResults(COURSE)
+
+    tabA = drillResultsReducer(tabA, {
+      type: 'recordResult',
+      result: result({ attemptId: 'same', passed: true, at: 1 }),
+    })
+    saveDrillResults(tabA, { storage })
+
+    tabB = drillResultsReducer(tabB, {
+      type: 'recordResult',
+      result: result({ attemptId: 'same', passed: false, at: 2 }),
+    })
+    saveDrillResults(tabB, { storage })
+
+    const loaded = loadDrillResults(COURSE, { storage })
+    expect(loaded.drills['d-hold-close-haul']).toHaveLength(1)
+    expect(loaded.drills['d-hold-close-haul'][0].passed).toBe(true)
+  })
+
+  it('merge-on-write applies RESULTS_PER_DRILL after combining stale histories', () => {
+    const { storage } = fakeStorage()
+    let tabA = emptyDrillResults(COURSE)
+    let tabB = emptyDrillResults(COURSE)
+
+    for (let i = 0; i < RESULTS_PER_DRILL; i++) {
+      tabA = drillResultsReducer(tabA, { type: 'recordResult', result: result({ attemptId: `a${i}`, at: i }) })
+    }
+    saveDrillResults(tabA, { storage })
+
+    for (let i = 0; i < 5; i++) {
+      tabB = drillResultsReducer(tabB, {
+        type: 'recordResult',
+        result: result({ attemptId: `b${i}`, at: RESULTS_PER_DRILL + i }),
+      })
+    }
+    saveDrillResults(tabB, { storage })
+
+    const kept = loadDrillResults(COURSE, { storage }).drills['d-hold-close-haul']
+    expect(kept).toHaveLength(RESULTS_PER_DRILL)
+    expect(kept[0].attemptId).toBe('a5')
+    expect(kept[kept.length - 1].attemptId).toBe('b4')
+  })
 })
 
 describe('deep validation of persisted records (MCR-465)', () => {
