@@ -8,7 +8,7 @@ import { headingToThreeYaw, simPositionToThree } from '../render/frameAdapter'
 import { createLoop } from '../render/loop'
 import { createScene } from '../render/scene'
 import { DrillDebrief } from './DrillDebrief'
-import { createGateMarkers, disposeMarkers } from './markers'
+import { createGateMarkers, disposeMarkers } from '../render/gateMarkers'
 import {
   drillEvalReducer,
   initialDrillEval,
