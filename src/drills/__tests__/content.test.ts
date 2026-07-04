@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { DRILLS, resolveDrill } from '../content'
 import { emittableGaps, validateDrills } from '../validate'
-import { createSimulator, pointOfSail } from '../../sim'
+import { createSimulator } from '../../sim'
 import type { BoatState, SimEventType } from '../../sim'
 import { FIXED_DT, type SimFrame } from '../../sim/integrator'
 import { applyControlInput } from '../../render/controls'
 import { RENDER_PARAMS } from '../../render/renderParams'
-import { drillEvalReducer, initialDrillEval, type DrillEvalState, type DrillSample } from '../evaluator'
+import { drillEvalReducer, drillSampleFromStep, initialDrillEval, type DrillEvalState } from '../evaluator'
 import type { DrillRef } from '../../lessons/schema'
 import type { Drill } from '../schema'
 
@@ -22,16 +22,8 @@ function runKeyboardScript(drill: Drill, keysAt: KeysAt): DrillEvalState {
     onStep(state: BoatState, frame: SimFrame) {
       const events = eventBuf
       eventBuf = []
-      const sample: DrillSample = {
-        t: state.t,
-        twa: frame.twa,
-        pointOfSail: pointOfSail(frame.twa),
-        pos: state.pos,
-        speed: Math.hypot(state.u, state.v),
-        luffing: frame.luffing,
-        events,
-      }
-      evalState = drillEvalReducer(spec, sample, evalState)
+      // The shipped sim→DrillSample mapping (MCR-499) — never re-implement it here.
+      evalState = drillEvalReducer(spec, drillSampleFromStep(state, frame, events), evalState)
     },
   })
   sim.onEvent((e) => {
