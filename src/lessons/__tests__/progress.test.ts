@@ -26,6 +26,10 @@ function fakeStorage(initial?: Record<string, string>): StorageLike & { map: Map
     removeItem: (k) => {
       map.delete(k)
     },
+    key: (i) => [...map.keys()][i] ?? null,
+    get length() {
+      return map.size
+    },
   }
 }
 
@@ -229,6 +233,23 @@ describe('loadProgress', () => {
     expect(storage.map.get(backupKeys[0])).toBe('{not valid json')
   })
 
+  it('caps corrupt-load backups to the most recent 3 payloads', () => {
+    const key = storageKey(COURSE_ID)
+    const storage = fakeStorage({ [key]: '{broken payload 0' })
+
+    for (let i = 1; i <= 5; i++) {
+      loadProgress(COURSE_ID, COURSE_VERSION, { storage, now: () => FIXED_NOW + i })
+      storage.map.set(key, `{broken payload ${i}`)
+    }
+
+    const backupKeys = [...storage.map.keys()].filter((k) => k.includes(':backup:')).sort()
+    expect(backupKeys).toEqual([
+      `${key}:backup:${FIXED_NOW + 3}`,
+      `${key}:backup:${FIXED_NOW + 4}`,
+      `${key}:backup:${FIXED_NOW + 5}`,
+    ])
+  })
+
   it('version mismatch → emptyProgress + backup written (migration seam)', () => {
     const key = storageKey(COURSE_ID)
     const raw = JSON.stringify({
@@ -340,6 +361,82 @@ describe('saveProgress', () => {
     expect(typeof window).toBe('undefined')
     const res = saveProgress(emptyProgress(COURSE_ID, COURSE_VERSION), {})
     expect(res).toEqual({ ok: false })
+  })
+
+  it('merge-on-write preserves attempts written from another stale tab snapshot', () => {
+    const storage = fakeStorage()
+    let tabA = emptyProgress(COURSE_ID, COURSE_VERSION)
+    let tabB = emptyProgress(COURSE_ID, COURSE_VERSION)
+
+    tabA = progressReducer(tabA, {
+      type: 'recordAttempt',
+      lessonId: 'l1',
+      checkpointId: 'c1',
+      attempt: attempt({ selectedId: 'a', correct: false, at: FIXED_NOW + 1 }),
+    })
+    expect(saveProgress(tabA, { storage, now }).ok).toBe(true)
+
+    tabB = progressReducer(tabB, {
+      type: 'recordAttempt',
+      lessonId: 'l2',
+      checkpointId: 'c3',
+      attempt: attempt({ selectedId: 'b', correct: true, at: FIXED_NOW + 2 }),
+    })
+    expect(saveProgress(tabB, { storage, now }).ok).toBe(true)
+
+    const loaded = loadProgress(COURSE_ID, COURSE_VERSION, { storage, now })
+    expect(loaded.lessons.l1.checkpoints.c1.attempts.map((a) => a.selectedId)).toEqual(['a'])
+    expect(loaded.lessons.l2.checkpoints.c3.attempts.map((a) => a.selectedId)).toEqual(['b'])
+  })
+
+  it('merge-on-write dedupes same-checkpoint attempts by timestamp with first persisted write winning', () => {
+    const storage = fakeStorage()
+    let tabA = emptyProgress(COURSE_ID, COURSE_VERSION)
+    let tabB = emptyProgress(COURSE_ID, COURSE_VERSION)
+
+    tabA = progressReducer(tabA, {
+      type: 'recordAttempt',
+      lessonId: 'l1',
+      checkpointId: 'c1',
+      attempt: attempt({ selectedId: 'first', correct: false, at: FIXED_NOW + 1 }),
+    })
+    saveProgress(tabA, { storage, now })
+
+    tabB = progressReducer(tabB, {
+      type: 'recordAttempt',
+      lessonId: 'l1',
+      checkpointId: 'c1',
+      attempt: attempt({ selectedId: 'second', correct: true, at: FIXED_NOW + 1 }),
+    })
+    saveProgress(tabB, { storage, now })
+
+    const attempts = loadProgress(COURSE_ID, COURSE_VERSION, { storage, now }).lessons.l1.checkpoints.c1.attempts
+    expect(attempts).toHaveLength(1)
+    expect(attempts[0].selectedId).toBe('first')
+  })
+
+  it('merge-on-write does not let a stale in-progress snapshot downgrade a complete lesson', () => {
+    const storage = fakeStorage()
+    let complete = emptyProgress(COURSE_ID, COURSE_VERSION)
+    let stale = emptyProgress(COURSE_ID, COURSE_VERSION)
+
+    complete = progressReducer(complete, { type: 'visitLesson', lessonId: 'l2', at: FIXED_NOW })
+    complete = progressReducer(complete, {
+      type: 'recordAttempt',
+      lessonId: 'l2',
+      checkpointId: 'c3',
+      attempt: attempt({ correct: true, at: FIXED_NOW + 5 }),
+    })
+    complete = progressReducer(complete, { type: 'completeLesson', lessonId: 'l2', course })
+    saveProgress(complete, { storage, now })
+
+    stale = progressReducer(stale, { type: 'visitLesson', lessonId: 'l2', at: FIXED_NOW + 20 })
+    saveProgress(stale, { storage, now })
+
+    const loaded = loadProgress(COURSE_ID, COURSE_VERSION, { storage, now })
+    expect(loaded.lessons.l2.status).toBe('complete')
+    expect(loaded.lessons.l2.completedAt).toBe(FIXED_NOW + 5)
+    expect(loaded.lessons.l2.lastVisitedAt).toBe(FIXED_NOW + 20)
   })
 })
 
