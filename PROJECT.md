@@ -1,6 +1,6 @@
 # First Tack — Project Status
 
-**Current status:** **M2/M3 hardening in progress.** M1 + M2 lessons engine (MCR-173/175), drill system (MCR-172), Socratic tutor (MCR-174), and closed-loop producer (MCR-176) are merged to `main`. MCR-239 shipped to PR #20, hardening lessons progress and drill-result localStorage writes against stale cross-tab snapshots. MCR-177 is in review separately as PR #19.
+**Current status:** **M3 — closed-loop review system in progress.** MCR-176 (closed-loop producer — sim telemetry → tutor/SRS feed) is merged; the `src/review/` module turns checkpoint failures, drill gaps, and sustained sim mistakes (pinching/luff) into deduplicated review-card candidates + a live in-sim coaching prompt. MCR-177 (FSRS-lite scheduler) shipped to PR #19, adding a scheduler/queue layer over those candidates. MCR-178 (mastery) and MCR-181 (LLM tutor) bind to the shipped candidate/scheduler contracts later.
 
 Linear project: **First Tack** (Mcraygroup / MCR). Plans live in `docs/plans/`.
 
@@ -29,3 +29,5 @@ Linear project: **First Tack** (Mcraygroup / MCR). Plans live in `docs/plans/`.
 | 2026-06-27 | Lesson deep links shipped — `?view=lessons&lesson=<id>` now reloads and browser-navigates to the selected lesson without pulling lesson content into the default bundle. Linear sync blocked by expired token. | `docs/plans/archive/plan-2026-06-27-mcr-240-lesson-deep-links.md` | MCR-240 |
 | 2026-06-27 | Point-of-sail band labels deduped — diagrams and checkpoint chips now share one label source with fallback-safe lookup. Linear sync blocked by expired token. | — | MCR-243 |
 | 2026-06-27 | Progressive control unlocking shipped — preserved lesson prerequisites and added lesson-completion control gates: Lesson 1 unlocks tiller, Lesson 2 main sheet, Lesson 3 jib sheet; HUD shows locked/unlocked controls. Supersedes lesson-only fallback PR #27. | `docs/plans/archive/plan-2026-06-27-mcr-180-progressive-control-unlocking.md` | MCR-180 |
+| 2026-06-27 | Build session started (flow:design; plan + CEO/eng review cleared; baseline 423 tests + build green) | `docs/plans/archive/plan-2026-06-27-spaced-repetition-fsrs-lite.md` | MCR-177 |
+| 2026-06-27 | FSRS-lite scheduler shipped — isolated `first-tack:srs:*` store, due/new queue, genre derivation, soft lapses, rating summaries. 435 tests + build + lint green; PR #19; learnings: `docs/solutions/2026-06-27-srs-scheduler-patterns.md`. Residuals: none. | `docs/plans/archive/plan-2026-06-27-spaced-repetition-fsrs-lite.md` | MCR-177 |
