@@ -10,9 +10,8 @@ import { RENDER_PARAMS } from '../renderParams'
  * shapes, counts, and that update() does not throw ... never pixels, because
  * vitest runs headless with no WebGL context. Sky and Water build their meshes
  * (geometry + ShaderMaterial + lazy render target) without touching the GPU, so
- * construction is expected to succeed here. Any module that DID need a live GL
- * context is wrapped so a missing-context environment skips rather than fails;
- * tsc remains the real guard on those signatures.
+ * construction MUST succeed here — a construction throw is a real regression
+ * and fails the suite (MCR-497: no silent try/catch-return skips).
  */
 
 describe('createBuoys', () => {
@@ -47,13 +46,7 @@ describe('createFog', () => {
 
 describe('createSky', () => {
   it('returns a normalized sun direction and defined lights', () => {
-    let handles: ReturnType<typeof createSky> | undefined
-    try {
-      handles = createSky()
-    } catch {
-      // No GL/DOM context available: skip and rely on tsc for the signature.
-      return
-    }
+    const handles = createSky()
     expect(handles.sun.length()).toBeCloseTo(1, 6)
     expect(handles.sunLight).toBeDefined()
     expect(handles.hemiLight).toBeDefined()
@@ -67,32 +60,21 @@ describe('createSky', () => {
 describe('createWater', () => {
   it('exposes the shader material uniforms and updates without throwing', () => {
     const sun = new Vector3(0, 0.15, -1).normalize()
-    let handles: ReturnType<typeof createWater> | undefined
-    try {
-      handles = createWater(sun)
-    } catch {
-      // Water constructs a render target; if a headless env rejects that, skip.
-      return
-    }
+    const handles = createWater(sun)
     expect(handles.material.uniforms['time']).toBeDefined()
     expect(handles.material.uniforms['sunDirection']).toBeDefined()
     // Plane laid flat onto the y=0 water plane.
     expect(handles.water.rotation.x).toBeCloseTo(-Math.PI / 2, 6)
 
     const before = handles.material.uniforms['time'].value as number
-    expect(() => handles!.update(1 / 60, new Vector3(0, 0, 0))).not.toThrow()
+    expect(() => handles.update(1 / 60, new Vector3(0, 0, 0))).not.toThrow()
     const after = handles.material.uniforms['time'].value as number
     expect(after).toBeGreaterThan(before)
   })
 
   it('quantizes the recenter to the world grid', () => {
     const sun = new Vector3(0, 0.15, -1).normalize()
-    let handles: ReturnType<typeof createWater> | undefined
-    try {
-      handles = createWater(sun)
-    } catch {
-      return
-    }
+    const handles = createWater(sun)
     // Boat at (240, 0, -130) snaps to the nearest 200 m grid node: (200, 0, -200).
     handles.update(1 / 60, new Vector3(240, 0, -130))
     expect(handles.water.position.x).toBe(200)
