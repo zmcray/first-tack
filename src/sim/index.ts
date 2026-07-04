@@ -5,47 +5,19 @@ import type { BoatState, Controls, Environment, Readouts, SimParams } from './ty
 import { vmgUpwind } from './wind'
 import { msToKnots, toDeg } from './vec'
 
+// The public seam (MCR-480): createSimulator plus the domain vocabulary
+// consumers actually bind to — the shared types/vec math, the fixed-step
+// constants, and the point-of-sail classification. Physics internals
+// (foil, forces, wind resolution, telemetry construction) stay inside sim/.
 export * from './types'
 export * from './vec'
+export { initialState, FIXED_DT, type SimFrame } from './integrator'
 export {
-  apparentWind,
-  trueWindAngle,
-  vmgUpwind,
-  forwardVec,
-  starboardVec,
-  windVelocity,
-  boatVelocityWorld,
-  type RelativeWind,
-} from './wind'
-export {
-  flatPlate,
-  liftingFoil,
-  dynamicPressure,
-  SAIL_PROFILE,
-  KEEL_PROFILE,
-  type FoilProfile,
-  type FoilCoeffs,
-} from './foil'
-export {
-  sailForce,
-  keelForce,
-  netForces,
-  boomRender,
-  boomAngleForSheet,
-  MIN_WIND_FOR_LUFF,
-  type NetForces,
-} from './forces'
-export { step, computeFrame, initialState, FIXED_DT, type SimFrame } from './integrator'
-export { DEFAULT_PARAMS } from './params'
-export {
-  createTelemetry,
   pointOfSail,
   NO_GO_HALF_ANGLE_RAD,
   type SimEvent,
   type SimEventType,
-  type SimEventListener,
   type PointOfSail,
-  type TelemetryDetector,
 } from './telemetry'
 
 export interface SimulatorOptions {
