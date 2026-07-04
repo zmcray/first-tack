@@ -100,6 +100,13 @@
 .lessons-toc-item:hover .lessons-toc-title {
   color: var(--buoy);
 }
+.lessons-toc-item.is-locked {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.lessons-toc-item.is-locked:hover .lessons-toc-title {
+  color: inherit;
+}
 .lessons-toc-num {
   font-family: 'Fraunces', serif;
   font-size: 30px;

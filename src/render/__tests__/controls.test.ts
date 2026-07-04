@@ -146,6 +146,14 @@ describe('createControls — handle (drives a real sim via setControls)', () => 
     expect(sim.controls.rudder).toBe(0)
   })
 
+  it('ignores bound keys whose action is locked by the caller', () => {
+    const sim = createSimulator()
+    const controls = createControls(sim, { isActionUnlocked: (action) => action !== 'rudder-starboard' })
+    controls.press('KeyD')
+    controls.update(DT)
+    expect(sim.controls.rudder).toBe(0)
+  })
+
   it('clear() drops held keys so the next update only auto-centers', () => {
     const sim = createSimulator({ controls: { rudder: 0.5 } })
     const controls = createControls(sim)

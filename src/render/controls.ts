@@ -168,13 +168,18 @@ export interface ControlsHandle {
   update(dt: number): void
 }
 
-export const createControls = (sim: Simulator): ControlsHandle => {
+export interface ControlsOptions {
+  readonly isActionUnlocked?: (action: ControlAction) => boolean
+}
+
+export const createControls = (sim: Simulator, options?: ControlsOptions): ControlsHandle => {
   const pressed = new Set<string>() // allocated once; only bound codes ever enter it
   const rates = RENDER_PARAMS.controls
 
   return {
     press(code) {
-      if (KEY_BINDINGS[code]) pressed.add(code)
+      const action = KEY_BINDINGS[code]
+      if (action && (options?.isActionUnlocked?.(action) ?? true)) pressed.add(code)
     },
     release(code) {
       pressed.delete(code)

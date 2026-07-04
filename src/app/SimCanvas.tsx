@@ -5,12 +5,14 @@ import { createSeededSimulator } from '../render/seedSimulator'
 import { createControls } from '../render/controls'
 import { createSimSurface, HUD_INTERVAL_MS } from '../render/simSurface'
 import { DEFAULT_WIND_LAYERS, type WindLayer, type WindVizHandles } from '../render/windViz'
-import { COURSE_ID } from '../lessons/courseMeta'
+import { COURSE_ID, COURSE_VERSION } from '../lessons/courseMeta'
+import { loadProgress } from '../lessons/progress'
 import { classifierReducer, initialClassifier, type Mistake } from '../review/classifier'
 import { createNudgePresenter, type CoachingNudge } from '../review/coach'
 import { createReviewFeed } from '../review/feed'
 import { CoachNudge } from '../review/CoachNudge'
 import { Onboarding } from '../onboarding/Onboarding'
+import { deriveControlUnlocks, isControlActionUnlocked } from './controlUnlocks'
 import { Hud, type HudModel } from './Hud'
 import { createPolarOverlayModel } from './polarOverlay'
 import { applyWindLayers, toggleWindLayer } from './windToggles'
@@ -35,6 +37,7 @@ export function SimCanvas({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [hud, setHud] = useState<HudModel | null>(null)
+  const [controlUnlocks] = useState(() => deriveControlUnlocks(loadProgress(COURSE_ID, COURSE_VERSION)))
   // The live reflective coaching prompt (MCR-176), always-on in free-sail.
   const [nudge, setNudge] = useState<CoachingNudge | null>(null)
 
@@ -119,7 +122,9 @@ export function SimCanvas({
     // trim survive a context-restore rebuild — the recreated loop is handed this
     // same handle. The DOM key listeners below only call press/release on it.
     // `let` so Relaunch can rebind it to the fresh sim.
-    let controls = createControls(sim)
+    const isActionUnlocked = (action: Parameters<typeof isControlActionUnlocked>[0]): boolean =>
+      isControlActionUnlocked(action, controlUnlocks)
+    let controls = createControls(sim, { isActionUnlocked })
 
     // Feed the HUD from the live sim on its own light cadence. readouts() is
     // valid immediately (the demo sim is pre-rolled), so the instruments never
@@ -188,7 +193,7 @@ export function SimCanvas({
       controls.clear()
       sim = createSeededSimulator(onStep, conditionsModeRef.current)
       classifier = initialClassifier() // reset AFTER pre-roll; throttle/session cap persists
-      controls = createControls(sim)
+      controls = createControls(sim, { isActionUnlocked })
       surface.rebuild()
       pushHud() // refresh the instruments at once, not on the next 120ms tick
     }
@@ -202,7 +207,7 @@ export function SimCanvas({
       applyConditionsModeRef.current = () => {}
       relaunchRef.current = () => {} // a stray HUD click after unmount is a no-op
     }
-  }, [])
+  }, [controlUnlocks])
 
   return (
     <div className="sim-root">
@@ -216,6 +221,7 @@ export function SimCanvas({
           onRelaunch={onRelaunch}
           onOpenLessons={onOpenLessons}
           onOpenDrills={onOpenDrills}
+          controlUnlocks={controlUnlocks}
         />
       )}
       <CoachNudge nudge={nudge} />
