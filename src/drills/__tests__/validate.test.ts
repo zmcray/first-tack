@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateDrill, validateDrills } from '../validate'
+import { assertValidDrills, validateDrill, validateDrills } from '../validate'
 import type { Drill, DrillCriteria } from '../schema'
 
 const baseGate = { a: { x: -5, y: 10 }, b: { x: 5, y: 10 }, through: { x: 0, y: 1 } }
@@ -66,5 +66,18 @@ describe('validateDrill', () => {
 
   it('flags a duplicate drill id across the set', () => {
     expect(validateDrills([drill(), drill()]).some((e) => e.message.includes('duplicate drill id'))).toBe(true)
+  })
+})
+
+describe('assertValidDrills (module-load enforcement, MCR-484)', () => {
+  it('returns the drills unchanged when valid', () => {
+    const drills = [drill()]
+    expect(assertValidDrills(drills)).toBe(drills)
+  })
+
+  it('throws with every error listed when a drill is invalid', () => {
+    expect(() => assertValidDrills([drill({ timeLimitS: 0, title: '' })])).toThrowError(
+      /Invalid drills:[\s\S]*title[\s\S]*timeLimitS/,
+    )
   })
 })

@@ -1,22 +1,35 @@
 /* The in-sim reflective coaching prompt (MCR-176). Lower-center, above the control
    cluster, clear of the right-edge compass tape. Non-interactive: the HUD layer is
-   pointer-events:none and this inherits it, so it never steals helm/sheet input. */
+   pointer-events:none and this inherits it, so it never steals helm/sheet input.
+
+   Presentation (MCR-506): the tutor speaks only in Literata italic — marginalia
+   ink over the scene, never a chat bubble. Tar ink with the ~1.5px Sailcloth
+   halo (the chart-legibility grammar); no background, no blur, no radius, so
+   not a single pixel of the world is dimmed. */
 .coach-nudge {
   position: absolute;
   left: 50%;
   bottom: 17%;
   transform: translateX(-50%);
-  max-width: 28rem;
+  max-width: 34rem;
   pointer-events: none;
-  padding: 0.6rem 1.1rem;
-  border-radius: 0.65rem;
-  background: rgba(10, 22, 34, 0.74);
-  color: #eaf2f8;
-  font: 500 0.98rem / 1.35 system-ui, -apple-system, sans-serif;
+  color: #1c2422; /* Tar */
+  font-family: 'Literata', Georgia, serif;
+  font-style: italic;
+  font-size: 1.05rem;
+  line-height: 1.45;
   text-align: center;
   text-wrap: balance;
-  backdrop-filter: blur(6px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
+  /* ~1.5px Sailcloth halo — how charts solved legibility 200 years ago. */
+  text-shadow:
+    -1.5px 0 #f5eddc,
+    1.5px 0 #f5eddc,
+    0 -1.5px #f5eddc,
+    0 1.5px #f5eddc,
+    -1px -1px #f5eddc,
+    1px -1px #f5eddc,
+    -1px 1px #f5eddc,
+    1px 1px #f5eddc;
   animation: coach-nudge-in 180ms ease-out;
 }
 

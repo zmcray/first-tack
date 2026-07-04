@@ -261,9 +261,17 @@ export const RENDER_PARAMS = {
       yOffsetM: 0.06,
       /** Radial segments of the sector fan. */
       segments: 48,
-      /** Translucent warning red. */
+      /** Translucent fill (restricted-water chart grammar, DESIGN.md). */
       opacity: 0.16,
-      color: 0xd94f46, // portRed
+      /** Chart Magenta — the no-go zone's one job in the palette (MCR-511). */
+      color: 0xc7327a,
+      /** Diagonal hatch: stripe repeat distance (m) and stripe width (m). */
+      hatchSpacingM: 2.4,
+      hatchLineM: 0.22,
+      /** Opacity of the hatch stripes (over the translucent fill). */
+      hatchOpacity: 0.42,
+      /** Crisp sector outline opacity. */
+      outlineOpacity: 0.85,
     },
   },
 } as const

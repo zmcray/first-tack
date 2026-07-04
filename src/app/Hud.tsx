@@ -101,7 +101,9 @@ export function Hud({
         <svg className="hud-wind-arrow" viewBox="0 0 24 24" style={{ transform: `rotate(${model.twaDeg}deg)` }}>
           <path d="M12 3 V19 M12 19 L7.5 13.5 M12 19 L16.5 13.5" />
         </svg>
-        <span className="hud-wind-label">true wind · {Math.round(model.twsKn)} kn</span>
+        <span className="hud-wind-label">
+          true wind · <span className="hud-wind-speed">{Math.round(model.twsKn)}</span> kn
+        </span>
       </div>
 
       <div className="hud-readouts">
