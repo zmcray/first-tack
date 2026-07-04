@@ -363,3 +363,66 @@ describe('saveProgress', () => {
     expect(res).toEqual({ ok: false })
   })
 })
+
+describe('deep validation of persisted records (MCR-465)', () => {
+  const envelope = (lessons: Record<string, unknown>) =>
+    JSON.stringify({ version: PROGRESS_VERSION, courseId: COURSE_ID, courseVersion: COURSE_VERSION, lessons })
+
+  it('drops a lesson record lacking `checkpoints`, keeps healthy siblings — reducer survives', () => {
+    const good = { status: 'in-progress', lastVisitedAt: 1, checkpoints: {} }
+    const storage = fakeStorage({
+      [storageKey(COURSE_ID)]: envelope({ bad: { status: 'in-progress', lastVisitedAt: 1 }, good }),
+    })
+    const p = loadProgress(COURSE_ID, COURSE_VERSION, { storage, now })
+    expect(p.lessons.bad).toBeUndefined()
+    expect(p.lessons.good).toEqual(good)
+    // The probe: recordAttempt reads lesson.checkpoints[id] — must not throw post-load.
+    expect(() =>
+      progressReducer(p, { type: 'recordAttempt', lessonId: 'bad', checkpointId: 'c1', attempt: attempt() }),
+    ).not.toThrow()
+  })
+
+  it('drops non-object / wrong-typed lesson records (null, string, bad status)', () => {
+    const storage = fakeStorage({
+      [storageKey(COURSE_ID)]: envelope({
+        a: null,
+        b: 'zap',
+        c: { status: 42, lastVisitedAt: 1, checkpoints: {} },
+        d: { status: 'complete', lastVisitedAt: 'later', checkpoints: {} },
+      }),
+    })
+    const p = loadProgress(COURSE_ID, COURSE_VERSION, { storage, now })
+    expect(p.lessons).toEqual({})
+  })
+
+  it('drops a checkpoint whose attempts is not an array — completeLesson survives', () => {
+    const storage = fakeStorage({
+      [storageKey(COURSE_ID)]: envelope({
+        l1: {
+          status: 'in-progress',
+          lastVisitedAt: 1,
+          checkpoints: { c1: { attempts: 'zap' }, c2: { attempts: [attempt()] } },
+        },
+      }),
+    })
+    const p = loadProgress(COURSE_ID, COURSE_VERSION, { storage, now })
+    expect(p.lessons.l1.checkpoints.c1).toBeUndefined()
+    expect(p.lessons.l1.checkpoints.c2.attempts).toHaveLength(1)
+    // completeLesson runs cp.attempts.filter — must not throw post-load.
+    expect(() => progressReducer(p, { type: 'completeLesson', lessonId: 'l1', course })).not.toThrow()
+  })
+
+  it('drops attempts entries that are not well-formed attempt objects', () => {
+    const storage = fakeStorage({
+      [storageKey(COURSE_ID)]: envelope({
+        l1: {
+          status: 'in-progress',
+          lastVisitedAt: 1,
+          checkpoints: { c1: { attempts: [null, { correct: 'yes' }, attempt()] } },
+        },
+      }),
+    })
+    const p = loadProgress(COURSE_ID, COURSE_VERSION, { storage, now })
+    expect(p.lessons.l1.checkpoints.c1).toBeUndefined()
+  })
+})

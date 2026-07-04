@@ -1,6 +1,5 @@
 import { lazy, startTransition, Suspense, useEffect, useState } from 'react'
 import { parseView, viewToSearch, type View } from '../lessons/modeParam'
-import { resolveDrill } from '../drills/content'
 import type { DrillRef } from '../lessons/schema'
 import { SimCanvas } from './SimCanvas'
 import { SurfaceErrorBoundary } from './SurfaceErrorBoundary'
@@ -14,12 +13,12 @@ import { SurfaceErrorBoundary } from './SurfaceErrorBoundary'
 export function AppShell() {
   const [view, setView] = useState<View>(() => parseView(window.location.search))
   // Which drill a lesson→drill launch targets (null = open the catalog).
-  const [pendingDrillId, setPendingDrillId] = useState<string | null>(null)
+  const [pendingDrillRef, setPendingDrillRef] = useState<DrillRef | null>(null)
 
   useEffect(() => {
     const onPop = () => {
       const next = parseView(window.location.search)
-      if (next !== 'drills') setPendingDrillId(null) // don't reopen a stale drill on a later ?view=drills
+      if (next !== 'drills') setPendingDrillRef(null) // don't reopen a stale drill on a later ?view=drills
       setView(next)
     }
     window.addEventListener('popstate', onPop)
@@ -37,18 +36,14 @@ export function AppShell() {
     startTransition(() => setView(next))
   }
 
-  const openDrills = (drillId: string | null) => {
-    setPendingDrillId(drillId)
+  const openDrills = (ref: DrillRef | null) => {
+    setPendingDrillRef(ref)
     go('drills')
   }
 
-  // Route a lesson's drill CTA by stable id first, then sub-skill; an unbuilt drill
-  // falls back to free-sail (v1 lessons reference sub-skills with no built drill yet).
-  const launchDrill = (ref: DrillRef) => {
-    const drill = resolveDrill(ref)
-    if (drill) openDrills(drill.id)
-    else go('free-sail')
-  }
+  // Hand the raw DrillRef to the lazy drills chunk — resolving it there keeps
+  // drill content (resolveDrill + definitions) out of the free-sail entry chunk.
+  const launchDrill = (ref: DrillRef) => openDrills(ref)
 
   if (view === 'lessons') {
     return (
@@ -64,7 +59,7 @@ export function AppShell() {
     return (
       <SurfaceErrorBoundary surface="Drills" onExit={() => go('free-sail')}>
         <Suspense fallback={null}>
-          <DrillView onExit={() => go('free-sail')} initialDrillId={pendingDrillId ?? undefined} />
+          <DrillView onExit={() => go('free-sail')} initialDrillRef={pendingDrillRef ?? undefined} />
         </Suspense>
       </SurfaceErrorBoundary>
     )

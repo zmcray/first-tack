@@ -1,3 +1,5 @@
+import { createPersistedStore } from '../app/persistedStore'
+import type { PersistedStoreEnv } from '../app/persistedStore'
 import { PROGRESS_VERSION } from './schema'
 import type {
   CheckpointAttempt,
@@ -31,37 +33,13 @@ export type { CheckpointAttempt } from './schema'
 // ---------------------------------------------------------------------------
 
 /** The slice of the Web Storage API this module uses. A Map-backed fake in tests. */
-export interface StorageLike {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-  removeItem(key: string): void
-  key?(index: number): string | null
-  readonly length?: number
-}
+export type { StorageLike } from '../app/persistedStore'
 
 /**
  * Injected environment. Defaults: `window.localStorage` (guarded by a
  * `typeof window` check) and `Date.now`. Tests pass a fake storage + fixed clock.
  */
-export interface ProgressEnv {
-  storage?: StorageLike
-  now?: () => number
-}
-
-/**
- * Resolve the storage adapter. Prefers an injected one; otherwise lazily reaches
- * for `window.localStorage` only when a real `window` exists (SSR-safe). Returns
- * `null` when neither is available — callers degrade, never throw.
- */
-function resolveStorage(env?: ProgressEnv): StorageLike | null {
-  if (env?.storage) return env.storage
-  if (typeof window !== 'undefined' && window.localStorage) return window.localStorage
-  return null
-}
-
-function resolveNow(env?: ProgressEnv): () => number {
-  return env?.now ?? Date.now
-}
+export type ProgressEnv = PersistedStoreEnv
 
 // ---------------------------------------------------------------------------
 // Reducer
@@ -228,39 +206,66 @@ function isWellFormedProgress(parsed: unknown, courseId: CourseId, courseVersion
   )
 }
 
-const MAX_PROGRESS_BACKUPS = 3
+// --- Deep validation (MCR-465): the envelope check trusts inner records, but a
+// hand-edited / partially-written payload can carry a lesson without
+// `checkpoints` or a checkpoint whose `attempts` is not an array — shapes the
+// reducer dereferences and would throw on. Drop individually malformed records
+// on load (never nuke the healthy rest of the store).
 
-function backupPrefix(courseId: CourseId): string {
-  return `${storageKey(courseId)}:backup:`
+function isValidAttempt(a: unknown): boolean {
+  if (typeof a !== 'object' || a === null) return false
+  const r = a as Record<string, unknown>
+  return typeof r.correct === 'boolean' && typeof r.at === 'number' && typeof r.correctAtTime === 'string'
 }
 
-function pruneBackups(storage: StorageLike, courseId: CourseId): void {
-  if (typeof storage.length !== 'number' || typeof storage.key !== 'function') return
-  const prefix = backupPrefix(courseId)
-  const keys: string[] = []
-  try {
-    for (let i = 0; i < storage.length; i++) {
-      const key = storage.key(i)
-      if (key?.startsWith(prefix)) keys.push(key)
+function isValidCheckpoint(cp: unknown): cp is CheckpointProgress {
+  if (typeof cp !== 'object' || cp === null) return false
+  const r = cp as Record<string, unknown>
+  return Array.isArray(r.attempts) && r.attempts.every(isValidAttempt)
+}
+
+function isValidLessonShape(l: unknown): l is LessonProgress {
+  if (typeof l !== 'object' || l === null) return false
+  const r = l as Record<string, unknown>
+  return (
+    (r.status === 'not-started' || r.status === 'in-progress' || r.status === 'complete') &&
+    typeof r.lastVisitedAt === 'number' &&
+    typeof r.checkpoints === 'object' &&
+    r.checkpoints !== null &&
+    !Array.isArray(r.checkpoints)
+  )
+}
+
+/** Keep only lesson/checkpoint records the reducer can safely dereference. */
+function sanitizeProgress(p: Progress): Progress {
+  const lessons: Record<LessonId, LessonProgress> = {}
+  for (const [lessonId, lesson] of Object.entries(p.lessons as Record<string, unknown>)) {
+    if (!isValidLessonShape(lesson)) continue
+    const checkpoints: Record<CheckpointId, CheckpointProgress> = {}
+    for (const [cpId, cp] of Object.entries(lesson.checkpoints as Record<string, unknown>)) {
+      if (isValidCheckpoint(cp)) checkpoints[cpId] = cp
     }
-    keys
-      .sort((a, b) => Number(a.slice(prefix.length)) - Number(b.slice(prefix.length)))
-      .slice(0, Math.max(0, keys.length - MAX_PROGRESS_BACKUPS))
-      .forEach((key) => storage.removeItem(key))
-  } catch {
-    // Backup pruning is quota hygiene only; a broken storage implementation must
-    // not make loadProgress throw.
+    lessons[lessonId] = { ...lesson, checkpoints }
   }
+  return { ...p, lessons }
 }
 
-/** Persist the raw payload under a timestamped backup key before discarding it. */
-function backup(storage: StorageLike, courseId: CourseId, raw: string, at: number): void {
-  try {
-    storage.setItem(`${backupPrefix(courseId)}${at}`, raw)
-    pruneBackups(storage, courseId)
-  } catch {
-    // A failed backup write (e.g. quota) must not throw out of a load.
-  }
+/** The shared machinery bound to this store's key/version/envelope (MCR-467). */
+function progressStore(courseId: CourseId, courseVersion: number, env?: ProgressEnv) {
+  return createPersistedStore<Progress>(
+    {
+      key: storageKey(courseId),
+      version: PROGRESS_VERSION,
+      empty: () => emptyProgress(courseId, courseVersion),
+      // A structurally corrupt envelope or a stale courseVersion (content
+      // rewritten + COURSE_VERSION bumped) must not reach the reducer. Back up +
+      // reset on any mismatch — the same safety net as a schema-version bump.
+      isWellFormed: (parsed) => isWellFormedProgress(parsed, courseId, courseVersion),
+      sanitize: sanitizeProgress,
+      migrate,
+    },
+    env,
+  )
 }
 
 /**
@@ -271,51 +276,7 @@ function backup(storage: StorageLike, courseId: CourseId, raw: string, at: numbe
  *   - version mismatch → run `migrate`; on failure back up + return emptyProgress.
  */
 export function loadProgress(courseId: CourseId, courseVersion: number, env?: ProgressEnv): Progress {
-  const storage = resolveStorage(env)
-  if (!storage) return emptyProgress(courseId, courseVersion)
-
-  const now = resolveNow(env)
-  const key = storageKey(courseId)
-
-  let raw: string | null
-  try {
-    raw = storage.getItem(key)
-  } catch {
-    return emptyProgress(courseId, courseVersion)
-  }
-  if (raw === null) return emptyProgress(courseId, courseVersion)
-
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    // Corrupt payload — preserve it, then start fresh.
-    backup(storage, courseId, raw, now())
-    return emptyProgress(courseId, courseVersion)
-  }
-
-  const version =
-    typeof parsed === 'object' && parsed !== null && 'version' in parsed
-      ? (parsed as { version: unknown }).version
-      : undefined
-
-  if (version !== PROGRESS_VERSION) {
-    // Unknown / stale schema version: try migration, else back up + start fresh.
-    const migrated = migrate(parsed, typeof version === 'number' ? version : -1)
-    if (migrated) return migrated
-    backup(storage, courseId, raw, now())
-    return emptyProgress(courseId, courseVersion)
-  }
-
-  // Same schema version, but still untrusted: a structurally corrupt envelope or a
-  // stale courseVersion (content rewritten + COURSE_VERSION bumped) must not reach
-  // the reducer. Back up + reset on any mismatch — the same safety net as a bump.
-  if (!isWellFormedProgress(parsed, courseId, courseVersion)) {
-    backup(storage, courseId, raw, now())
-    return emptyProgress(courseId, courseVersion)
-  }
-
-  return parsed as Progress
+  return progressStore(courseId, courseVersion, env).load()
 }
 
 /**
@@ -323,12 +284,5 @@ export function loadProgress(courseId: CourseId, courseVersion: number, env?: Pr
  * `setItem` (quota), and signals via the return value rather than throwing.
  */
 export function saveProgress(progress: Progress, env?: ProgressEnv): { ok: boolean } {
-  const storage = resolveStorage(env)
-  if (!storage) return { ok: false }
-  try {
-    storage.setItem(storageKey(progress.courseId), JSON.stringify(progress))
-    return { ok: true }
-  } catch {
-    return { ok: false }
-  }
+  return progressStore(progress.courseId, progress.courseVersion, env).save(progress)
 }
