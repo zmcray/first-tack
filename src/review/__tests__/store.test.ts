@@ -8,7 +8,7 @@ import {
   type ReviewInput,
   type StorageLike,
 } from '../store'
-import { INCIDENT_RING, MAX_REVIEW_CARDS } from '../schema'
+import { INCIDENT_RING, MAX_REVIEW_CARDS, REVIEW_VERSION } from '../schema'
 
 const COURSE = 'first-tack-v1'
 
@@ -153,5 +153,47 @@ describe('loadReviewCards / saveReviewCards', () => {
       removeItem: () => {},
     }
     expect(saveReviewCards(emptyReviewCards(COURSE), { storage }).ok).toBe(false)
+  })
+})
+
+describe('deep validation of persisted records (MCR-465)', () => {
+  const envelope = (cards: Record<string, unknown>) =>
+    JSON.stringify({ version: REVIEW_VERSION, courseId: COURSE, cards })
+
+  it('drops a card missing `incidents` (the sim-freeze probe) on load — reducer survives', () => {
+    const { storage } = fakeStorage()
+    storage.setItem(storageKey(COURSE), envelope({ 'sim:pinching': {} }))
+    const loaded = loadReviewCards(COURSE, { storage })
+    expect(loaded.cards['sim:pinching']).toBeUndefined()
+    expect(() =>
+      reviewStoreReducer(loaded, {
+        type: 'recordMistake',
+        input: drillInput({ cardKey: 'sim:pinching', incident: { id: 'pinching@1', at: 5 } }),
+      }),
+    ).not.toThrow()
+  })
+
+  it('drops cards with malformed incidents / counters, keeps healthy siblings', () => {
+    const healthy = {
+      cardKey: 'drill:hold-close-hauled',
+      source: { kind: 'drill', drillId: 'd', subSkill: 'hold-close-hauled', gap: 'drifted-to-no-go' },
+      occurrences: 1,
+      firstAt: 1000,
+      lastAt: 1000,
+      incidents: [{ id: 'a1', at: 1000 }],
+    }
+    const { storage } = fakeStorage()
+    storage.setItem(
+      storageKey(COURSE),
+      envelope({
+        'bad-incidents': { ...healthy, cardKey: 'bad-incidents', incidents: 'zap' },
+        'bad-entries': { ...healthy, cardKey: 'bad-entries', incidents: [null, { id: 7 }] },
+        'bad-counts': { ...healthy, cardKey: 'bad-counts', occurrences: 'many' },
+        'drill:hold-close-hauled': healthy,
+      }),
+    )
+    const loaded = loadReviewCards(COURSE, { storage })
+    expect(Object.keys(loaded.cards)).toEqual(['drill:hold-close-hauled'])
+    expect(loaded.cards['drill:hold-close-hauled']).toEqual(healthy)
   })
 })

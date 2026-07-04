@@ -43,5 +43,9 @@ sim.onEvent(e => ...)      // luff_start/end, no_go_entry/exit, tack_complete,
                            // jibe_complete, point_of_sail_change
 ```
 
-`step()` itself is exported and pure; the telemetry event names are stable
-API for the M2/M3 teaching layers ... renaming one is a breaking change.
+`createSimulator` is the one public seam; the barrel additionally exports only
+the shared vocabulary (types, vec math, `initialState`, `FIXED_DT`,
+`pointOfSail`, `NO_GO_HALF_ANGLE_RAD`, the event types). `step()` and the rest
+of the physics internals are pure but private to `sim/`. The telemetry event
+names are stable API for the M2/M3 teaching layers ... renaming one is a
+breaking change.

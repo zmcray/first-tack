@@ -1,6 +1,7 @@
 import { toRad } from '../sim'
 import type { DrillRef } from '../lessons/schema'
 import type { Drill } from './schema'
+import { assertValidDrills } from './validate'
 
 /**
  * The v1 drills, authored as DATA. Scenario seeds (start heading/speed) and gate
@@ -8,8 +9,6 @@ import type { Drill } from './schema'
  * sailing each drill (the PRD's named risk is drill design, not code). The course
  * id matches the lessons course so a learner's drills + lessons share a namespace.
  */
-
-export const DRILLS_COURSE_ID = 'first-tack-v1'
 
 /** Hold the close-hauled groove without pinching into the no-go zone. */
 const holdCloseHaul: Drill = {
@@ -91,7 +90,8 @@ const jibeThroughGate: Drill = {
   },
 }
 
-export const DRILLS: readonly Drill[] = [holdCloseHaul, tackThroughGate, jibeThroughGate]
+/** `assertValidDrills` runs at module load (mirrors `lessons/content`): an invalid drill fails fast in dev/test rather than misgrading. */
+export const DRILLS: readonly Drill[] = assertValidDrills([holdCloseHaul, tackThroughGate, jibeThroughGate])
 
 /**
  * Resolve a lesson's `DrillRef` to a built drill — by stable `id` FIRST, then by

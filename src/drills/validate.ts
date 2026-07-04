@@ -89,3 +89,17 @@ export function validateDrills(drills: readonly Drill[]): ValidationError[] {
   }
   return errs
 }
+
+/**
+ * Throwing wrapper for module-load enforcement — the analog of
+ * `lessons/validate.ts#assertValidCourse`. Invalid authored drills fail fast in
+ * dev/test/prod instead of silently misgrading at runtime.
+ */
+export function assertValidDrills(drills: readonly Drill[]): readonly Drill[] {
+  const errs = validateDrills(drills)
+  if (errs.length > 0) {
+    const detail = errs.map((e) => `  ${e.path}: ${e.message}`).join('\n')
+    throw new Error(`Invalid drills:\n${detail}`)
+  }
+  return drills
+}
