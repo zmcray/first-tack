@@ -8,7 +8,9 @@
  */
 .diagrams,
 .diagram {
-  --coral: #ea7a86;
+  /* Buoy Orange — the single interactive accent (DESIGN.md, MCR-500):
+   * wind cue + drag handle + slider, one token. */
+  --buoy: #ff6a3d;
   --sailcloth: #f5eddc;
   /* Chart Magenta — restricted water on a paper chart (DESIGN.md, MCR-511). */
   --nogo: #c7327a;
@@ -27,10 +29,10 @@
   align-items: center;
 }
 
-/* Coral wind cue (marker dot / "wind" label), routed through the one --coral
- * token so an M1 palette reconciliation only has to touch one definition. */
+/* Wind cue (marker dot / "wind" label), routed through the one --buoy token so
+ * a palette change only has to touch one definition. */
 .diagram-wind-cue {
-  fill: var(--coral);
+  fill: var(--buoy);
 }
 
 /* --- Points-of-sail wheel --- */
@@ -76,11 +78,11 @@
   stroke-linejoin: round;
 }
 .pos-wind-line {
-  stroke: var(--coral);
+  stroke: var(--buoy);
   stroke-width: 2;
 }
 .pos-wind-marker {
-  fill: var(--coral);
+  fill: var(--buoy);
   stroke: #fff;
   stroke-width: 1.5;
 }
@@ -113,7 +115,7 @@
   stroke: var(--port); /* luffing is Port Red's job, not the no-go magenta */
 }
 .trim-wind-arrow {
-  stroke: var(--coral);
+  stroke: var(--buoy);
   stroke-width: 2;
   fill: none;
   stroke-linecap: round;
@@ -124,7 +126,7 @@
   font-weight: 600;
 }
 .trim-range {
-  accent-color: var(--coral);
+  accent-color: var(--buoy);
   width: 200px;
 }
 

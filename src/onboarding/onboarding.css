@@ -1,9 +1,10 @@
 /*
- * First-run controls tour. Lives above the HUD (z-index 20) but, like the HUD, is
- * mostly click-through — only the card and the replay pill take pointer events, so
- * camera drags pass to the canvas while the tour is up. Type + color follow the
- * freesail HUD: warm cream over glass, coral accents (DESIGN.md), soft shadows so
- * it reads over both bright sky and dark water.
+ * First-run controls tour. Lives above the HUD (z-index 20) but, like the HUD,
+ * is mostly click-through — only the card and the replay control take pointer
+ * events, so camera drags pass to the canvas while the tour is up. Cat's Paw
+ * grammar (DESIGN.md): Tar chart ink with the ~1.5px Sailcloth halo over the
+ * scene, B612 labels, Literata body, Fraunces display, Buoy Orange as the one
+ * accent — no glass, no scrim, nothing dims the world.
  */
 .onboarding {
   position: absolute;
@@ -11,11 +12,13 @@
   z-index: 20;
   pointer-events: none;
   user-select: none;
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'B612', sans-serif;
+  color: var(--tar);
 }
 
-/* The teaching card sits low-center, above the helm/sheet gauges, so the boat and
-   the wind cue stay in view while you read. */
+/* The teaching card sits low-center, above the helm/sheet gauges, so the boat
+   and the wind cue stay in view while you read. An ink-outline chart object on
+   transparent ground; the text carries its own Sailcloth halo. */
 .onboarding-card {
   position: absolute;
   left: 50%;
@@ -25,13 +28,12 @@
   box-sizing: border-box;
   pointer-events: auto;
   padding: 20px 24px 18px;
-  border-radius: 8px;
-  /* Chart-ink card: transparent ground, hairline border — never glass, never a
-   * scrim (DESIGN.md standing refusal). Text carries its own shadow halo. */
+  border-radius: 2px;
   background: transparent;
-  border: 1px solid rgba(245, 237, 220, 0.45);
-  color: #f1ead7;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  border: var(--ink-border);
+  box-shadow: var(--paper-ring);
+  color: var(--tar);
+  text-shadow: var(--halo);
   animation: onboarding-in 220ms ease-out;
 }
 
@@ -46,7 +48,7 @@
   }
 }
 
-/* Progress dots across the top: filled = done, coral = current, faint = ahead. */
+/* Progress dots across the top: filled = done, orange = current, ring = ahead. */
 .onboarding-progress {
   display: flex;
   gap: 7px;
@@ -57,41 +59,45 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: rgba(245, 237, 220, 0.24);
-  transition: background 0.2s ease, box-shadow 0.2s ease;
+  box-sizing: border-box;
+  border: 1.5px solid var(--tar);
+  background: transparent;
+  transition: background 0.2s ease, border-color 0.2s ease;
 }
 
 .onboarding-dot.is-done {
-  background: rgba(245, 237, 220, 0.6);
+  background: var(--tar);
 }
 
 .onboarding-dot.is-active {
-  background: #ea7a86; /* coral helm accent */
-  box-shadow: 0 0 8px rgba(234, 122, 134, 0.7);
+  border-color: var(--buoy);
+  background: var(--buoy); /* the single orange moment on this surface */
 }
 
 .onboarding-eyebrow {
   margin: 0 0 4px;
-  font-size: 11px;
-  letter-spacing: 0.22em;
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(233, 156, 120, 0.92); /* coral accent */
+  color: var(--tar);
 }
 
 .onboarding-title {
   margin: 0 0 8px;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 500;
+  font-family: 'Fraunces', serif;
+  font-variation-settings: 'SOFT' 0, 'WONK' 0;
+  font-weight: 480;
   font-size: clamp(20px, 2.2vw, 26px);
   letter-spacing: 0.01em;
-  color: #f5eddc;
+  color: var(--tar);
 }
 
 .onboarding-body {
   margin: 0 0 16px;
-  font-size: 14px;
+  font-family: 'Literata', Georgia, serif;
+  font-size: 14.5px;
   line-height: 1.5;
-  color: rgba(241, 234, 215, 0.86);
+  color: var(--tar);
   text-wrap: pretty;
 }
 
@@ -109,17 +115,17 @@
   align-items: center;
   gap: 12px;
   padding: 7px 10px;
-  border-radius: 10px;
+  border-radius: 2px;
   background: transparent;
-  border: 1px solid rgba(245, 237, 220, 0.28);
+  border: 1px solid rgba(28, 36, 34, 0.4);
   transition: border-color 0.2s ease, opacity 0.2s ease;
 }
 
 .onboarding-key.is-done {
-  border-color: rgba(234, 122, 134, 0.6);
+  border-color: var(--tar);
 }
 
-/* Keyboard-cap glyph. */
+/* Keyboard-cap glyph: the instrument face on a small print object. */
 .onboarding-cap {
   flex: none;
   min-width: 30px;
@@ -129,25 +135,25 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-family: 'B612 Mono', ui-monospace, monospace;
   font-size: 14px;
-  font-weight: 600;
-  color: #f5eddc;
+  color: var(--tar);
   background: transparent;
-  border: 1px solid rgba(245, 237, 220, 0.45);
+  border: var(--ink-border);
   border-bottom-width: 2px;
-  border-radius: 7px;
+  border-radius: 2px;
 }
 
 .onboarding-key.is-done .onboarding-cap {
-  color: #ffe9dd;
-  border-color: rgba(234, 122, 134, 0.8);
+  border-color: var(--starboard); /* done = in trim (Starboard Green's job) */
+  color: var(--starboard);
 }
 
 .onboarding-key-note {
   flex: 1;
+  font-family: 'Literata', Georgia, serif;
   font-size: 13.5px;
-  color: rgba(241, 234, 215, 0.82);
+  color: var(--tar);
 }
 
 .onboarding-check {
@@ -155,7 +161,7 @@
   width: 16px;
   text-align: center;
   font-size: 14px;
-  color: #ea7a86; /* coral */
+  color: var(--starboard);
 }
 
 .onboarding-actions {
@@ -165,31 +171,35 @@
   gap: 14px;
 }
 
+/* The hint is the tutor's voice: Literata italic, a note in the margin. */
 .onboarding-hint {
   margin: 0;
-  font-size: 11.5px;
+  font-family: 'Literata', Georgia, serif;
+  font-size: 12px;
   font-style: italic;
   line-height: 1.35;
-  color: rgba(233, 156, 120, 0.82); /* coral annotation */
+  color: var(--tar);
 }
 
 .onboarding-skip,
 .onboarding-start {
   flex: none;
   cursor: pointer;
-  font-family: inherit;
-  font-size: 13px;
-  letter-spacing: 0.06em;
-  color: #f5eddc;
+  font-family: 'B612', sans-serif;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--tar);
   background: transparent;
-  border: 1px solid rgba(245, 237, 220, 0.45);
-  border-radius: 999px;
+  border: var(--ink-border);
+  border-radius: 2px;
   padding: 9px 18px;
   transition: border-color 0.2s ease, color 0.2s ease;
 }
 
 .onboarding-skip:hover {
-  border-color: rgba(245, 237, 220, 0.85);
+  border-color: var(--buoy);
+  color: var(--buoy);
 }
 
 /* Sign-off card: centered, no key list, a single warm call to action. */
@@ -201,21 +211,22 @@
   margin-bottom: 18px;
 }
 
+/* The one solid accent button: Buoy Orange carrying Tar ink (AA rule). */
 .onboarding-start {
-  font-size: 14px;
+  font-size: 12px;
   padding: 10px 26px;
-  color: #2a1416;
-  background: #ea9a72; /* coral fill — the one solid accent button */
-  border-color: rgba(234, 122, 134, 0.7);
-  box-shadow: 0 4px 16px rgba(234, 122, 134, 0.4);
+  color: var(--tar);
+  background: var(--buoy);
+  border-color: var(--buoy);
+  text-shadow: none;
 }
 
 .onboarding-start:hover {
-  background: #f0a982;
+  border-color: var(--tar);
 }
 
-/* Persistent "How to sail" pill once the tour is dismissed. Top-center, clear of
-   the brand (top-left) and the lessons/drills entries (top-right). */
+/* Persistent "How to sail" control once the tour is dismissed. Top-center,
+   clear of the brand (top-left) and the lessons/drills entries (top-right). */
 .onboarding-replay {
   position: absolute;
   z-index: 20;
@@ -224,19 +235,21 @@
   transform: translateX(-50%);
   pointer-events: auto;
   cursor: pointer;
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  font-size: 12.5px;
-  letter-spacing: 0.1em;
-  color: rgba(245, 237, 220, 0.82);
+  font-family: 'B612', sans-serif;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--tar);
+  text-shadow: var(--halo);
   background: transparent;
-  border: 1px solid rgba(245, 237, 220, 0.45);
-  border-radius: 999px;
+  border: var(--ink-border);
+  box-shadow: var(--paper-ring);
+  border-radius: 2px;
   padding: 8px 18px;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
   transition: border-color 0.2s ease, color 0.2s ease;
 }
 
 .onboarding-replay:hover {
-  color: #f5eddc;
-  border-color: rgba(245, 237, 220, 0.85);
+  border-color: var(--buoy);
+  color: var(--buoy);
 }

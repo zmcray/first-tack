@@ -1,10 +1,38 @@
 /*
- * Minimal full-bleed reset. The simulator canvas IS the page for now; lesson and
- * logbook surfaces (M2+) bring their own type and layout. Background is Tar
- * (DESIGN.md) ... never pure black ... so any pre-render frame reads intentional.
+ * Full-bleed sim shell + free-sail HUD, in the Cat's Paw grammar (DESIGN.md):
+ * the UI is chart ink over the rendered world. Every stroke and label is Tar
+ * with a ~1.5px Sailcloth halo (how charts solved legibility 200 years ago);
+ * no glass, no scrims, nothing dims a pixel of the water. Labels are B612
+ * uppercase letterspaced; live numerals are B612 Mono tabular; display type is
+ * Fraunces with the SOFT/WONK axes pinned to 0. Buoy Orange is the single
+ * interactive accent and always carries Tar ink.
  */
 :root {
   color-scheme: dark;
+
+  --tar: #1c2422;
+  --sailcloth: #f5eddc;
+  --teak: #8f5b33;
+  --bronze: #a98948;
+  --buoy: #ff6a3d;
+  --port: #d94f46;
+  --starboard: #2fa36b;
+
+  /* The halo rule: ~1.5px Sailcloth ring behind every ink stroke over the scene. */
+  --halo:
+    -1.5px 0 var(--sailcloth),
+    1.5px 0 var(--sailcloth),
+    0 -1.5px var(--sailcloth),
+    0 1.5px var(--sailcloth),
+    -1px -1px var(--sailcloth),
+    1px -1px var(--sailcloth),
+    -1px 1px var(--sailcloth),
+    1px 1px var(--sailcloth);
+  /* SVG strokes can't text-shadow; a doubled drop-shadow reads as the same halo. */
+  --halo-svg: drop-shadow(0 0 1.2px var(--sailcloth)) drop-shadow(0 0 1.2px var(--sailcloth));
+  /* Box "halo": ink border + paper ring, for the few outlined chart objects. */
+  --ink-border: 1px solid var(--tar);
+  --paper-ring: 0 0 0 1.5px rgba(245, 237, 220, 0.75);
 }
 
 html,
@@ -14,7 +42,7 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #1c2422; /* Tar */
+  background: var(--tar); /* never pure black: any pre-render frame reads intentional */
 }
 
 .sim-root {
@@ -32,10 +60,9 @@ body,
 }
 
 /*
- * Free-sail HUD (freesail mockup). The layer never eats pointer events ... camera
- * drags pass through ... except the Logbook control, which opts back in. Type is
- * an elegant serif wordmark over warm "instrument" readouts; everything carries a
- * soft shadow so it stays legible over both the bright sky and the dark water.
+ * Free-sail HUD. The layer never eats pointer events ... camera drags pass
+ * through ... except the controls that opt back in. Everything is Tar ink with
+ * a Sailcloth halo so it stays legible over both the bright sky and the water.
  */
 .hud {
   position: absolute;
@@ -43,7 +70,8 @@ body,
   z-index: 10;
   pointer-events: none;
   user-select: none;
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'B612', sans-serif;
+  color: var(--tar);
 }
 
 .hud-brand {
@@ -52,37 +80,38 @@ body,
   left: clamp(20px, 3vw, 40px);
 }
 
+/* Wordmark: letterspaced sharp caps over a thin rule — the chart-title
+ * convention. Per DESIGN.md, the wordmark itself carries NO halo. */
 .hud-wordmark {
   margin: 0;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 500;
-  font-size: clamp(22px, 2.6vw, 34px);
-  letter-spacing: 0.24em;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--tar);
+  font-family: 'B612', sans-serif;
+  font-weight: 400;
+  font-size: clamp(18px, 2vw, 26px);
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  /* Warm cream so the wordmark stays legible over the dark upper sky as the
-   *  composition shifts; a soft dark shadow carries it over bright areas too. */
-  color: #f1ead7;
-  text-shadow: 0 1px 16px rgba(0, 0, 0, 0.5);
+  color: var(--tar);
 }
 
 .hud-tagline {
   margin: 6px 0 0;
-  font-size: clamp(10px, 1vw, 12.5px);
+  font-family: 'Literata', Georgia, serif;
   font-style: italic;
-  letter-spacing: 0.03em;
-  color: rgba(241, 234, 215, 0.78);
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+  font-size: clamp(11px, 1vw, 13px);
+  letter-spacing: 0.02em;
+  color: var(--tar);
+  text-shadow: var(--halo);
 }
 
-/* Mode label: names the current mode (Free Sail is the only one for now; the
- * lessons/drills modes arrive in M2). A small coral-accent chip under the brand. */
+/* Mode label: names the current mode. A B612 chart label under the brand. */
 .hud-mode {
   margin: 10px 0 0;
   font-size: clamp(10px, 0.95vw, 12px);
-  letter-spacing: 0.22em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(233, 156, 120, 0.92); /* coral accent */
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+  color: var(--tar);
+  text-shadow: var(--halo);
 }
 
 .hud-wind {
@@ -98,20 +127,21 @@ body,
   width: 22px;
   height: 22px;
   fill: none;
-  stroke: #ea9a72; /* coral accent */
+  stroke: var(--tar);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55));
+  filter: var(--halo-svg);
   transition: transform 0.5s ease;
 }
 
+/* Wind is a water feature: labeled in italic (the cartography rule). */
 .hud-wind-label {
   font-size: clamp(11px, 1.05vw, 13px);
   letter-spacing: 0.08em;
   font-style: italic;
-  color: #ea9a72; /* coral accent */
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+  color: var(--tar);
+  text-shadow: var(--halo);
 }
 
 /* The live TWS numeral inside the wind label: instrument face, upright. */
@@ -139,10 +169,10 @@ body,
 
 .hud-stat-label {
   font-size: 11px;
-  letter-spacing: 0.26em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(233, 156, 120, 0.82); /* coral annotation accent (mockup) */
-  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
+  color: var(--tar);
+  text-shadow: var(--halo);
 }
 
 .hud-stat-value {
@@ -151,21 +181,20 @@ body,
   font-family: 'B612 Mono', ui-monospace, monospace;
   font-weight: 400;
   font-size: clamp(20px, 2.1vw, 28px);
-  color: #ea9a72; /* coral */
+  color: var(--tar);
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+  text-shadow: var(--halo);
 }
 
 .hud-stat-unit {
   font-size: 12px;
   letter-spacing: 0.1em;
-  color: rgba(233, 156, 120, 0.82);
-  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
+  color: var(--tar);
+  text-shadow: var(--halo);
 }
 
-/* Control indicators, centered along the bottom (Logbook owns the left corner,
- * the wind toggles the right). Helm bar fills from center toward the helm side;
- * the sheet gauges fill with how far each sail is trimmed in. Display-only. */
+/* Control indicators, centered along the bottom. Helm bar fills from center
+ * toward the helm side; the sheet gauge fills with trim. Display-only. */
 .hud-controls {
   position: absolute;
   left: 50%;
@@ -174,7 +203,7 @@ body,
   display: flex;
   align-items: flex-end;
   gap: 18px;
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
@@ -183,8 +212,8 @@ body,
   display: block;
   margin-bottom: 5px;
   text-align: center;
-  color: rgba(244, 236, 214, 0.72);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  color: var(--tar);
+  text-shadow: var(--halo);
 }
 
 /* The tiller indicator: an arm pivoting about the rudder head, swinging to the
@@ -198,28 +227,30 @@ body,
   width: 100%;
   height: auto;
   overflow: visible;
+  filter: var(--halo-svg);
 }
 
 .hud-tiller-arc {
   fill: none;
-  stroke: rgba(245, 237, 220, 0.22);
+  stroke: var(--tar);
+  stroke-opacity: 0.4;
   stroke-width: 1.5;
   stroke-linecap: round;
 }
 
 .hud-tiller-arm {
-  stroke: #ea7a86; /* coral helm */
+  stroke: var(--tar);
   stroke-width: 3;
   stroke-linecap: round;
 }
 
 .hud-tiller-grip {
-  fill: #ea7a86;
-  filter: drop-shadow(0 0 6px rgba(234, 122, 134, 0.7));
+  fill: var(--tar);
 }
 
 .hud-tiller-pivot {
-  fill: rgba(245, 237, 220, 0.7);
+  fill: var(--tar);
+  fill-opacity: 0.7;
 }
 
 .hud-gauge {
@@ -229,16 +260,17 @@ body,
 .hud-gauge-track {
   position: relative;
   height: 6px;
-  border-radius: 3px;
+  border-radius: 2px;
   background: transparent;
-  border: 1px solid rgba(245, 237, 220, 0.35);
+  border: var(--ink-border);
+  box-shadow: var(--paper-ring);
   overflow: hidden;
 }
 
 .hud-gauge-fill {
   display: block;
   height: 100%;
-  background: rgba(233, 156, 120, 0.85); /* warm coral trim */
+  background: var(--tar);
 }
 
 .hud-compass {
@@ -248,65 +280,56 @@ body,
   transform: translateY(-50%);
   width: 22px;
   height: 300px;
-  opacity: 0.55;
+  filter: var(--halo-svg);
 }
 
 .hud-compass .tick {
-  stroke: rgba(244, 236, 214, 0.55);
+  stroke: var(--tar);
+  stroke-opacity: 0.55;
   stroke-width: 1;
 }
 
 .hud-compass .tick-major {
-  stroke: rgba(233, 156, 120, 0.8); /* coral accent on the long ticks */
+  stroke: var(--tar);
   stroke-width: 1.4;
 }
 
-.hud-logbook {
-  position: absolute;
-  left: clamp(20px, 3vw, 40px);
-  bottom: clamp(18px, 3vh, 30px);
-  pointer-events: auto;
-  cursor: pointer;
-  font-family: inherit;
-  font-size: 13px;
-  letter-spacing: 0.12em;
-  color: #f5eddc;
-  /* Ink-outline chart object: transparent ground, no glass (DESIGN.md standing
-   * refusal — nothing dims or blurs the world). */
-  background: transparent;
-  border: 1px solid rgba(245, 237, 220, 0.55);
-  border-radius: 999px;
-  padding: 9px 20px;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
-  transition: border-color 0.2s ease, color 0.2s ease;
-}
-
-.hud-logbook:hover {
-  border-color: rgba(245, 237, 220, 0.9);
-}
-
-/* Relaunch: stacked just above Logbook, same pill styling. Opts into pointer
- * events (the HUD layer is otherwise click-through). */
+/* Ink-outline chart-object buttons: transparent ground, Tar stroke, paper ring,
+ * 2px radius (print objects are square). Hover accents Buoy Orange — the one
+ * interactive accent — matching the lessons grammar. */
+.hud-logbook,
 .hud-relaunch {
   position: absolute;
   left: clamp(20px, 3vw, 40px);
-  bottom: calc(clamp(18px, 3vh, 30px) + 46px);
   pointer-events: auto;
   cursor: pointer;
-  font-family: inherit;
-  font-size: 13px;
+  font-family: 'B612', sans-serif;
+  font-size: 11px;
   letter-spacing: 0.12em;
-  color: #f5eddc;
+  text-transform: uppercase;
+  color: var(--tar);
+  text-shadow: var(--halo);
   background: transparent;
-  border: 1px solid rgba(234, 122, 134, 0.55); /* faint coral edge ties it to the helm accent */
-  border-radius: 999px;
+  border: var(--ink-border);
+  box-shadow: var(--paper-ring);
+  border-radius: 2px;
   padding: 9px 20px;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
   transition: border-color 0.2s ease, color 0.2s ease;
 }
 
+.hud-logbook {
+  bottom: clamp(18px, 3vh, 30px);
+}
+
+/* Relaunch: stacked just above Logbook. */
+.hud-relaunch {
+  bottom: calc(clamp(18px, 3vh, 30px) + 46px);
+}
+
+.hud-logbook:hover,
 .hud-relaunch:hover {
-  border-color: rgba(234, 122, 134, 0.9);
+  border-color: var(--buoy);
+  color: var(--buoy);
 }
 
 .hud-nav {
@@ -323,24 +346,25 @@ body,
 .hud-nav-button {
   min-height: 54px;
   cursor: pointer;
-  font-family: inherit;
+  font-family: 'B612', sans-serif;
   text-align: left;
-  color: rgba(245, 237, 220, 0.82);
+  color: var(--tar);
+  text-shadow: var(--halo);
   background: transparent;
-  border: 1px solid rgba(245, 237, 220, 0.45);
-  border-radius: 8px;
+  border: var(--ink-border);
+  box-shadow: var(--paper-ring);
+  border-radius: 2px;
   padding: 9px 12px;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
-  transition: color 0.2s ease, border-color 0.2s ease;
+  transition: border-color 0.2s ease, color 0.2s ease;
 }
 
 .hud-nav-button:hover {
-  color: #f5eddc;
-  border-color: rgba(245, 237, 220, 0.85);
+  border-color: var(--buoy);
 }
 
 .hud-nav-button.is-primary {
-  border-color: rgba(122, 196, 176, 0.7);
+  border-color: var(--tar);
+  border-width: 2px;
 }
 
 .hud-nav-kicker,
@@ -348,18 +372,22 @@ body,
   display: block;
   font-size: 9px;
   line-height: 1.1;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(122, 196, 176, 0.86);
+  color: var(--tar);
+  text-shadow: var(--halo);
 }
 
 .hud-nav-label {
   display: block;
   margin-top: 6px;
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: 'Fraunces', serif;
+  font-variation-settings: 'SOFT' 0, 'WONK' 0;
+  font-weight: 480;
   font-size: 20px;
   line-height: 1;
-  color: #f5eddc;
+  color: var(--tar);
+  text-shadow: var(--halo);
 }
 
 .hud-course-card {
@@ -369,13 +397,14 @@ body,
   width: min(284px, calc(100vw - 40px));
   pointer-events: auto;
   box-sizing: border-box;
-  color: #f5eddc;
+  color: var(--tar);
+  text-shadow: var(--halo);
   background: transparent;
-  border: 1px solid rgba(245, 237, 220, 0.4);
-  border-left: 2px solid rgba(122, 196, 176, 0.8);
-  border-radius: 8px;
+  border: var(--ink-border);
+  border-left: 2px solid var(--teak);
+  box-shadow: var(--paper-ring);
+  border-radius: 2px;
   padding: 15px;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
 }
 
 .hud-course-row {
@@ -389,20 +418,22 @@ body,
   place-items: center;
   width: 30px;
   height: 30px;
-  border: 1px solid rgba(122, 196, 176, 0.48);
-  border-radius: 50%;
-  color: #9edbc9;
+  border: var(--ink-border);
+  border-radius: 2px;
+  color: var(--tar);
+  font-family: 'B612 Mono', ui-monospace, monospace;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
 .hud-course-title {
   margin: 13px 0 15px;
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 21px;
+  font-family: 'Fraunces', serif;
+  font-variation-settings: 'SOFT' 0, 'WONK' 0;
+  font-weight: 480;
+  font-size: 20px;
   line-height: 1.18;
-  color: #f1ead7;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.42);
+  color: var(--tar);
 }
 
 .hud-course-actions {
@@ -414,32 +445,34 @@ body,
 .hud-course-action {
   min-width: 0;
   cursor: pointer;
-  font-family: inherit;
-  font-size: 11px;
+  font-family: 'B612', sans-serif;
+  font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgba(245, 237, 220, 0.76);
+  color: var(--tar);
   background: transparent;
-  border: 1px solid rgba(245, 237, 220, 0.45);
-  border-radius: 999px;
+  border: var(--ink-border);
+  border-radius: 2px;
   padding: 9px 10px;
-  transition: border-color 0.2s ease, color 0.2s ease;
+  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
 }
 
 .hud-course-action:hover {
-  color: #f5eddc;
-  border-color: rgba(245, 237, 220, 0.85);
+  border-color: var(--buoy);
+  color: var(--buoy);
 }
 
+/* Buoy Orange carries Tar ink, never light text (DESIGN.md AA rule). */
 .hud-course-action.is-primary {
-  color: #10201d;
-  background: #9edbc9;
-  border-color: rgba(158, 219, 201, 0.95);
+  color: var(--tar);
+  background: var(--buoy);
+  border-color: var(--buoy);
+  text-shadow: none;
 }
 
-/* Wind-cue toggles: a small stack of pills, bottom-right (opposite Logbook).
- * Opts back into pointer events over the otherwise click-through HUD. An active
- * cue lights up in the coral wind accent so the panel reads at a glance. */
+/* Wind-cue toggles: a small stack of chart-object buttons, bottom-right
+ * (opposite Logbook). Opts back into pointer events over the click-through HUD.
+ * The active state is a filled ink dot — status, not the orange accent. */
 .hud-wind-toggles {
   position: absolute;
   right: clamp(20px, 3vw, 40px);
@@ -453,21 +486,24 @@ body,
 
 .hud-toggle {
   cursor: pointer;
-  font-family: inherit;
-  font-size: 12px;
+  font-family: 'B612', sans-serif;
+  font-size: 10.5px;
   letter-spacing: 0.1em;
+  text-transform: uppercase;
   text-align: left;
-  color: rgba(245, 237, 220, 0.7);
+  color: var(--tar);
+  text-shadow: var(--halo);
   background: transparent;
-  border: 1px solid rgba(245, 237, 220, 0.4);
-  border-radius: 999px;
+  border: var(--ink-border);
+  box-shadow: var(--paper-ring);
+  border-radius: 2px;
   padding: 7px 16px 7px 28px;
   position: relative;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
-  transition: border-color 0.2s ease, color 0.2s ease;
+  opacity: 0.75;
+  transition: border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
 }
 
-/* Status dot at the left edge of each pill. */
+/* Status dot at the left edge of each toggle: empty ring off, filled ink on. */
 .hud-toggle::before {
   content: '';
   position: absolute;
@@ -477,23 +513,23 @@ body,
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: rgba(245, 237, 220, 0.28);
-  transition: background 0.2s ease, box-shadow 0.2s ease;
+  box-sizing: border-box;
+  border: 1.5px solid var(--tar);
+  background: transparent;
+  transition: background 0.2s ease;
 }
 
 .hud-toggle:hover {
-  color: rgba(245, 237, 220, 0.85);
-  border-color: rgba(245, 237, 220, 0.36);
+  opacity: 1;
+  border-color: var(--buoy);
 }
 
 .hud-toggle.is-on {
-  color: #f7e7d8;
-  border-color: rgba(234, 122, 134, 0.75);
+  opacity: 1;
 }
 
 .hud-toggle.is-on::before {
-  background: #ea7a86; /* coral wind accent */
-  box-shadow: 0 0 8px rgba(234, 122, 134, 0.8);
+  background: var(--tar);
 }
 
 @media (max-width: 780px), (max-height: 680px) {
@@ -513,7 +549,7 @@ body,
   }
 
   .hud-wordmark {
-    font-size: 21px;
+    font-size: 18px;
   }
 
   .hud-tagline,
