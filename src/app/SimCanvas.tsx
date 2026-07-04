@@ -12,7 +12,8 @@ import { createReviewFeed } from '../review/feed'
 import { CoachNudge } from '../review/CoachNudge'
 import { Onboarding } from '../onboarding/Onboarding'
 import { Hud, type HudModel } from './Hud'
-import { toggleWindLayer } from './windToggles'
+import { createPolarOverlayModel } from './polarOverlay'
+import { applyWindLayers, toggleWindLayer } from './windToggles'
 
 /**
  * The React component that owns the free-sail Three.js surface. The hardened
@@ -131,6 +132,11 @@ export function SimCanvas({
         twsKn: r.twsKn,
         twaDeg: r.twaDeg,
         rudder: sim.controls.rudder,
+        polar: createPolarOverlayModel({
+          speedKn: r.speedKn,
+          twaDeg: r.twaDeg,
+          twsKn: r.twsKn,
+        }),
         // Main + jib are locked together (SHEETS_LOCKED); show one SAILS gauge
         // off the main sheet (the jib tracks it).
         sailEasePct: (1 - sim.controls.mainSheet) * 100,
@@ -158,9 +164,7 @@ export function SimCanvas({
       // context-restore rebuild).
       decorate: (handles) => {
         vizRef.current = handles.windViz
-        for (const layer of Object.keys(layersRef.current) as WindLayer[]) {
-          handles.windViz.setLayer(layer, layersRef.current[layer])
-        }
+        applyWindLayers(handles.windViz, layersRef.current)
       },
       onKeyDown: (e) => {
         if (e.code === 'KeyR') {
