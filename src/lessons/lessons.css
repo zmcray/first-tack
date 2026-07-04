@@ -378,6 +378,9 @@
 .lesson-tutor-text {
   margin: 0;
   line-height: 1.5;
+  /* The tutor speaks only in Literata italic (DESIGN.md) — a voice in the
+   * margin, distinct from roman verdict/task copy. */
+  font-style: italic;
 }
 /* The reveal rung carries a touch more weight — the answer is finally on the table. */
 .lesson-tutor-tell {
