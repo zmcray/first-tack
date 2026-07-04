@@ -12,6 +12,7 @@ import { createReviewFeed } from '../review/feed'
 import { CoachNudge } from '../review/CoachNudge'
 import { Onboarding } from '../onboarding/Onboarding'
 import { Hud, type HudModel } from './Hud'
+import { createPolarOverlayModel } from './polarOverlay'
 import { applyWindLayers, toggleWindLayer } from './windToggles'
 
 /**
@@ -121,6 +122,11 @@ export function SimCanvas({
         twsKn: r.twsKn,
         twaDeg: r.twaDeg,
         rudder: sim.controls.rudder,
+        polar: createPolarOverlayModel({
+          speedKn: r.speedKn,
+          twaDeg: r.twaDeg,
+          twsKn: r.twsKn,
+        }),
         // Main + jib are locked together (SHEETS_LOCKED); show one SAILS gauge
         // off the main sheet (the jib tracks it).
         sailEasePct: (1 - sim.controls.mainSheet) * 100,

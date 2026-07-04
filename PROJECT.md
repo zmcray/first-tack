@@ -24,3 +24,8 @@ Linear project: **First Tack** (Mcraygroup / MCR). Plans live in `docs/plans/`.
 | 2026-06-24 | Gate drill tuning shipped — tack gate moved onto sailed trajectory, tack criteria v2, jibe gate verified, 423 tests + build + lint green. PR #18. | — | MCR-246 |
 | 2026-06-27 | Free-sail HUD/sail-fill fix shipped — sail visual state now follows sim luffing truth, powered downwind regression covered, HUD bottom zones hardened. PR #21 green; Linear sync blocked by expired token. | `docs/plans/archive/plan-2026-06-27-free-sail-hud-sail-fill.md` | MCR-234 |
 | 2026-06-27 | Lesson DOM wiring coverage shipped — added per-file jsdom coverage for opening a lesson, answering a checkpoint, and persisting progress through the real React surface. Linear sync blocked by expired token. | `docs/plans/archive/plan-2026-06-27-mcr-194-lesson-dom-wiring-test.md` | MCR-194 |
+| 2026-06-27 | Lesson deep links shipped — `?view=lessons&lesson=<id>` now reloads and browser-navigates to the selected lesson without pulling lesson content into the default bundle. Linear sync blocked by expired token. | `docs/plans/archive/plan-2026-06-27-mcr-240-lesson-deep-links.md` | MCR-240 |
+| 2026-06-27 | Free-sail HUD/sail-fill fix shipped — sail visual state now follows sim luffing truth, powered downwind regression covered, HUD bottom zones hardened. PR #21 green; Linear sync blocked by expired token. | `docs/plans/archive/plan-2026-06-27-free-sail-hud-sail-fill.md` | MCR-234 |
+=======
+| 2026-06-27 | Point-of-sail band labels deduped — diagrams and checkpoint chips now share one label source with fallback-safe lookup. Linear sync blocked by expired token. | — | MCR-243 |
+>>>>>>> origin/main
