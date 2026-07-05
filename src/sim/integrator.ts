@@ -98,7 +98,12 @@ export const step = (
   )
   const heel = state.heel + (heelTarget - state.heel) * Math.min(1, dt / params.heelTauS)
 
-  return { pos, heading, u, v, r, heel, t: state.t + dt }
+  // Helm trim absorbs the steady passive yaw moment (see BoatState.helmTrim):
+  // same first-order lag shape as heel above, toward the CURRENT passive moment.
+  const helmTrim =
+    state.helmTrim + (frame.net.trimTargetMoment - state.helmTrim) * Math.min(1, dt / params.helmTrimTauS)
+
+  return { pos, heading, u, v, r, heel, helmTrim, t: state.t + dt }
 }
 
 export const initialState = (overrides: Partial<BoatState> = {}): BoatState => ({
@@ -108,6 +113,7 @@ export const initialState = (overrides: Partial<BoatState> = {}): BoatState => (
   v: 0,
   r: 0,
   heel: 0,
+  helmTrim: 0,
   t: 0,
   ...overrides,
 })

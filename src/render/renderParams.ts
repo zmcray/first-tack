@@ -103,29 +103,26 @@ export const RENDER_PARAMS = {
     fov: 52,
     near: 0.5,
     far: 20000,
-    /** Chase offset in the boat's local frame (m): only slightly behind the
-     *  beam, well off to the windward side, for the mockup's near-profile view
-     *  ... the bow leads, the sails spread across the frame, and the heeled
-     *  flank + deck both read. Far enough out that the ~10 m masthead fits. */
-    /** Pulled in from 7 so the camera sits closer to abeam (side dominates back):
-     *  the boat shows its profile and the heeled mast rakes across the frame like
-     *  the mockup, instead of a flatter behind-the-quarter view. */
-    chaseBackM: 4.5,
-    /** Lowered from 5.5 to a near-deck eye line: a high camera looked DOWN on the
-     *  boat and foreshortened the heel into nothing; from lower, the mast tilt and
-     *  the laid-down rail read clearly against the horizon (the mockup's angle). */
-    chaseUpM: 3.9,
-    /** Lateral chase offset (- = port/windward quarter, + = starboard). The boat
-     *  heels to leeward (starboard), so the windward quarter shows the deck.
-     *  Pushed well out for the side-on profile composition of the mockup. */
-    chaseSideM: -15,
+    /** Chase offset in the boat's local frame (m): astern and above, with a
+     *  small windward-quarter slide so the heeled deck still reads. The old
+     *  near-profile composition (side -15, back 4.5) framed the mockup hero
+     *  shot but lost all sense of course the moment the boat turned; from
+     *  astern the bow IS the heading, so steering reads. */
+    chaseBackM: 11,
+    /** High enough to see over the transom to the horizon past the bow. */
+    chaseUpM: 4.6,
+    /** Lateral chase offset (- = port/windward quarter, + = starboard): a
+     *  touch of quarter so the shot is not dead-flat astern. */
+    chaseSideM: -3.5,
     /** Look at a point a little above the deck so the hull + heeled rig both sit
      *  in frame; lowered with the eye line so the shot stays level, not tilted up. */
     lookUpM: 2.7,
     /** Position smoothing toward the chase target, per frame (0..1). */
-    posLerp: 0.05,
-    /** How fast the chase swings around to sit behind a new heading (0..1). */
-    headingLerp: 0.035,
+    posLerp: 0.08,
+    /** How fast the chase swings around to sit behind a new heading (0..1).
+     *  Raised with the stern chase: the camera must visibly track a turn,
+     *  not trail half a circle behind it. */
+    headingLerp: 0.07,
     /** Zoom clamps (m from the boat). */
     minDistanceM: 6,
     maxDistanceM: 70,

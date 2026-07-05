@@ -36,6 +36,15 @@ export const DEFAULT_PARAMS: SimParams = {
   // round up, but gently enough that a beginner holds a reach with a light
   // touch rather than rounding into irons.
   weatherHelmCoeff: 50,
+  // How fast the helm "trims out" a steady sail-lead / weather-helm moment
+  // (BoatState.helmTrim). Long enough that a sheet change or building heel
+  // visibly swings the bow first; short enough that a hands-off boat settles
+  // onto a straight line within a few seconds.
+  helmTrimTauS: 3,
+  // Strong enough that the residual sail-lead feedback (heading drift ->
+  // passive moment change -> helmTrim lag) cannot sustain a slow turn; only
+  // active near-centered rudder, so steering feel is untouched.
+  helmHoldYawDamp: 8000,
   // Most yaw damping at speed now comes from the rudder blade's own flow
   // feedback (v - r*lever), which scales with u^2 — so a fast boat is settled
   // while a slow boat mid-tack keeps the yaw momentum that carries the bow

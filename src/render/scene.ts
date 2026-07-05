@@ -4,6 +4,7 @@ import { createBoatView, type BoatView } from './boat/boatView'
 import { createProceduralSloop } from './boat/proceduralSloop'
 import { CameraRig, createPerspectiveCamera } from './cameraRig'
 import { createBuoys } from './buoys'
+import { createIslands } from './islands'
 import { RENDER_PARAMS } from './renderParams'
 import { createFog, createSky } from './sky'
 import { createWater, type WaterHandles } from './water'
@@ -95,6 +96,7 @@ export const createScene = (
   scene.add(water.water)
 
   scene.add(createBuoys())
+  scene.add(createIslands())
 
   const rig = createProceduralSloop()
   scene.add(rig.root)
