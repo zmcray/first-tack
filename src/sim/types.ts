@@ -19,6 +19,15 @@ export interface BoatState {
   readonly v: number
   readonly r: number
   readonly heel: number
+  /**
+   * Passive yaw moment the helm has "trimmed out" (Nm, +clockwise). A slow
+   * low-pass of the sail-lead + heel weather-helm moment: whatever those hold
+   * steady at is absorbed here and cancelled in the yaw budget, so a boat with
+   * a centered rudder and untouched sheets holds its course. Only CHANGES in
+   * trim or heel steer — the free-sail contract (no perpetual weather-helm
+   * drift), standing in for a real helmsman's constant micro-corrections.
+   */
+  readonly helmTrim: number
   /** Simulation time in seconds since start. */
   readonly t: number
 }
@@ -74,6 +83,15 @@ export interface SimParams {
   readonly jibCeLeverM: number
   /** Yaw moment per radian of heel, turning the bow toward the wind. */
   readonly weatherHelmCoeff: number
+  /** Time constant (s) for helmTrim to absorb a steady passive yaw moment. */
+  readonly helmTrimTauS: number
+  /**
+   * Extra yaw damping (Nm per rad/s) that fades in as the rudder returns to
+   * center. With helmTrim it closes the course-keeping loop: a hands-off boat
+   * stops swinging instead of wandering, while a deflected rudder gets the
+   * undamped yaw momentum that carries a tack through the eye.
+   */
+  readonly helmHoldYawDamp: number
   readonly yawDampLinear: number
   readonly yawDampQuad: number
   readonly heelMaxRad: number

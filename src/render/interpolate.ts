@@ -22,6 +22,7 @@ export interface BlendedPose {
   u: number
   v: number
   r: number
+  helmTrim: number
   t: number
 }
 
@@ -32,6 +33,7 @@ export const createBlendedPose = (): BlendedPose => ({
   u: 0,
   v: 0,
   r: 0,
+  helmTrim: 0,
   t: 0,
 })
 
@@ -59,6 +61,7 @@ export const blendPose = (prev: BoatState, curr: BoatState, alpha: number, out: 
   out.u = curr.u
   out.v = curr.v
   out.r = curr.r
+  out.helmTrim = curr.helmTrim
   out.t = curr.t
   return out
 }

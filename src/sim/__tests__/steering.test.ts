@@ -41,22 +41,36 @@ describe('steering feel', () => {
     expect(astern.moment).toBeLessThan(0)
   })
 
-  it('helm balance: main alone rounds up, jib alone bears away', () => {
-    // Beam reach, wind from starboard (heading 90deg east of a north wind),
-    // rudder locked amidships: trim decides where the bow goes.
-    const sail = (mainSheet: number, jibSheet: number): number => {
-      const sim = createSimulator({
-        initial: { heading: toRad(90), u: 2 },
-        env: { windSpeedMs: 6, windFromRad: 0 },
-        controls: { rudder: 0, mainSheet, jibSheet },
-      })
-      sim.stepN(12 * 60)
-      // Signed change of heading: negative = toward the wind (rounded up).
-      return wrapAngle(sim.state.heading - toRad(90))
-    }
-    const mainOnly = sail(0.5, 0)
-    const jibOnly = sail(0, 0.5)
-    expect(mainOnly).toBeLessThan(-toRad(1)) // rounds up toward the wind
-    expect(jibOnly).toBeGreaterThan(mainOnly + toRad(1)) // jib pulls the bow off relative to main
+  it('helm balance is transient: a trim CHANGE swings the bow, then the helm trims out', () => {
+    // Close-hauled (sail lead is strongest upwind), wind from starboard,
+    // rudder locked amidships. Settle at one trim, then change it: the bow
+    // must respond to the CHANGE (sail lead is real) but the boat must not
+    // keep turning forever (helmTrim absorbs the steady moment — the
+    // free-sail course-keeping contract).
+    const sim = createSimulator({
+      initial: { heading: toRad(50), u: 2 },
+      env: { windSpeedMs: 9, windFromRad: 0 },
+      controls: { rudder: 0, mainSheet: 0.9, jibSheet: 0.9 },
+    })
+    sim.stepN(20 * 60) // settle: helmTrim absorbs the balanced-trim moment
+    const settled = sim.state.heading
+    // Ease the jib alone: the forward CE unloads, the main's aft lead
+    // dominates -> the bow rounds up toward the wind.
+    sim.setControls({ rudder: 0, mainSheet: 0.9, jibSheet: 0.1 })
+    sim.stepN(5 * 60)
+    const swung = wrapAngle(sim.state.heading - settled)
+    expect(swung).toBeLessThan(-toRad(2)) // the change steered, toward the wind
+  })
+
+  it('course keeping: steady helm + steady trim -> steady heading', () => {
+    const sim = createSimulator({
+      initial: { heading: toRad(90), u: 2 },
+      env: { windSpeedMs: 6, windFromRad: 0 },
+      controls: { rudder: 0, mainSheet: 0.5, jibSheet: 0.5 },
+    })
+    sim.stepN(15 * 60) // settle transients (speed, heel, helmTrim)
+    const settled = sim.state.heading
+    sim.stepN(60 * 60) // a hands-off minute
+    expect(Math.abs(wrapAngle(sim.state.heading - settled))).toBeLessThan(toRad(2))
   })
 })

@@ -27,13 +27,14 @@ describe('chaseCameraTarget', () => {
     expect(lookAt.z).toBeCloseTo(0, 6)
   })
 
-  it('rotates the side-dominant profile offset with the boat at yaw pi/2', () => {
+  it('rotates the stern-chase offset with the boat at yaw pi/2', () => {
     const { position } = chaseCameraTarget(new Vector3(0, 0, 0), HALF_PI)
-    // The back offset rotates onto X and the side offset onto Z. The chase is a
-    // near-beam profile composition (side offset > back offset), so Z dominates.
+    // The back offset rotates onto X and the side offset onto Z. The chase is
+    // stern-dominant (back offset > side offset) so the camera stays astern of
+    // the new heading — X dominates.
     expect(Math.abs(position.x)).toBeCloseTo(CAM.chaseBackM, 6)
     expect(Math.abs(position.z)).toBeCloseTo(Math.abs(CAM.chaseSideM), 6)
-    expect(Math.abs(position.z)).toBeGreaterThan(Math.abs(position.x))
+    expect(Math.abs(position.x)).toBeGreaterThan(Math.abs(position.z))
     expect(position.y).toBeCloseTo(CAM.chaseUpM, 6)
   })
 

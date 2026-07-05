@@ -179,6 +179,11 @@ export interface NetForces {
   readonly moment: number
   /** Sail side force driving heel (N, + = to starboard). */
   readonly sailSideForce: number
+  /** The steady yaw moment the helm should trim out (Nm): sail lead + heel
+   *  weather helm, plus — at neutral helm only — the rudder blade's own leeway
+   *  moment (a centered blade in leeway flow still lifts). The integrator
+   *  low-passes this into state.helmTrim. */
+  readonly trimTargetMoment: number
   readonly main: SailForceResult
   readonly jib: SailForceResult
 }
@@ -206,14 +211,29 @@ export const netForces = (
 
   // Yaw budget: the rudder blade, the sails' lead about the keel (main aft
   // rounds up, jib forward bears away — real helm balance, so trim steers),
-  // heel-induced hull asymmetry, and hull yaw damping.
-  const moment =
-    rudder.moment +
+  // heel-induced hull asymmetry, and hull yaw damping. The steady part of the
+  // sail-lead + weather-helm moment is cancelled by state.helmTrim (see
+  // BoatState.helmTrim): only trim/heel CHANGES steer, so a hands-off boat
+  // holds its course instead of rounding up forever.
+  const passiveYawMoment =
     params.mainCeLeverM * main.force.y * main.attachment +
     params.jibCeLeverM * jib.force.y * jib.attachment -
-    params.weatherHelmCoeff * state.heel -
+    params.weatherHelmCoeff * state.heel
+  // Neutral-helm hold: extra yaw damping that fades out as the rudder leaves
+  // center (fully gone past ~20% helm). Closes the course-keeping loop with
+  // helmTrim; a deflected rudder keeps the raw yaw dynamics of the feel pass.
+  const helmHold = 1 - Math.min(Math.abs(controls.rudder) / 0.2, 1)
+  // At neutral helm the blade's steady leeway moment is part of what the
+  // helmsman trims out; under deflection it IS the steering input, so it
+  // fades out of the trim target as helmHold drops.
+  const trimTargetMoment = passiveYawMoment + helmHold * rudder.moment
+  const moment =
+    rudder.moment +
+    passiveYawMoment -
+    state.helmTrim -
+    params.helmHoldYawDamp * helmHold * state.r -
     params.yawDampLinear * state.r -
     params.yawDampQuad * state.r * Math.abs(state.r)
 
-  return { force, moment, sailSideForce, main, jib }
+  return { force, moment, sailSideForce, trimTargetMoment, main, jib }
 }
