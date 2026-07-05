@@ -2,9 +2,10 @@
  * First-run controls tour. Lives above the HUD (z-index 20) but, like the HUD,
  * is mostly click-through — only the card and the replay control take pointer
  * events, so camera drags pass to the canvas while the tour is up. Cat's Paw
- * grammar (DESIGN.md): Tar chart ink with the ~1.5px Sailcloth halo over the
- * scene, B612 labels, Literata body, Fraunces display, Buoy Orange as the one
- * accent — no glass, no scrim, nothing dims the world.
+ * grammar (DESIGN.md): Sailcloth scene ink with a soft dark shadow — the
+ * mockup's over-water label treatment — B612 labels, Literata body, Fraunces
+ * display, Buoy Orange as the one accent. No glass, no scrim, nothing dims
+ * the world.
  */
 .onboarding {
   position: absolute;
@@ -13,12 +14,12 @@
   pointer-events: none;
   user-select: none;
   font-family: 'B612', sans-serif;
-  color: var(--tar);
+  color: var(--scene-ink);
 }
 
 /* The teaching card sits low-center, above the helm/sheet gauges, so the boat
-   and the wind cue stay in view while you read. An ink-outline chart object on
-   transparent ground; the text carries its own Sailcloth halo. */
+   and the wind cue stay in view while you read. A hairline chart object on
+   transparent ground; the text carries the scene-ink shadow. */
 .onboarding-card {
   position: absolute;
   left: 50%;
@@ -29,11 +30,14 @@
   pointer-events: auto;
   padding: 20px 24px 18px;
   border-radius: 2px;
-  background: transparent;
-  border: var(--ink-border);
-  box-shadow: var(--paper-ring);
-  color: var(--tar);
-  text-shadow: var(--halo);
+  /* A flat dark ground — no blur, no cream panel. The card crosses the white
+   * sails no matter the heading, so it needs real opacity to stay readable.
+   * Transient surface only; the persistent HUD stays bare. */
+  background: rgba(10, 16, 20, 0.78);
+  border: var(--scene-border);
+  box-shadow: var(--scene-ring);
+  color: var(--scene-ink);
+  text-shadow: var(--scene-shadow);
   animation: onboarding-in 220ms ease-out;
 }
 
@@ -60,13 +64,13 @@
   height: 7px;
   border-radius: 50%;
   box-sizing: border-box;
-  border: 1.5px solid var(--tar);
+  border: 1.5px solid var(--scene-ink);
   background: transparent;
   transition: background 0.2s ease, border-color 0.2s ease;
 }
 
 .onboarding-dot.is-done {
-  background: var(--tar);
+  background: var(--scene-ink);
 }
 
 .onboarding-dot.is-active {
@@ -79,7 +83,7 @@
   font-size: 10.5px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--tar);
+  color: var(--scene-ink-dim);
 }
 
 .onboarding-title {
@@ -89,7 +93,7 @@
   font-weight: 480;
   font-size: clamp(20px, 2.2vw, 26px);
   letter-spacing: 0.01em;
-  color: var(--tar);
+  color: var(--scene-ink);
 }
 
 .onboarding-body {
@@ -97,7 +101,7 @@
   font-family: 'Literata', Georgia, serif;
   font-size: 14.5px;
   line-height: 1.5;
-  color: var(--tar);
+  color: var(--scene-ink);
   text-wrap: pretty;
 }
 
@@ -117,12 +121,12 @@
   padding: 7px 10px;
   border-radius: 2px;
   background: transparent;
-  border: 1px solid rgba(28, 36, 34, 0.4);
+  border: 1px solid rgba(245, 237, 220, 0.35);
   transition: border-color 0.2s ease, opacity 0.2s ease;
 }
 
 .onboarding-key.is-done {
-  border-color: var(--tar);
+  border-color: rgba(245, 237, 220, 0.75);
 }
 
 /* Keyboard-cap glyph: the instrument face on a small print object. */
@@ -137,23 +141,23 @@
   justify-content: center;
   font-family: 'B612 Mono', ui-monospace, monospace;
   font-size: 14px;
-  color: var(--tar);
+  color: var(--scene-ink);
   background: transparent;
-  border: var(--ink-border);
+  border: var(--scene-border);
   border-bottom-width: 2px;
   border-radius: 2px;
 }
 
 .onboarding-key.is-done .onboarding-cap {
-  border-color: var(--starboard); /* done = in trim (Starboard Green's job) */
-  color: var(--starboard);
+  border-color: #7ac4b0; /* done = in trim; the polar's seafoam, AA on dark */
+  color: #7ac4b0;
 }
 
 .onboarding-key-note {
   flex: 1;
   font-family: 'Literata', Georgia, serif;
   font-size: 13.5px;
-  color: var(--tar);
+  color: var(--scene-ink);
 }
 
 .onboarding-check {
@@ -161,7 +165,7 @@
   width: 16px;
   text-align: center;
   font-size: 14px;
-  color: var(--starboard);
+  color: #7ac4b0;
 }
 
 .onboarding-actions {
@@ -178,7 +182,7 @@
   font-size: 12px;
   font-style: italic;
   line-height: 1.35;
-  color: var(--tar);
+  color: var(--scene-ink-dim);
 }
 
 .onboarding-skip,
@@ -189,9 +193,9 @@
   font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--tar);
+  color: var(--scene-ink);
   background: transparent;
-  border: var(--ink-border);
+  border: var(--scene-border);
   border-radius: 2px;
   padding: 9px 18px;
   transition: border-color 0.2s ease, color 0.2s ease;
@@ -222,7 +226,7 @@
 }
 
 .onboarding-start:hover {
-  border-color: var(--tar);
+  border-color: var(--sailcloth);
 }
 
 /* Persistent "How to sail" control once the tour is dismissed. Top-center,
@@ -239,11 +243,11 @@
   font-size: 10.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--tar);
-  text-shadow: var(--halo);
+  color: var(--scene-ink);
+  text-shadow: var(--scene-shadow);
   background: transparent;
-  border: var(--ink-border);
-  box-shadow: var(--paper-ring);
+  border: var(--scene-border);
+  box-shadow: var(--scene-ring);
   border-radius: 2px;
   padding: 8px 18px;
   transition: border-color 0.2s ease, color 0.2s ease;

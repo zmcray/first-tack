@@ -1,11 +1,13 @@
 /*
  * Full-bleed sim shell + free-sail HUD, in the Cat's Paw grammar (DESIGN.md):
- * the UI is chart ink over the rendered world. Every stroke and label is Tar
- * with a ~1.5px Sailcloth halo (how charts solved legibility 200 years ago);
- * no glass, no scrims, nothing dims a pixel of the water. Labels are B612
- * uppercase letterspaced; live numerals are B612 Mono tabular; display type is
- * Fraunces with the SOFT/WONK axes pinned to 0. Buoy Orange is the single
- * interactive accent and always carries Tar ink.
+ * the UI is chart ink over the rendered world. Over the scene the ink is
+ * Sailcloth — light strokes and labels with a soft dark shadow, the treatment
+ * the freesail mockup uses for every data label over the water (and the one
+ * the polar diagram already ships). Tar ink lives on paper surfaces (lessons,
+ * logbook), not over the sea. No glass, no scrims, nothing dims the water.
+ * Labels are B612 uppercase letterspaced; live numerals are B612 Mono tabular;
+ * display type is Fraunces with the SOFT/WONK axes pinned to 0. Buoy Orange is
+ * the single interactive accent and always carries Tar ink.
  */
 :root {
   color-scheme: dark;
@@ -18,21 +20,21 @@
   --port: #d94f46;
   --starboard: #2fa36b;
 
-  /* The halo rule: ~1.5px Sailcloth ring behind every ink stroke over the scene. */
-  --halo:
-    -1.5px 0 var(--sailcloth),
-    1.5px 0 var(--sailcloth),
-    0 -1.5px var(--sailcloth),
-    0 1.5px var(--sailcloth),
-    -1px -1px var(--sailcloth),
-    1px -1px var(--sailcloth),
-    -1px 1px var(--sailcloth),
-    1px 1px var(--sailcloth);
-  /* SVG strokes can't text-shadow; a doubled drop-shadow reads as the same halo. */
-  --halo-svg: drop-shadow(0 0 1.2px var(--sailcloth)) drop-shadow(0 0 1.2px var(--sailcloth));
-  /* Box "halo": ink border + paper ring, for the few outlined chart objects. */
-  --ink-border: 1px solid var(--tar);
-  --paper-ring: 0 0 0 1.5px rgba(245, 237, 220, 0.75);
+  /* Scene ink: Sailcloth strokes with a soft dark shadow — the mockup's
+   * instrument-label treatment, already proven by the polar block. */
+  --scene-ink: var(--sailcloth);
+  --scene-ink-dim: rgba(245, 237, 220, 0.72);
+  /* Tight dark rim + soft lift: the rim keeps light ink legible even where it
+   * crosses the white sails; the lift separates it from the water. */
+  --scene-shadow:
+    0 1px 2px rgba(6, 12, 16, 0.85),
+    0 1px 8px rgba(6, 12, 16, 0.45);
+  /* SVG strokes can't text-shadow; a doubled drop-shadow reads the same. */
+  --scene-shadow-svg: drop-shadow(0 1px 1.5px rgba(6, 12, 16, 0.8))
+    drop-shadow(0 1px 4px rgba(6, 12, 16, 0.4));
+  /* Outlined chart objects: a light hairline stroke and a soft lifted shadow. */
+  --scene-border: 1px solid rgba(245, 237, 220, 0.62);
+  --scene-ring: 0 4px 16px rgba(6, 12, 16, 0.28);
 }
 
 html,
@@ -110,8 +112,9 @@ body,
 
 /*
  * Free-sail HUD. The layer never eats pointer events ... camera drags pass
- * through ... except the controls that opt back in. Everything is Tar ink with
- * a Sailcloth halo so it stays legible over both the bright sky and the water.
+ * through ... except the controls that opt back in. Everything is Sailcloth
+ * ink with a soft dark shadow so it stays legible over both the bright sky
+ * and the water.
  */
 .hud {
   position: absolute;
@@ -120,7 +123,7 @@ body,
   pointer-events: none;
   user-select: none;
   font-family: 'B612', sans-serif;
-  color: var(--tar);
+  color: var(--scene-ink);
 }
 
 .hud-brand {
@@ -130,17 +133,18 @@ body,
 }
 
 /* Wordmark: letterspaced sharp caps over a thin rule — the chart-title
- * convention. Per DESIGN.md, the wordmark itself carries NO halo. */
+ * convention. Per DESIGN.md, no outline halo; a soft shadow lifts it. */
 .hud-wordmark {
   margin: 0;
   padding-bottom: 6px;
-  border-bottom: 1px solid var(--tar);
+  border-bottom: 1px solid rgba(245, 237, 220, 0.8);
   font-family: 'B612', sans-serif;
   font-weight: 400;
   font-size: clamp(18px, 2vw, 26px);
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--tar);
+  color: var(--scene-ink);
+  text-shadow: var(--scene-shadow);
 }
 
 .hud-tagline {
@@ -149,8 +153,8 @@ body,
   font-style: italic;
   font-size: clamp(11px, 1vw, 13px);
   letter-spacing: 0.02em;
-  color: var(--tar);
-  text-shadow: var(--halo);
+  color: var(--scene-ink-dim);
+  text-shadow: var(--scene-shadow);
 }
 
 /* Mode label: names the current mode. A B612 chart label under the brand. */
@@ -159,8 +163,8 @@ body,
   font-size: clamp(10px, 0.95vw, 12px);
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--tar);
-  text-shadow: var(--halo);
+  color: var(--scene-ink-dim);
+  text-shadow: var(--scene-shadow);
 }
 
 .hud-wind {
@@ -176,11 +180,11 @@ body,
   width: 22px;
   height: 22px;
   fill: none;
-  stroke: var(--tar);
+  stroke: var(--scene-ink);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
-  filter: var(--halo-svg);
+  filter: var(--scene-shadow-svg);
   transition: transform 0.5s ease;
 }
 
@@ -189,8 +193,8 @@ body,
   font-size: clamp(11px, 1.05vw, 13px);
   letter-spacing: 0.08em;
   font-style: italic;
-  color: var(--tar);
-  text-shadow: var(--halo);
+  color: var(--scene-ink);
+  text-shadow: var(--scene-shadow);
 }
 
 /* The live TWS numeral inside the wind label: instrument face, upright. */
@@ -220,8 +224,8 @@ body,
   font-size: 11px;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--tar);
-  text-shadow: var(--halo);
+  color: var(--scene-ink-dim);
+  text-shadow: var(--scene-shadow);
 }
 
 .hud-polar {
@@ -307,16 +311,16 @@ body,
   font-family: 'B612 Mono', ui-monospace, monospace;
   font-weight: 400;
   font-size: clamp(20px, 2.1vw, 28px);
-  color: var(--tar);
+  color: var(--scene-ink);
   font-variant-numeric: tabular-nums;
-  text-shadow: var(--halo);
+  text-shadow: var(--scene-shadow);
 }
 
 .hud-stat-unit {
   font-size: 12px;
   letter-spacing: 0.1em;
-  color: var(--tar);
-  text-shadow: var(--halo);
+  color: var(--scene-ink-dim);
+  text-shadow: var(--scene-shadow);
 }
 
 /* Control indicators, centered along the bottom. Helm bar fills from center
@@ -338,8 +342,8 @@ body,
   display: block;
   margin-bottom: 5px;
   text-align: center;
-  color: var(--tar);
-  text-shadow: var(--halo);
+  color: var(--scene-ink-dim);
+  text-shadow: var(--scene-shadow);
 }
 
 /* The tiller indicator: an arm pivoting about the rudder head, swinging to the
@@ -353,29 +357,29 @@ body,
   width: 100%;
   height: auto;
   overflow: visible;
-  filter: var(--halo-svg);
+  filter: var(--scene-shadow-svg);
 }
 
 .hud-tiller-arc {
   fill: none;
-  stroke: var(--tar);
+  stroke: var(--scene-ink);
   stroke-opacity: 0.4;
   stroke-width: 1.5;
   stroke-linecap: round;
 }
 
 .hud-tiller-arm {
-  stroke: var(--tar);
+  stroke: var(--scene-ink);
   stroke-width: 3;
   stroke-linecap: round;
 }
 
 .hud-tiller-grip {
-  fill: var(--tar);
+  fill: var(--scene-ink);
 }
 
 .hud-tiller-pivot {
-  fill: var(--tar);
+  fill: var(--scene-ink);
   fill-opacity: 0.7;
 }
 
@@ -387,16 +391,15 @@ body,
   position: relative;
   height: 6px;
   border-radius: 2px;
-  background: transparent;
-  border: var(--ink-border);
-  box-shadow: var(--paper-ring);
+  background: rgba(6, 12, 16, 0.25);
+  border: var(--scene-border);
   overflow: hidden;
 }
 
 .hud-gauge-fill {
   display: block;
   height: 100%;
-  background: var(--tar);
+  background: var(--scene-ink);
 }
 
 .hud-control-locks {
@@ -426,23 +429,23 @@ body,
   transform: translateY(-50%);
   width: 22px;
   height: 300px;
-  filter: var(--halo-svg);
+  filter: var(--scene-shadow-svg);
 }
 
 .hud-compass .tick {
-  stroke: var(--tar);
+  stroke: var(--scene-ink);
   stroke-opacity: 0.55;
   stroke-width: 1;
 }
 
 .hud-compass .tick-major {
-  stroke: var(--tar);
+  stroke: var(--scene-ink);
   stroke-width: 1.4;
 }
 
-/* Ink-outline chart-object buttons: transparent ground, Tar stroke, paper ring,
- * 2px radius (print objects are square). Hover accents Buoy Orange — the one
- * interactive accent — matching the lessons grammar. */
+/* Hairline chart-object buttons: transparent ground, Sailcloth stroke, soft
+ * lifted shadow, 2px radius (print objects are square). Hover accents Buoy
+ * Orange — the one interactive accent. */
 .hud-logbook,
 .hud-relaunch {
   position: absolute;
@@ -453,11 +456,11 @@ body,
   font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--tar);
-  text-shadow: var(--halo);
+  color: var(--scene-ink);
+  text-shadow: var(--scene-shadow);
   background: transparent;
-  border: var(--ink-border);
-  box-shadow: var(--paper-ring);
+  border: var(--scene-border);
+  box-shadow: var(--scene-ring);
   border-radius: 2px;
   padding: 9px 20px;
   transition: border-color 0.2s ease, color 0.2s ease;
@@ -494,11 +497,11 @@ body,
   cursor: pointer;
   font-family: 'B612', sans-serif;
   text-align: left;
-  color: var(--tar);
-  text-shadow: var(--halo);
+  color: var(--scene-ink);
+  text-shadow: var(--scene-shadow);
   background: transparent;
-  border: var(--ink-border);
-  box-shadow: var(--paper-ring);
+  border: var(--scene-border);
+  box-shadow: var(--scene-ring);
   border-radius: 2px;
   padding: 9px 12px;
   transition: border-color 0.2s ease, color 0.2s ease;
@@ -509,7 +512,7 @@ body,
 }
 
 .hud-nav-button.is-primary {
-  border-color: var(--tar);
+  border-color: rgba(245, 237, 220, 0.9);
   border-width: 2px;
 }
 
@@ -520,8 +523,8 @@ body,
   line-height: 1.1;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--tar);
-  text-shadow: var(--halo);
+  color: var(--scene-ink-dim);
+  text-shadow: var(--scene-shadow);
 }
 
 .hud-nav-label {
@@ -532,8 +535,8 @@ body,
   font-weight: 480;
   font-size: 20px;
   line-height: 1;
-  color: var(--tar);
-  text-shadow: var(--halo);
+  color: var(--scene-ink);
+  text-shadow: var(--scene-shadow);
 }
 
 .hud-course-card {
@@ -543,12 +546,12 @@ body,
   width: min(284px, calc(100vw - 40px));
   pointer-events: auto;
   box-sizing: border-box;
-  color: var(--tar);
-  text-shadow: var(--halo);
+  color: var(--scene-ink);
+  text-shadow: var(--scene-shadow);
   background: transparent;
-  border: var(--ink-border);
-  border-left: 2px solid var(--teak);
-  box-shadow: var(--paper-ring);
+  border: var(--scene-border);
+  border-left: 2px solid var(--bronze);
+  box-shadow: var(--scene-ring);
   border-radius: 2px;
   padding: 15px;
 }
@@ -564,9 +567,9 @@ body,
   place-items: center;
   width: 30px;
   height: 30px;
-  border: var(--ink-border);
+  border: var(--scene-border);
   border-radius: 2px;
-  color: var(--tar);
+  color: var(--scene-ink);
   font-family: 'B612 Mono', ui-monospace, monospace;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -579,7 +582,7 @@ body,
   font-weight: 480;
   font-size: 20px;
   line-height: 1.18;
-  color: var(--tar);
+  color: var(--scene-ink);
 }
 
 .hud-course-actions {
@@ -595,9 +598,9 @@ body,
   font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--tar);
+  color: var(--scene-ink);
   background: transparent;
-  border: var(--ink-border);
+  border: var(--scene-border);
   border-radius: 2px;
   padding: 9px 10px;
   transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
@@ -618,7 +621,7 @@ body,
 
 /* Wind-cue toggles: a small stack of chart-object buttons, bottom-right
  * (opposite Logbook). Opts back into pointer events over the click-through HUD.
- * The active state is a filled ink dot — status, not the orange accent. */
+ * The active state is a filled Sailcloth dot — status, not the orange accent. */
 .hud-wind-toggles {
   position: absolute;
   right: clamp(20px, 3vw, 40px);
@@ -637,11 +640,11 @@ body,
   letter-spacing: 0.1em;
   text-transform: uppercase;
   text-align: left;
-  color: var(--tar);
-  text-shadow: var(--halo);
+  color: var(--scene-ink);
+  text-shadow: var(--scene-shadow);
   background: transparent;
-  border: var(--ink-border);
-  box-shadow: var(--paper-ring);
+  border: var(--scene-border);
+  box-shadow: var(--scene-ring);
   border-radius: 2px;
   padding: 7px 16px 7px 28px;
   position: relative;
@@ -649,7 +652,7 @@ body,
   transition: border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
 }
 
-/* Status dot at the left edge of each toggle: empty ring off, filled ink on. */
+/* Status dot at the left edge of each toggle: empty ring off, filled on. */
 .hud-toggle::before {
   content: '';
   position: absolute;
@@ -660,7 +663,7 @@ body,
   height: 7px;
   border-radius: 50%;
   box-sizing: border-box;
-  border: 1.5px solid var(--tar);
+  border: 1.5px solid var(--scene-ink);
   background: transparent;
   transition: background 0.2s ease;
 }
@@ -675,7 +678,7 @@ body,
 }
 
 .hud-toggle.is-on::before {
-  background: var(--tar);
+  background: var(--scene-ink);
 }
 
 @media (max-width: 780px), (max-height: 680px) {
