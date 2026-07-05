@@ -48,6 +48,17 @@ export const KEEL_PROFILE: FoilProfile = {
   cd0: 0.01,
 }
 
+/** Balanced spade rudder: attached to ~20deg (deeper than the keel — it works
+ *  in accelerated flow and at higher aspect), then stalls to the flat plate.
+ *  Hard-over (35deg) is deliberately past stall: yanking the helm mushes and
+ *  brakes instead of turning harder, which is the real cost of rough steering. */
+export const RUDDER_PROFILE: FoilProfile = {
+  stallRad: toRad(22),
+  blendRad: toRad(13),
+  attachedClScale: 2.2,
+  cd0: 0.015,
+}
+
 /**
  * Lift/drag for a real(ish) foil: attached-flow region below stall, then a
  * continuous blend to the flat-plate solution. At 90 degrees this is exactly

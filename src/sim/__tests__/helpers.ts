@@ -10,7 +10,7 @@ export const WIND_MS = 6 // ~11.7 kn breeze for the curriculum tests
  * Uses the same physics path as a player; no state is ever written directly.
  */
 export const rudderToHold = (targetHeadingRad: number, heading: number, yawRate: number): number =>
-  clamp(2.5 * wrapAngle(targetHeadingRad - heading) - 1.5 * yawRate, -1, 1)
+  clamp(8 * wrapAngle(targetHeadingRad - heading) - 3.5 * yawRate, -1, 1)
 
 /** Steer a live simulator at a target heading for a duration, via the rudder. */
 export const holdHeading = (sim: Simulator, targetHeadingRad: number, seconds: number): void => {

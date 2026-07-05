@@ -57,10 +57,16 @@ export const pointOfSail = (twaRad: number): PointOfSail => {
   return 'run'
 }
 
+/** The wind must settle this far onto the new side before a tack/jibe fires.
+ *  Hysteresis, not a delay: a committed maneuver sails well past it in a step
+ *  or two, while a helm wobble across dead ahead/astern never reaches it. */
+const CROSSING_COMMIT_RAD = toRad(8)
+
 interface DetectorState {
   luffing: boolean
   inNoGo: boolean
   pos: PointOfSail
+  /** Sign of the side of the boat the wind last SETTLED on (0 = not yet committed). */
   twaSign: number
   initialized: boolean
 }
@@ -99,7 +105,11 @@ export const createTelemetry = (): TelemetryDetector => {
       const { twa, luffing } = frame
       const inNoGo = Math.abs(twa) < NO_GO_HALF_ANGLE_RAD
       const pos = pointOfSail(twa)
-      const sign = twa === 0 ? d.twaSign : Math.sign(twa)
+      // A side only counts once the wind is CROSSING_COMMIT_RAD past the
+      // centerline; inside the band we keep the previously committed side.
+      const committable =
+        Math.abs(twa) > CROSSING_COMMIT_RAD && Math.PI - Math.abs(twa) > CROSSING_COMMIT_RAD
+      const sign = committable ? Math.sign(twa) : d.twaSign
 
       if (!d.initialized) {
         d.luffing = luffing

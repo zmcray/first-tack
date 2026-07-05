@@ -206,7 +206,9 @@ export const RENDER_PARAMS = {
     /** Rudder eases back toward center when no steer key is held (units/sec).
      *  Slightly slower than the slew so letting go feels like a hand relaxing,
      *  not a snap. The player still counters weather helm by steering. */
-    rudderAutoCenterPerSec: 1.8,
+    /** Slowed from 1.8: with the physical rudder, a fast auto-center fought
+     *  fine course-keeping — every released key snapped the helm and the bow. */
+    rudderAutoCenterPerSec: 1.1,
     /** Mainsheet / jib trim rate while a trim key is held (units/sec; a full
      *  ease<->hard sweep takes ~1/this seconds). Sheets do NOT auto-center. */
     sheetTrimPerSec: 0.6,

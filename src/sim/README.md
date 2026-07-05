@@ -16,10 +16,20 @@ deterministic at a fixed 60 Hz timestep.
 ## Model
 
 3-DOF force model (surge, sway, yaw) with heel derived from sail side force
-through a first-order lag. Sails and keel are foils: attached-flow lift
-below stall blending to the flat plate (`Cl = sin 2a`, `Cd = 1 - cos 2a`)
-post-stall. Apparent wind is vector subtraction. Hull drag is linear +
-quadratic. Semi-implicit Euler with body-frame transport terms.
+through a first-order lag. Sails, keel, and rudder are foils: attached-flow
+lift below stall blending to the flat plate (`Cl = sin 2a`, `Cd = 1 - cos 2a`)
+post-stall; sail lift also fades at tiny alpha (camber fade — a pinching sail
+back-winds before geometric zero, which is where the no-go zone comes from).
+Apparent wind is vector subtraction. Hull drag is linear + quadratic.
+Semi-implicit Euler with body-frame transport terms.
+
+Steering is physical (feel pass, 2026-07): the rudder is a foil in the local
+water flow (u, v - r*lever), so authority scales with speed, hard-over stalls
+and brakes, sternway reverses the helm, and the blade's own flow feedback
+provides most yaw damping at speed while a slow boat mid-tack keeps the yaw
+momentum that carries the bow through the eye. The sails carry real helm
+balance through CE lead levers (main aft rounds up, jib forward bears away),
+weighted by flow attachment so a stalled or flogging sail steers nothing.
 
 Nothing in here knows what a no-go zone is. The test suite proves the
 curriculum anyway:

@@ -1,7 +1,7 @@
-import { dynamicPressure, KEEL_PROFILE, liftingFoil, SAIL_PROFILE, type FoilProfile } from './foil'
+import { dynamicPressure, KEEL_PROFILE, liftingFoil, RUDDER_PROFILE, SAIL_PROFILE, type FoilProfile } from './foil'
 import type { BoatState, SailForceResult, SailParams, SimParams } from './types'
 import type { RelativeWind } from './wind'
-import { add, clamp, perp, scale, vec, ZERO, type Vec2 } from './vec'
+import { add, clamp, perp, scale, toRad, vec, wrapAngle, ZERO, type Vec2 } from './vec'
 
 /** Grace band: alpha at or below this still counts as luffing (sail flutter). */
 const LUFF_ALPHA_RAD = 0.03
@@ -19,6 +19,15 @@ const MIN_FLOW_MS = 0.05
  * wind) — the weathervane below, not sternway, is what actually escapes irons.
  */
 const LUFF_DRAG_COEFF = 0.06
+/**
+ * Low-alpha camber fade: a soft cambered sail cannot hold attached flow at
+ * tiny angles of attack — the luff back-winds and lift collapses well before
+ * geometric alpha 0. Attached lift ramps in quadratically over this band, so
+ * pinching to ~15deg off the wind yields flutter and leeway, not drive: the
+ * no-go zone emerges from the cloth, not from a scripted wedge.
+ */
+const CAMBER_FADE_RAD = toRad(16)
+
 /** Below this true wind there is nothing to luff against; shared by SimFrame. */
 export const MIN_WIND_FOR_LUFF = 0.5
 
@@ -87,7 +96,7 @@ export const sailForce = (
   const luffing = alpha <= LUFF_ALPHA_RAD
   if (apparent.speed < MIN_FLOW_MS) {
     // No flow over the sail at all: nothing to drive AND nothing to luff against.
-    return { force: ZERO, alpha, luffing: false }
+    return { force: ZERO, alpha, luffing: false, attachment: 0 }
   }
   // The 0.3 floor only binds if heelMaxRad ever exceeds ~72.5deg (cos 35deg
   // is 0.82 under DEFAULT_PARAMS); it guards future knockdown-capable params.
@@ -99,9 +108,12 @@ export const sailForce = (
     // boat is never permanently stuck in irons. See LUFF_DRAG_COEFF.
     const from = vec(Math.cos(apparent.angleRad), Math.sin(apparent.angleRad))
     const flowDir = scale(from, -1)
-    return { force: scale(flowDir, q * LUFF_DRAG_COEFF), alpha, luffing: true }
+    return { force: scale(flowDir, q * LUFF_DRAG_COEFF), alpha, luffing: true, attachment: 0 }
   }
-  return { force: foilForce(apparent.angleRad, alpha, q, SAIL_PROFILE), alpha, luffing }
+  const fade = Math.min(alpha / CAMBER_FADE_RAD, 1) ** 2
+  const profile = fade < 1 ? { ...SAIL_PROFILE, attachedClScale: SAIL_PROFILE.attachedClScale * fade } : SAIL_PROFILE
+  const attachment = fade * (1 - clamp((alpha - SAIL_PROFILE.stallRad) / SAIL_PROFILE.blendRad, 0, 1))
+  return { force: foilForce(apparent.angleRad, alpha, q, profile), alpha, luffing, attachment }
 }
 
 /**
@@ -117,6 +129,47 @@ export const keelForce = (state: BoatState, params: SimParams): Vec2 => {
   const alpha = Math.abs(flowFromAngle)
   const q = dynamicPressure(params.rhoWater, params.keelAreaM2, speed)
   return foilForce(flowFromAngle, alpha, q, KEEL_PROFILE)
+}
+
+export interface RudderForceResult {
+  /** Body-frame force at the blade (N): drag brakes the boat, lift steers it. */
+  readonly force: Vec2
+  /** Yaw moment about the CG, +clockwise (Nm). */
+  readonly moment: number
+}
+
+/**
+ * The rudder as a foil in the local water flow. The flow the blade sees is the
+ * hull's velocity plus the yaw rate swinging the stern (v - r*lever), so a
+ * turning boat's own rotation feeds back into the blade — the physical origin
+ * of yaw damping at speed and of the helm "loading up" mid-turn.
+ *
+ * The signed angle of attack is (flow-from angle + deflection). Thin-plate
+ * cl = sin(2*alpha) is periodic in PI, so sternway (flow from astern) flips the
+ * steering sense automatically — backing out of irons steers like a real boat.
+ * Post-stall drag along the flow means a hard-over rudder brakes; steering has
+ * a cost, and smooth small corrections outrun sawing the helm.
+ */
+export const rudderForce = (state: BoatState, rudderCmd: number, params: SimParams): RudderForceResult => {
+  const delta = clamp(rudderCmd, -1, 1) * params.maxRudderRad
+  const uR = state.u
+  const vR = state.v - state.r * params.rudderLeverM
+  const speed = Math.hypot(uR, vR)
+  if (speed < MIN_FLOW_MS) return { force: ZERO, moment: 0 }
+  const beta = Math.atan2(vR, uR) // flow-from angle at the blade, body frame
+  const alpha = wrapAngle(beta + delta) // signed AoA off the chord
+  // Fold to the leading-edge-equivalent angle (front/back mirror symmetry).
+  const aF = Math.min(Math.abs(alpha), Math.PI - Math.abs(alpha))
+  const t = clamp((aF - RUDDER_PROFILE.stallRad) / RUDDER_PROFILE.blendRad, 0, 1)
+  // sin(2*alpha) carries the sign for the full circle (incl. sternway reversal).
+  const cl = (RUDDER_PROFILE.attachedClScale * (1 - t) + t) * Math.sin(2 * alpha)
+  const cd = RUDDER_PROFILE.cd0 + (0.5 * (1 - t) + t) * (1 - Math.cos(2 * aF))
+  const q = dynamicPressure(params.rhoWater, params.rudderAreaM2, speed)
+  const flowDir = vec(-Math.cos(beta), -Math.sin(beta))
+  // perp(flowDir) is oriented so positive cl (flow from starboard of the chord)
+  // pushes the blade to port — starboard helm under way yaws the bow starboard.
+  const force = add(scale(perp(flowDir), q * cl), scale(flowDir, q * cd))
+  return { force, moment: -params.rudderLeverM * force.y }
 }
 
 export interface NetForces {
@@ -139,6 +192,7 @@ export const netForces = (
   const main = sailForce(apparent, controls.mainSheet, params.main, params.rhoAir, state.heel)
   const jib = sailForce(apparent, controls.jibSheet, params.jib, params.rhoAir, state.heel)
   const keel = keelForce(state, params)
+  const rudder = rudderForce(state, controls.rudder, params)
 
   const sailSideForce = main.force.y + jib.force.y
 
@@ -146,13 +200,17 @@ export const netForces = (
   const dragY = params.swayDragLinear * state.v + params.swayDragQuad * state.v * Math.abs(state.v)
 
   const force = vec(
-    main.force.x + jib.force.x + keel.x - dragX,
-    main.force.y + jib.force.y + keel.y - dragY,
+    main.force.x + jib.force.x + keel.x + rudder.force.x - dragX,
+    main.force.y + jib.force.y + keel.y + rudder.force.y - dragY,
   )
 
-  const rudderRad = clamp(controls.rudder, -1, 1) * params.maxRudderRad
+  // Yaw budget: the rudder blade, the sails' lead about the keel (main aft
+  // rounds up, jib forward bears away — real helm balance, so trim steers),
+  // heel-induced hull asymmetry, and hull yaw damping.
   const moment =
-    params.rudderMomentCoeff * rudderRad * state.u * Math.abs(state.u) -
+    rudder.moment +
+    params.mainCeLeverM * main.force.y * main.attachment +
+    params.jibCeLeverM * jib.force.y * jib.attachment -
     params.weatherHelmCoeff * state.heel -
     params.yawDampLinear * state.r -
     params.yawDampQuad * state.r * Math.abs(state.r)

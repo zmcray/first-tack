@@ -62,8 +62,16 @@ export interface SimParams {
   readonly hullDragQuad: number
   readonly swayDragLinear: number
   readonly swayDragQuad: number
-  readonly rudderMomentCoeff: number
+  /** Rudder blade area (m^2); drives both steering lift and hard-over drag. */
+  readonly rudderAreaM2: number
+  /** Distance the blade sits aft of the CG (m); moment arm AND the lever the
+   *  yaw rate acts through in the blade's local flow (v - r*lever). */
+  readonly rudderLeverM: number
   readonly maxRudderRad: number
+  /** Main CE lead about the keel (m, NEGATIVE = aft): sheeted main rounds up. */
+  readonly mainCeLeverM: number
+  /** Jib CE lead about the keel (m, positive = forward): jib bears away. */
+  readonly jibCeLeverM: number
   /** Yaw moment per radian of heel, turning the bow toward the wind. */
   readonly weatherHelmCoeff: number
   readonly yawDampLinear: number
@@ -91,6 +99,13 @@ export interface SailForceResult {
    * band. The authoritative whole-boat flag (with wind gate) is SimFrame.luffing.
    */
   readonly luffing: boolean
+  /**
+   * Attached-flow fraction (0..1): 1 below stall, fading to 0 through the
+   * stall blend, 0 when luffing/backed. Weights the sail's lead yaw moment —
+   * the CE lever models attached LIFT; a stalled or flogging sail's drag acts
+   * near the rig's geometric center, close to the CLR, and steers nothing.
+   */
+  readonly attachment: number
 }
 
 /**
