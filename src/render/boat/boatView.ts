@@ -48,23 +48,33 @@ export interface BoatView {
  */
 const SAIL_FILL_RAD = 0.07
 
-/** Luffing flutter: belly oscillation amplitude (fraction of full draft) and
- *  per-sail frequencies (Hz). Deliberately incommensurate so the main and jib
- *  flog out of step, the way real flogging canvas never synchronizes. */
-const FLUTTER_AMP = 0.3
-const FLUTTER_MAIN_HZ = 5.1
-const FLUTTER_JIB_HZ = 6.7
+/** Luffing flutter: peak belly excursion (fraction of full draft). Kept small —
+ *  flogging cloth ripples near-flat; a deep pumping belly reads as cartoon. */
+const FLUTTER_AMP = 0.22
+/** Boom shake while its sail flogs (rad). The spar visibly rattles. */
+const BOOM_SHAKE_RAD = 0.03
+
+/**
+ * Flogging waveform: two incommensurate fast ripples under a slower breathing
+ * envelope. The sum never repeats on a readable period, so the cloth shakes
+ * chaotically the way real flogging canvas does, instead of pumping on one
+ * clean sine. `seed` decorrelates the main from the jib. Driven by sim time:
+ * deterministic, and it pauses with the sim.
+ */
+const luffFlutter = (tSec: number, seed: number): number => {
+  const envelope = 0.55 + 0.45 * Math.sin(2 * Math.PI * 0.8 * tSec + seed * 2.3)
+  const ripple =
+    0.62 * Math.sin(2 * Math.PI * 7.3 * tSec + seed) + 0.38 * Math.sin(2 * Math.PI * 11.9 * tSec + seed * 1.7)
+  return FLUTTER_AMP * envelope * ripple
+}
 
 /**
  * Signed leeward camber factor for a sail: −1 (bellied to port) .. +1
  * (starboard), easing linearly through 0 at head-to-wind. While the sail
- * luffs, a small fast oscillation around flat — the flogging look — driven by
- * sim time so it is deterministic and pauses with the sim.
+ * luffs, the flogging waveform above takes over around flat.
  */
-const sailFill = (luffing: boolean, boomRad: number, tSec: number, hz: number, phase: number): number =>
-  luffing
-    ? FLUTTER_AMP * Math.sin(2 * Math.PI * hz * tSec + phase)
-    : Math.max(-1, Math.min(1, boomRad / SAIL_FILL_RAD))
+const sailFill = (luffing: boolean, boomRad: number, tSec: number, seed: number): number =>
+  luffing ? luffFlutter(tSec, seed) : Math.max(-1, Math.min(1, boomRad / SAIL_FILL_RAD))
 
 /** Show the twin matching the fill's sign and drive its draft with |fill|;
  *  scale.x stays >= 0 always. Without a port twin, legacy signed mirror. */
@@ -88,20 +98,18 @@ export const createBoatView = (rig: BoatRig): BoatView => ({
     rig.root.position.set(x, y, z)
     rig.yaw.rotation.y = headingToThreeYaw(state.heading)
     rig.heel.rotation.z = heelToThreeRoll(state.heel)
-    rig.boom.rotation.y = frame.rig.mainBoomRad
-    rig.jib.rotation.y = frame.rig.jibBoomRad
-    // Throw each sail's belly to the side the boom swung (leeward), flutter it
-    // while that sail luffs (per-sail flags: a blanketed jib can flog alone).
-    applyFill(
-      rig.mainsail,
-      rig.mainsailPort,
-      sailFill(frame.net.main.luffing, frame.rig.mainBoomRad, state.t, FLUTTER_MAIN_HZ, 0),
-    )
-    applyFill(
-      rig.jibSail,
-      rig.jibSailPort,
-      sailFill(frame.net.jib.luffing, frame.rig.jibBoomRad, state.t, FLUTTER_JIB_HZ, 1.3),
-    )
+    // A flogging sail rattles its spar: a fast shake rides the rig pose while
+    // that sail luffs (per-sail flags: a blanketed jib can flog alone).
+    const mainLuffs = frame.net.main.luffing
+    const jibLuffs = frame.net.jib.luffing
+    rig.boom.rotation.y =
+      frame.rig.mainBoomRad + (mainLuffs ? BOOM_SHAKE_RAD * Math.sin(2 * Math.PI * 8.1 * state.t) : 0)
+    rig.jib.rotation.y =
+      frame.rig.jibBoomRad + (jibLuffs ? BOOM_SHAKE_RAD * Math.sin(2 * Math.PI * 10.3 * state.t + 0.9) : 0)
+    // Throw each sail's belly to the side the boom swung (leeward), flog it
+    // while that sail luffs.
+    applyFill(rig.mainsail, rig.mainsailPort, sailFill(mainLuffs, frame.rig.mainBoomRad, state.t, 0))
+    applyFill(rig.jibSail, rig.jibSailPort, sailFill(jibLuffs, frame.rig.jibBoomRad, state.t, 1.3))
     // Direct helm->blade map. + helm yaws the bow to starboard, so the rudder
     // trailing edge (aft, +Z) deflects to starboard (+rotation.y). Visual sign
     // gets a final confirm when controls land (MCR-170).
