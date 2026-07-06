@@ -45,12 +45,15 @@ export const DEFAULT_PARAMS: SimParams = {
   // passive moment change -> helmTrim lag) cannot sustain a slow turn; only
   // active near-centered rudder, so steering feel is untouched.
   helmHoldYawDamp: 8000,
-  // Most yaw damping at speed now comes from the rudder blade's own flow
-  // feedback (v - r*lever), which scales with u^2 — so a fast boat is settled
-  // while a slow boat mid-tack keeps the yaw momentum that carries the bow
-  // through the eye of the wind. These hull terms only mop up the rest.
-  yawDampLinear: 800,
-  yawDampQuad: 2500,
+  // Hull yaw damping sets the turn tempo (the rudder blade's own flow feedback
+  // scales with blade area, so area barely changes steady turn rate). Raised
+  // from 800/2500 after play-testing read the boat as twitchy: full helm now
+  // takes ~3.3 s through 90 deg at speed and a committed tack ~6 s — keelboat
+  // stately, still through the eye of the wind, and (the binding constraint)
+  // fast enough that the tack drill's stall detector doesn't trip on a clean
+  // keyboard tack. 3200/16000 read even better but stalled the drill.
+  yawDampLinear: 2600,
+  yawDampQuad: 12000,
   heelMaxRad: toRad(35),
   heelTauS: 1.5,
   // Full heel up to a beam reach; faded to zero by a deep broad reach, so

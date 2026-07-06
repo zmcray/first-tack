@@ -64,15 +64,15 @@ describe('shipped DRILLS', () => {
 
   it('tuned tack gate is reachable after a committed keyboard tack', () => {
     const drill = DRILLS.find((d) => d.id === 'd-tack-through-gate')!
-    // Retimed for the physical-rudder feel pass: the boat now tacks in ~5 s,
-    // then sails like a real one — foot off to rebuild speed, then pinch up
-    // (a KeyA correction at 12 s) to lay the gate.
+    // Retimed for the calmer turn tempo (yawDamp 2600/12000): commit to the
+    // steer through ~13 s, foot off to rebuild speed, then pinch up to lay
+    // the gate.
     const out = runKeyboardScript(drill, (t) => {
       if (t < 2) return ['KeyW']
       if (t < 4) return []
-      if (t < 9) return ['KeyD']
-      if (t < 12) return ['KeyW']
-      if (t < 14) return ['KeyW', 'KeyA']
+      if (t < 13) return ['KeyD']
+      if (t < 17) return ['KeyW']
+      if (t < 19) return ['KeyW', 'KeyA']
       return ['KeyW']
     })
     expect(out.status).toBe('passed')
