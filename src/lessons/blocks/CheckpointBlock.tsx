@@ -223,7 +223,7 @@ function TutorCheckpoint({
 
       {locked ? (
         <div className="lesson-verdict is-starboard" role="status">
-          <span className="lesson-verdict-stamp">Starboard</span>
+          <span className="lesson-verdict-stamp">Ahoy!</span>
         </div>
       ) : (
         <button type="button" className="lesson-checkpoint-submit" disabled={checkDisabled} onClick={submit}>
@@ -278,7 +278,7 @@ function SingleShotCheckpoint({
         </button>
       ) : (
         <div className={`lesson-verdict ${score.correct ? 'is-starboard' : 'is-port'}`} role="status">
-          <span className="lesson-verdict-stamp">{score.correct ? 'Starboard' : 'Port'}</span>
+          <span className="lesson-verdict-stamp">{score.correct ? 'Ahoy!' : 'Arrgh'}</span>
           {score.correct ? null : (
             <button type="button" className="lesson-checkpoint-retry" onClick={retry}>
               Not quite — try again
