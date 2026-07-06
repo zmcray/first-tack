@@ -44,13 +44,21 @@ export interface BoatRig {
   /** Rudder pivot (descendant of heel, at the stern); rotation.y steers. */
   rudder: Object3D
   /**
-   * The mainsail / jib canvas meshes. Their camber is baked to local +X; the
-   * renderer mirrors scale.x to throw the belly to leeward as the boom changes
-   * tack. Optional so a model that bakes its own two-sided camber can omit them
-   * (the renderer simply skips the flip).
+   * The mainsail / jib canvas meshes, camber baked to local +X (starboard
+   * belly). Optional so a model that bakes its own two-sided camber can omit
+   * them (the renderer simply skips the belly animation).
    */
   mainsail?: Object3D
   jibSail?: Object3D
+  /**
+   * Port-belly twins (camber baked to −X). When present the renderer swaps
+   * visibility between the pair and only ever applies POSITIVE scale.x —
+   * mirroring one mesh with scale.x = −1 renders it inside-out (inverted
+   * winding + normals), which turned the sails black on port tack. When
+   * absent the renderer falls back to the legacy signed-scale mirror.
+   */
+  mainsailPort?: Object3D
+  jibSailPort?: Object3D
 }
 
 /** Result of checking a loaded tree against the rig contract. */

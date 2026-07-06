@@ -663,6 +663,14 @@ export const createProceduralSloop = (): BoatRig => {
   const mainsail = new Mesh(curvedSail([0, 0, 0], [0, mainLuff, 0], [0, 0, boomLength], 12, 0.85, 1, 0.55), canvas())
   mainsail.name = 'mainsail'
   boom.add(mainsail)
+  // Port-tack twin with the draft baked to −X. The renderer swaps visibility
+  // instead of mirroring with scale.x = −1: a negatively scaled mesh renders
+  // inside-out (inverted winding + normals), which lit the canvas by nothing
+  // but its faint emissive — the "sails turn black on port tack" bug.
+  const mainsailPort = new Mesh(curvedSail([0, 0, 0], [0, mainLuff, 0], [0, 0, boomLength], 12, 0.85, -1, 0.55), canvas())
+  mainsailPort.name = 'mainsailPort'
+  mainsailPort.visible = false
+  boom.add(mainsailPort)
   // Telltales up the main's luff (windward face, toward the chase camera).
   boom.add(telltale(-0.1, 2.4, 0.55), telltale(-0.1, 4.3, 0.55), telltale(-0.1, 6.1, 0.55))
   heel.add(boom)
@@ -680,6 +688,10 @@ export const createProceduralSloop = (): BoatRig => {
   const jibSail = new Mesh(curvedSail([0, 0, 0], [0, jibLuff, 0], [0, 0.5, jibFoot], 12, 0.58, 1, 0.18), canvas())
   jibSail.name = 'jibSail'
   jib.add(jibSail)
+  const jibSailPort = new Mesh(curvedSail([0, 0, 0], [0, jibLuff, 0], [0, 0.5, jibFoot], 12, 0.58, -1, 0.18), canvas())
+  jibSailPort.name = 'jibSailPort'
+  jibSailPort.visible = false
+  jib.add(jibSailPort)
   // Telltales up the genoa's luff.
   jib.add(telltale(-0.1, 2.2, 0.5), telltale(-0.1, 3.9, 0.5))
   heel.add(jib)
@@ -710,5 +722,5 @@ export const createProceduralSloop = (): BoatRig => {
   rudder.add(stay([0, 0.88, -1.45], [0.28, 1.12, -1.2], sparWood()))
   heel.add(rudder)
 
-  return { root, yaw, heel, mastheadMount, boom, jib, rudder, mainsail, jibSail }
+  return { root, yaw, heel, mastheadMount, boom, jib, rudder, mainsail, jibSail, mainsailPort, jibSailPort }
 }

@@ -50,6 +50,10 @@ export const createGltfSloopRig = (modelRoot: Object3D): BoatRig => {
     rudder: requireNode(modelRoot, 'rudder'),
     mainsail: modelRoot.getObjectByName('mainsail'),
     jibSail: modelRoot.getObjectByName('jibSail'),
+    // Optional port-belly twins; a GLTF that ships only single sails falls
+    // back to the legacy signed-scale mirror in boatView.
+    mainsailPort: modelRoot.getObjectByName('mainsailPort'),
+    jibSailPort: modelRoot.getObjectByName('jibSailPort'),
   }
 }
 

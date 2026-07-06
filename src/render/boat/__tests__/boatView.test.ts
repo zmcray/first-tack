@@ -56,7 +56,7 @@ describe('createBoatView.update', () => {
     expect(view.rig.boom.rotation.y).toBeGreaterThan(0) // +rotation.y = aft-end to +X
   })
 
-  it('bellies the sail to leeward — scale.x matches the boom side and flips across a tack', () => {
+  it('bellies the sail to leeward — the matching twin shows, always at positive scale', () => {
     const view = createBoatView(createProceduralSloop())
 
     // Wind over the port bow → boom + sail to starboard (leeward).
@@ -69,7 +69,10 @@ describe('createBoatView.update', () => {
     const stbdFrame = stbd.frame()
     view.update(stbd.state, stbdFrame, stbd.controls, MAX_RUDDER)
     expect(stbdFrame.rig.mainBoomRad).toBeGreaterThan(0)
-    expect(view.rig.mainsail!.scale.x).toBeGreaterThan(0) // camber stays +X (leeward = stbd)
+    expect(view.rig.mainsail!.visible).toBe(true) // starboard twin carries the belly
+    expect(view.rig.mainsailPort!.visible).toBe(false)
+    expect(view.rig.mainsail!.scale.x).toBeGreaterThan(0)
+    expect(view.rig.jibSail!.visible).toBe(true)
     expect(view.rig.jibSail!.scale.x).toBeGreaterThan(0)
 
     // Mirror the situation: wind over the starboard bow → boom + sail to port.
@@ -82,8 +85,13 @@ describe('createBoatView.update', () => {
     const portFrame = port.frame()
     view.update(port.state, portFrame, port.controls, MAX_RUDDER)
     expect(portFrame.rig.mainBoomRad).toBeLessThan(0)
-    expect(view.rig.mainsail!.scale.x).toBeLessThan(0) // camber mirrored to −X (leeward = port)
-    expect(view.rig.jibSail!.scale.x).toBeLessThan(0)
+    // The port-baked twin shows; NO mesh ever gets a negative scale (a mirrored
+    // mesh renders inside-out and turned the sails black on port tack).
+    expect(view.rig.mainsailPort!.visible).toBe(true)
+    expect(view.rig.mainsail!.visible).toBe(false)
+    expect(view.rig.mainsailPort!.scale.x).toBeGreaterThan(0)
+    expect(view.rig.jibSailPort!.visible).toBe(true)
+    expect(view.rig.jibSailPort!.scale.x).toBeGreaterThan(0)
   })
 
   it('keeps a powered downwind frame filled instead of visually becalmed', () => {
@@ -105,7 +113,7 @@ describe('createBoatView.update', () => {
     expect(Math.abs(view.rig.jibSail!.scale.x)).toBeCloseTo(1, 6)
   })
 
-  it('flattens the sail belly when the sim says the sails are luffing', () => {
+  it('flutters the sail belly while luffing — near-flat, oscillating with sim time', () => {
     const sim = createSimulator({
       initial: { heading: (50 * Math.PI) / 180 },
       env: { windFromRad: 0, windSpeedMs: 7 },
@@ -115,21 +123,32 @@ describe('createBoatView.update', () => {
     const frame = sim.frame()
     const view = createBoatView(createProceduralSloop())
     view.update(sim.state, frame, sim.controls, MAX_RUDDER)
-
     expect(frame.luffing).toBe(true)
-    expect(view.rig.mainsail!.scale.x).toBeCloseTo(0, 6)
-    expect(view.rig.jibSail!.scale.x).toBeCloseTo(0, 6)
+
+    const fillOf = (): number => {
+      const m = view.rig.mainsail!.visible ? view.rig.mainsail! : view.rig.mainsailPort!
+      return m.scale.x
+    }
+    // Flogging canvas: a small residual belly, well short of powered-up (1.0).
+    const a = fillOf()
+    expect(a).toBeLessThan(0.5)
+    // ...and it MOVES: a later sim instant lands elsewhere in the flutter cycle.
+    view.update({ ...sim.state, t: sim.state.t + 0.05 }, frame, sim.controls, MAX_RUDDER)
+    expect(Math.abs(fillOf() - a)).toBeGreaterThan(1e-3)
   })
 
-  it('flattens the sail (scale.x → 0) head-to-wind, so a tack luffs instead of staying inflated', () => {
-    // Boom pinned near centerline (in irons): the belly must collapse, not snap.
+  it('collapses the belly head-to-wind, so a tack luffs near-flat instead of staying inflated', () => {
+    // Boom pinned near centerline (in irons): whichever twin shows may carry a
+    // small flutter belly, but never a powered-up one.
     const view = createBoatView(createProceduralSloop())
     const sim = createSimulator()
     const frame = sim.frame()
     const headToWind = { ...frame, rig: { mainBoomRad: 0, jibBoomRad: 0 } }
     view.update(sim.state, headToWind, sim.controls, MAX_RUDDER)
-    expect(view.rig.mainsail!.scale.x).toBeCloseTo(0, 6)
-    expect(view.rig.jibSail!.scale.x).toBeCloseTo(0, 6)
+    const mainShown = view.rig.mainsail!.visible ? view.rig.mainsail! : view.rig.mainsailPort!
+    const jibShown = view.rig.jibSail!.visible ? view.rig.jibSail! : view.rig.jibSailPort!
+    expect(mainShown.scale.x).toBeLessThan(0.35) // flutter amplitude, not full draft
+    expect(jibShown.scale.x).toBeLessThan(0.35)
   })
 
   it('maps rudder helm directly onto the rudder pivot', () => {
