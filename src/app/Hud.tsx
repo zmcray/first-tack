@@ -8,6 +8,7 @@
  * to the canvas; controls opt back in where needed.
  */
 
+import { useState } from 'react'
 import type { WindLayer } from '../render/windViz'
 import type { ConditionsMode } from '../sim'
 import { tillerAngleDeg } from './hudFormat'
@@ -30,6 +31,25 @@ export interface HudModel {
   readonly sailEasePct: number
   readonly conditionsMode: ConditionsMode
   readonly chopPct: number
+}
+
+/** Collapsed/open choice for the course card, remembered across sessions. */
+const COURSE_CARD_KEY = 'first-tack:ui:course-card'
+
+const loadCourseCardOpen = (): boolean => {
+  try {
+    return window.localStorage.getItem(COURSE_CARD_KEY) !== 'closed'
+  } catch {
+    return true
+  }
+}
+
+const saveCourseCardOpen = (open: boolean): void => {
+  try {
+    window.localStorage.setItem(COURSE_CARD_KEY, open ? 'open' : 'closed')
+  } catch {
+    // Quota/private-mode failure just means the choice doesn't persist.
+  }
 }
 
 /** Compass heading as a zero-padded 3-digit string, e.g. 42 -> "042". */
@@ -55,6 +75,11 @@ export function Hud({
   onOpenLessons: () => void
   onOpenDrills: () => void
 }) {
+  const [courseCardOpen, setCourseCardOpen] = useState(loadCourseCardOpen)
+  const toggleCourseCard = (open: boolean): void => {
+    setCourseCardOpen(open)
+    saveCourseCardOpen(open)
+  }
   return (
     <div className="hud">
       <header className="hud-brand">
@@ -74,21 +99,40 @@ export function Hud({
         </button>
       </nav>
 
-      <aside className="hud-course-card" aria-label="Current course">
-        <div className="hud-course-row">
-          <span className="hud-course-index">01</span>
-          <span className="hud-course-eyebrow">First Run</span>
-        </div>
-        <p className="hud-course-title">Find the wind. Hold the boat. Build the habit.</p>
-        <div className="hud-course-actions">
-          <button type="button" className="hud-course-action is-primary" onClick={onOpenLessons}>
-            Lessons
+      {courseCardOpen ? (
+        <aside className="hud-course-card" aria-label="Current course">
+          <button
+            type="button"
+            className="hud-course-close"
+            aria-label="Hide course card"
+            onClick={() => toggleCourseCard(false)}
+          >
+            ×
           </button>
-          <button type="button" className="hud-course-action" onClick={onOpenDrills}>
-            Drills
-          </button>
-        </div>
-      </aside>
+          <div className="hud-course-row">
+            <span className="hud-course-index">01</span>
+            <span className="hud-course-eyebrow">First Run</span>
+          </div>
+          <p className="hud-course-title">Find the wind. Hold the boat. Build the habit.</p>
+          <div className="hud-course-actions">
+            <button type="button" className="hud-course-action is-primary" onClick={onOpenLessons}>
+              Lessons
+            </button>
+            <button type="button" className="hud-course-action" onClick={onOpenDrills}>
+              Drills
+            </button>
+          </div>
+        </aside>
+      ) : (
+        <button
+          type="button"
+          className="hud-course-pill"
+          aria-label="Show course card"
+          onClick={() => toggleCourseCard(true)}
+        >
+          01 · First Run
+        </button>
+      )}
 
       {/* Wind-cue toggles. The HUD layer is pointer-events:none; this panel opts
           back in (like the Logbook control) so the buttons are clickable. */}

@@ -4,7 +4,10 @@
  * Sailcloth — light strokes and labels with a soft dark shadow, the treatment
  * the freesail mockup uses for every data label over the water (and the one
  * the polar diagram already ships). Tar ink lives on paper surfaces (lessons,
- * logbook), not over the sea. No glass, no scrims, nothing dims the water.
+ * logbook), not over the sea. Free-floating labels stay bare over the water;
+ * chart-object PANELS and BUTTONS carry a translucent dark scrim
+ * (--scene-scrim) so their light ink survives the bright half of the sky —
+ * dark glass, never a cream panel.
  * Labels are B612 uppercase letterspaced; live numerals are B612 Mono tabular;
  * display type is Fraunces with the SOFT/WONK axes pinned to 0. Buoy Orange is
  * the single interactive accent and always carries Tar ink.
@@ -35,6 +38,11 @@
   /* Outlined chart objects: a light hairline stroke and a soft lifted shadow. */
   --scene-border: 1px solid rgba(245, 237, 220, 0.62);
   --scene-ring: 0 4px 16px rgba(6, 12, 16, 0.28);
+  /* Translucent dark glass behind chart-object panels/buttons. The rim shadow
+   * alone loses light ink against the BRIGHT half of the sky (sun-side haze,
+   * white sails); this scrim guarantees contrast everywhere while keeping the
+   * over-scene furniture dark-glass, never a cream panel. */
+  --scene-scrim: rgba(10, 16, 20, 0.32);
 }
 
 html,
@@ -438,7 +446,7 @@ body,
   text-transform: uppercase;
   color: var(--scene-ink);
   text-shadow: var(--scene-shadow);
-  background: transparent;
+  background: var(--scene-scrim);
   border: var(--scene-border);
   box-shadow: var(--scene-ring);
   border-radius: 2px;
@@ -479,7 +487,7 @@ body,
   text-align: left;
   color: var(--scene-ink);
   text-shadow: var(--scene-shadow);
-  background: transparent;
+  background: var(--scene-scrim);
   border: var(--scene-border);
   box-shadow: var(--scene-ring);
   border-radius: 2px;
@@ -528,12 +536,61 @@ body,
   box-sizing: border-box;
   color: var(--scene-ink);
   text-shadow: var(--scene-shadow);
-  background: transparent;
+  background: var(--scene-scrim);
   border: var(--scene-border);
   border-left: 2px solid var(--bronze);
   box-shadow: var(--scene-ring);
   border-radius: 2px;
   padding: 15px;
+}
+
+/* Dismiss control in the card's top-right corner. */
+.hud-course-close {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 2px;
+  color: var(--scene-ink-dim);
+  text-shadow: var(--scene-shadow);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.hud-course-close:hover {
+  color: var(--buoy);
+}
+
+/* Collapsed course card: a slim chip in the same spot that restores it. */
+.hud-course-pill {
+  position: absolute;
+  top: calc(clamp(20px, 3vh, 34px) + 72px);
+  right: clamp(20px, 3vw, 40px);
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: 'B612', sans-serif;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--scene-ink-dim);
+  text-shadow: var(--scene-shadow);
+  background: var(--scene-scrim);
+  border: var(--scene-border);
+  border-left: 2px solid var(--bronze);
+  border-radius: 2px;
+  padding: 7px 12px;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.hud-course-pill:hover {
+  color: var(--buoy);
+  border-color: var(--buoy);
 }
 
 .hud-course-row {
@@ -579,7 +636,7 @@ body,
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--scene-ink);
-  background: transparent;
+  background: var(--scene-scrim);
   border: var(--scene-border);
   border-radius: 2px;
   padding: 9px 10px;
@@ -622,7 +679,7 @@ body,
   text-align: left;
   color: var(--scene-ink);
   text-shadow: var(--scene-shadow);
-  background: transparent;
+  background: var(--scene-scrim);
   border: var(--scene-border);
   box-shadow: var(--scene-ring);
   border-radius: 2px;
