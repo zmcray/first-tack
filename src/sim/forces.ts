@@ -28,6 +28,11 @@ const LUFF_DRAG_COEFF = 0.06
  */
 const CAMBER_FADE_RAD = toRad(16)
 
+const smoothstep = (edge0: number, edge1: number, value: number): number => {
+  const t = clamp((value - edge0) / (edge1 - edge0), 0, 1)
+  return t * t * (3 - 2 * t)
+}
+
 /** Below this true wind there is nothing to luff against; shared by SimFrame. */
 export const MIN_WIND_FOR_LUFF = 0.5
 
@@ -96,8 +101,14 @@ export const sailForce = (
   const luffing = alpha <= LUFF_ALPHA_RAD
   if (apparent.speed < MIN_FLOW_MS) {
     // No flow over the sail at all: nothing to drive AND nothing to luff against.
-    return { force: ZERO, alpha, luffing: false, attachment: 0 }
+    return { force: ZERO, alpha, luffing: false, luffSeverity: 0, stallSeverity: 0, attachment: 0 }
   }
+  const luffSeverity = 1 - smoothstep(LUFF_ALPHA_RAD, CAMBER_FADE_RAD, Math.max(alpha, 0))
+  const stallSeverity = smoothstep(
+    SAIL_PROFILE.stallRad,
+    SAIL_PROFILE.stallRad + SAIL_PROFILE.blendRad,
+    alpha,
+  )
   // The 0.3 floor only binds if heelMaxRad ever exceeds ~72.5deg (cos 35deg
   // is 0.82 under DEFAULT_PARAMS); it guards future knockdown-capable params.
   const area = sail.areaM2 * Math.max(Math.cos(heelRad), 0.3)
@@ -108,12 +119,26 @@ export const sailForce = (
     // boat is never permanently stuck in irons. See LUFF_DRAG_COEFF.
     const from = vec(Math.cos(apparent.angleRad), Math.sin(apparent.angleRad))
     const flowDir = scale(from, -1)
-    return { force: scale(flowDir, q * LUFF_DRAG_COEFF), alpha, luffing: true, attachment: 0 }
+    return {
+      force: scale(flowDir, q * LUFF_DRAG_COEFF),
+      alpha,
+      luffing: true,
+      luffSeverity: 1,
+      stallSeverity: 0,
+      attachment: 0,
+    }
   }
   const fade = Math.min(alpha / CAMBER_FADE_RAD, 1) ** 2
   const profile = fade < 1 ? { ...SAIL_PROFILE, attachedClScale: SAIL_PROFILE.attachedClScale * fade } : SAIL_PROFILE
   const attachment = fade * (1 - clamp((alpha - SAIL_PROFILE.stallRad) / SAIL_PROFILE.blendRad, 0, 1))
-  return { force: foilForce(apparent.angleRad, alpha, q, profile), alpha, luffing, attachment }
+  return {
+    force: foilForce(apparent.angleRad, alpha, q, profile),
+    alpha,
+    luffing,
+    luffSeverity,
+    stallSeverity,
+    attachment,
+  }
 }
 
 /**
@@ -122,13 +147,48 @@ export const sailForce = (
  * toward, so its from-angle in the body frame is atan2(v, u) and the angle
  * of attack is the leeway angle itself.
  */
-export const keelForce = (state: BoatState, params: SimParams): Vec2 => {
-  const speed = Math.hypot(state.u, state.v)
-  if (speed < MIN_FLOW_MS) return ZERO
-  const flowFromAngle = Math.atan2(state.v, state.u)
+const lateralResistanceStation = (
+  state: BoatState,
+  leverM: number,
+  areaM2: number,
+  params: SimParams,
+): { readonly force: Vec2; readonly moment: number } => {
+  const localV = state.v + state.r * leverM
+  const speed = Math.hypot(state.u, localV)
+  if (speed < MIN_FLOW_MS) return { force: ZERO, moment: 0 }
+  const flowFromAngle = Math.atan2(localV, state.u)
   const alpha = Math.abs(flowFromAngle)
-  const q = dynamicPressure(params.rhoWater, params.keelAreaM2, speed)
-  return foilForce(flowFromAngle, alpha, q, KEEL_PROFILE)
+  const q = dynamicPressure(params.rhoWater, areaM2, speed)
+  const force = foilForce(flowFromAngle, alpha, q, KEEL_PROFILE)
+  return { force, moment: leverM * force.y }
+}
+
+interface LateralResistanceResult {
+  readonly force: Vec2
+  readonly moment: number
+}
+
+/**
+ * Keel/hull lateral resistance split across fore and aft stations. A yawing
+ * hull creates opposite local leeway at the stations, so their moments oppose
+ * rotation without a command-gated damping switch. At zero yaw the two area
+ * shares sum to the original single keel force.
+ */
+const lateralResistanceForce = (state: BoatState, params: SimParams): LateralResistanceResult => {
+  const foreFraction = clamp(params.lateralResistanceForeFraction, 0, 1)
+  const fore = lateralResistanceStation(
+    state,
+    params.lateralResistanceForeLeverM,
+    params.keelAreaM2 * foreFraction,
+    params,
+  )
+  const aft = lateralResistanceStation(
+    state,
+    params.lateralResistanceAftLeverM,
+    params.keelAreaM2 * (1 - foreFraction),
+    params,
+  )
+  return { force: add(fore.force, aft.force), moment: fore.moment + aft.moment }
 }
 
 export interface RudderForceResult {
@@ -136,6 +196,18 @@ export interface RudderForceResult {
   readonly force: Vec2
   /** Yaw moment about the CG, +clockwise (Nm). */
   readonly moment: number
+  /** Blade moment at zero command in the same local flow (balanced out by the
+   * hull/stock geometry; exposed here to avoid recomputing the foil solution). */
+  readonly neutralMoment: number
+}
+
+const rudderCoefficients = (alpha: number): { readonly cl: number; readonly cd: number } => {
+  const aF = Math.min(Math.abs(alpha), Math.PI - Math.abs(alpha))
+  const t = clamp((aF - RUDDER_PROFILE.stallRad) / RUDDER_PROFILE.blendRad, 0, 1)
+  return {
+    cl: (RUDDER_PROFILE.attachedClScale * (1 - t) + t) * Math.sin(2 * alpha),
+    cd: RUDDER_PROFILE.cd0 + (0.5 * (1 - t) + t) * (1 - Math.cos(2 * aF)),
+  }
 }
 
 /**
@@ -155,21 +227,23 @@ export const rudderForce = (state: BoatState, rudderCmd: number, params: SimPara
   const uR = state.u
   const vR = state.v - state.r * params.rudderLeverM
   const speed = Math.hypot(uR, vR)
-  if (speed < MIN_FLOW_MS) return { force: ZERO, moment: 0 }
+  if (speed < MIN_FLOW_MS) return { force: ZERO, moment: 0, neutralMoment: 0 }
   const beta = Math.atan2(vR, uR) // flow-from angle at the blade, body frame
   const alpha = wrapAngle(beta + delta) // signed AoA off the chord
-  // Fold to the leading-edge-equivalent angle (front/back mirror symmetry).
-  const aF = Math.min(Math.abs(alpha), Math.PI - Math.abs(alpha))
-  const t = clamp((aF - RUDDER_PROFILE.stallRad) / RUDDER_PROFILE.blendRad, 0, 1)
-  // sin(2*alpha) carries the sign for the full circle (incl. sternway reversal).
-  const cl = (RUDDER_PROFILE.attachedClScale * (1 - t) + t) * Math.sin(2 * alpha)
-  const cd = RUDDER_PROFILE.cd0 + (0.5 * (1 - t) + t) * (1 - Math.cos(2 * aF))
+  const { cl, cd } = rudderCoefficients(alpha)
+  const neutral = rudderCoefficients(wrapAngle(beta))
   const q = dynamicPressure(params.rhoWater, params.rudderAreaM2, speed)
   const flowDir = vec(-Math.cos(beta), -Math.sin(beta))
+  const liftDir = perp(flowDir)
   // perp(flowDir) is oriented so positive cl (flow from starboard of the chord)
   // pushes the blade to port — starboard helm under way yaws the bow starboard.
-  const force = add(scale(perp(flowDir), q * cl), scale(flowDir, q * cd))
-  return { force, moment: -params.rudderLeverM * force.y }
+  const force = add(scale(liftDir, q * cl), scale(flowDir, q * cd))
+  const neutralForceY = liftDir.y * q * neutral.cl + flowDir.y * q * neutral.cd
+  return {
+    force,
+    moment: -params.rudderLeverM * force.y,
+    neutralMoment: -params.rudderLeverM * neutralForceY,
+  }
 }
 
 export interface NetForces {
@@ -179,10 +253,8 @@ export interface NetForces {
   readonly moment: number
   /** Sail side force driving heel (N, + = to starboard). */
   readonly sailSideForce: number
-  /** The steady yaw moment the helm should trim out (Nm): sail lead + heel
-   *  weather helm, plus — at neutral helm only — the rudder blade's own leeway
-   *  moment (a centered blade in leeway flow still lifts). The integrator
-   *  low-passes this into state.helmTrim. */
+  /** Steady sail-lead + heel weather-helm moment (Nm) that the assisted
+   * helmsman trims out. Physical rudder input never enters this accumulator. */
   readonly trimTargetMoment: number
   readonly main: SailForceResult
   readonly jib: SailForceResult
@@ -196,8 +268,14 @@ export const netForces = (
 ): NetForces => {
   const main = sailForce(apparent, controls.mainSheet, params.main, params.rhoAir, state.heel)
   const jib = sailForce(apparent, controls.jibSheet, params.jib, params.rhoAir, state.heel)
-  const keel = keelForce(state, params)
+  const lateralResistance = lateralResistanceForce(state, params)
   const rudder = rudderForce(state, controls.rudder, params)
+  // A balanced spade rudder carries the hull's neutral leeway load without
+  // steering the boat. Yaw comes from the command's incremental blade moment;
+  // the separated hull stations below own physical rate damping. This avoids
+  // teaching the helm-trim accumulator a hidden rudder correction after every
+  // key release while retaining the blade's real force and drag in the budget.
+  const steeringMoment = rudder.moment - rudder.neutralMoment
 
   const sailSideForce = main.force.y + jib.force.y
 
@@ -205,8 +283,8 @@ export const netForces = (
   const dragY = params.swayDragLinear * state.v + params.swayDragQuad * state.v * Math.abs(state.v)
 
   const force = vec(
-    main.force.x + jib.force.x + keel.x + rudder.force.x - dragX,
-    main.force.y + jib.force.y + keel.y + rudder.force.y - dragY,
+    main.force.x + jib.force.x + lateralResistance.force.x + rudder.force.x - dragX,
+    main.force.y + jib.force.y + lateralResistance.force.y + rudder.force.y - dragY,
   )
 
   // Yaw budget: the rudder blade, the sails' lead about the keel (main aft
@@ -219,16 +297,17 @@ export const netForces = (
     params.mainCeLeverM * main.force.y * main.attachment +
     params.jibCeLeverM * jib.force.y * jib.attachment -
     params.weatherHelmCoeff * state.heel
-  // Neutral-helm hold: extra yaw damping that fades out as the rudder leaves
-  // center (fully gone past ~20% helm). Closes the course-keeping loop with
-  // helmTrim; a deflected rudder keeps the raw yaw dynamics of the feel pass.
-  const helmHold = 1 - Math.min(Math.abs(controls.rudder) / 0.2, 1)
-  // At neutral helm the blade's steady leeway moment is part of what the
-  // helmsman trims out; under deflection it IS the steering input, so it
-  // fades out of the trim target as helmHold drops.
-  const trimTargetMoment = passiveYawMoment + helmHold * rudder.moment
+  // Neutral-helm hold: a small, smoothly fading course-keeping assist. The
+  // rational curve has no inner-20% switch, so tiny corrections and releases
+  // never step the yaw damping on or off.
+  const helmRatio = Math.abs(controls.rudder) / Math.max(params.helmHoldRudderScale, 1e-6)
+  const helmHold = 1 / (1 + helmRatio ** 4)
+  // Helm trim models only steady sail/heel balance. Rudder force remains a
+  // physical steering input and is never accumulated as hidden control memory.
+  const trimTargetMoment = passiveYawMoment
   const moment =
-    rudder.moment +
+    steeringMoment +
+    lateralResistance.moment +
     passiveYawMoment -
     state.helmTrim -
     params.helmHoldYawDamp * helmHold * state.r -

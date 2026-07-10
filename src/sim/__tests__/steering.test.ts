@@ -11,6 +11,54 @@ import { toRad, wrapAngle } from '../vec'
  * that make the boat feel like a boat rather than an arcade turn-rate dial.
  */
 describe('steering feel', () => {
+  it('does not absorb centered-rudder force into hidden helm-trim memory', () => {
+    const state = initialState({ u: 2, v: 0.15 })
+    const net = netForces(
+      state,
+      { rudder: 0, mainSheet: 0.5, jibSheet: 0.5 },
+      { speed: 0, angleRad: 0 },
+      DEFAULT_PARAMS,
+    )
+
+    expect(net.trimTargetMoment).toBe(0)
+  })
+
+  it('has physical yaw damping from separated fore/aft resistance stations', () => {
+    const physicalOnly = {
+      ...DEFAULT_PARAMS,
+      rudderAreaM2: 0,
+      helmHoldYawDamp: 0,
+      yawDampLinear: 0,
+      yawDampQuad: 0,
+    }
+    const controls = { rudder: 0, mainSheet: 0.5, jibSheet: 0.5 }
+    const apparent = { speed: 0, angleRad: 0 }
+    const slow = netForces(initialState({ u: 0.75, r: 0.12 }), controls, apparent, physicalOnly)
+    const fast = netForces(initialState({ u: 3, r: 0.12 }), controls, apparent, physicalOnly)
+
+    expect(slow.moment).toBeLessThan(0)
+    expect(fast.moment).toBeLessThan(slow.moment)
+  })
+
+  it('eases helm-hold damping smoothly through the old 20% cutoff', () => {
+    const assistOnly = {
+      ...DEFAULT_PARAMS,
+      rudderAreaM2: 0,
+      yawDampLinear: 0,
+      yawDampQuad: 0,
+    }
+    const state = initialState({ r: 0.15 })
+    const apparent = { speed: 0, angleRad: 0 }
+    const at = (rudder: number) =>
+      netForces(state, { rudder, mainSheet: 0.5, jibSheet: 0.5 }, apparent, assistOnly).moment
+    const leftStep = Math.abs(at(0.2) - at(0.19))
+    const rightStep = Math.abs(at(0.21) - at(0.2))
+
+    expect(leftStep).toBeGreaterThan(0)
+    expect(rightStep).toBeGreaterThan(leftStep * 0.5)
+    expect(rightStep).toBeLessThan(leftStep * 2)
+  })
+
   it('rudder authority grows with boat speed', () => {
     const slow = rudderForce(initialState({ u: 1 }), 0.5, DEFAULT_PARAMS)
     const fast = rudderForce(initialState({ u: 3 }), 0.5, DEFAULT_PARAMS)
@@ -39,6 +87,23 @@ describe('steering feel', () => {
     const astern = rudderForce(initialState({ u: -0.6 }), 0.6, DEFAULT_PARAMS)
     expect(ahead.moment).toBeGreaterThan(0)
     expect(astern.moment).toBeLessThan(0)
+  })
+
+  it('fore/aft resistance still damps yaw while making sternway', () => {
+    const physicalOnly = {
+      ...DEFAULT_PARAMS,
+      rudderAreaM2: 0,
+      helmHoldYawDamp: 0,
+      yawDampLinear: 0,
+      yawDampQuad: 0,
+    }
+    const net = netForces(
+      initialState({ u: -0.8, r: 0.12 }),
+      { rudder: 0, mainSheet: 0.5, jibSheet: 0.5 },
+      { speed: 0, angleRad: 0 },
+      physicalOnly,
+    )
+    expect(net.moment).toBeLessThan(0)
   })
 
   it('helm balance is transient: a trim CHANGE swings the bow, then the helm trims out', () => {

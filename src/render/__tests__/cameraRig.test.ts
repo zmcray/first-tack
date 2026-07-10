@@ -7,6 +7,7 @@ import {
   orbitToPosition,
 } from '../cameraRig'
 import { RENDER_PARAMS } from '../renderParams'
+import { frameLerpFactor } from '../smoothing'
 
 const CAM = RENDER_PARAMS.camera
 const HALF_PI = Math.PI / 2
@@ -116,6 +117,21 @@ describe('CameraRig.zoom', () => {
 })
 
 describe('CameraRig.update', () => {
+  it('applies the same chase smoothing over equal time at 30 Hz and 60 Hz', () => {
+    const start = new Vector3(0, 0, 0)
+    const boat = new Vector3(12, 0, -8)
+    const yaw = 0.65
+    const at30 = new CameraRig(start, 0)
+    const at60 = new CameraRig(start, 0)
+
+    at30.update(1 / 30, boat, yaw)
+    at60.update(1 / 60, boat, yaw)
+    at60.update(1 / 60, boat, yaw)
+
+    expect(at30.current.position.distanceTo(at60.current.position)).toBeLessThan(1e-9)
+    expect(at30.current.lookAt.distanceTo(at60.current.lookAt)).toBeLessThan(1e-9)
+  })
+
   it('never produces NaN over many frames with a moving boat', () => {
     const rig = new CameraRig(new Vector3(0, 0, 0), 0)
     for (let i = 0; i < 120; i++) {
@@ -187,6 +203,30 @@ describe('CameraRig.update', () => {
     const chase = chaseCameraTarget(boat, 0)
     expect(rig.current.position.distanceTo(chase.position)).toBeLessThan(1e-3)
     expect(rig.current.lookAt.distanceTo(chase.lookAt)).toBeLessThan(1e-3)
+  })
+
+  it('finishes orbit return while the boat keeps moving', () => {
+    const rig = new CameraRig(new Vector3(0, 0, 0), 0)
+    let boat = new Vector3(0, 0, 0)
+
+    rig.beginOrbit()
+    rig.updateOrbit(1.2, 0.4)
+    rig.update(1 / 60, boat, 0)
+    rig.endOrbit()
+
+    rig.update(CAM.orbitIdleReturnMs / 1000 + 0.1, boat, 0)
+    for (let i = 0; i < 400; i++) {
+      boat = new Vector3(0, 0, -(i + 1) * 0.05)
+      rig.update(1 / 60, boat, 0)
+    }
+
+    const before = rig.current.position.clone()
+    const movedBoat = boat.clone().add(new Vector3(10, 0, 0))
+    const chase = chaseCameraTarget(movedBoat, 0)
+    const expected = before.clone().lerp(chase.position, frameLerpFactor(CAM.posLerp, 1 / 60))
+    rig.update(1 / 60, movedBoat, 0)
+
+    expect(rig.current.position.distanceTo(expected)).toBeLessThan(1e-9)
   })
 
   it('tracks a moving, turning boat from astern and above (chase steady state)', () => {

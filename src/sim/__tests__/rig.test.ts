@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createSimulator } from '../index'
-import { boomAngleForSheet, boomRender } from '../forces'
+import { boomAngleForSheet, boomRender, sailForce } from '../forces'
 import { DEFAULT_PARAMS } from '../params'
 import { heelPointOfSailFactor } from '../integrator'
 import { toRad } from '../vec'
@@ -25,6 +25,68 @@ describe('boomAngleForSheet', () => {
   it('clamps out-of-range sheet inputs', () => {
     expect(boomAngleForSheet(-1, sail)).toBeCloseTo(sail.boomMaxRad, 12)
     expect(boomAngleForSheet(2, sail)).toBeCloseTo(sail.boomMinRad, 12)
+  })
+})
+
+describe('continuous sail-flow feedback', () => {
+  const sheet = 0.5
+  const boom = boomAngleForSheet(sheet, sail)
+  const forceAtAlpha = (alphaRad: number, speed = 6) =>
+    sailForce({ speed, angleRad: boom + alphaRad }, sheet, sail, DEFAULT_PARAMS.rhoAir, 0)
+
+  it('fades luff severity monotonically as flow attaches across the luff band', () => {
+    const barelyDrawing = forceAtAlpha(toRad(3))
+    const filling = forceAtAlpha(toRad(9))
+    const attached = forceAtAlpha(toRad(18))
+    expect(barelyDrawing.luffSeverity).toBeGreaterThan(filling.luffSeverity)
+    expect(filling.luffSeverity).toBeGreaterThan(attached.luffSeverity)
+    expect(attached.luffSeverity).toBe(0)
+  })
+
+  it('increases separation severity progressively beyond sail stall', () => {
+    const attached = forceAtAlpha(toRad(24))
+    const separating = forceAtAlpha(toRad(36))
+    const stalled = forceAtAlpha(toRad(50))
+    expect(attached.stallSeverity).toBe(0)
+    expect(separating.stallSeverity).toBeGreaterThan(attached.stallSeverity)
+    expect(stalled.stallSeverity).toBeGreaterThan(separating.stallSeverity)
+  })
+
+  it('is symmetric across tacks and silent without enough apparent flow', () => {
+    const starboard = sailForce({ speed: 6, angleRad: boom + toRad(6) }, sheet, sail, DEFAULT_PARAMS.rhoAir, 0)
+    const port = sailForce({ speed: 6, angleRad: -(boom + toRad(6)) }, sheet, sail, DEFAULT_PARAMS.rhoAir, 0)
+    expect(starboard.luffSeverity).toBeCloseTo(port.luffSeverity, 12)
+    expect(starboard.stallSeverity).toBeCloseTo(port.stallSeverity, 12)
+
+    const calm = forceAtAlpha(0, 0)
+    expect(calm.luffSeverity).toBe(0)
+    expect(calm.stallSeverity).toBe(0)
+  })
+
+  it('keeps backed sails drag-driven, finite, and mirror-symmetric', () => {
+    const backedStarboard = sailForce(
+      { speed: 6, angleRad: boom * 0.5 },
+      sheet,
+      sail,
+      DEFAULT_PARAMS.rhoAir,
+      0,
+    )
+    const backedPort = sailForce(
+      { speed: 6, angleRad: -boom * 0.5 },
+      sheet,
+      sail,
+      DEFAULT_PARAMS.rhoAir,
+      0,
+    )
+
+    expect(backedStarboard.alpha).toBeLessThanOrEqual(0)
+    expect(backedStarboard.luffing).toBe(true)
+    expect(backedStarboard.luffSeverity).toBe(1)
+    expect(backedStarboard.attachment).toBe(0)
+    expect(Math.hypot(backedStarboard.force.x, backedStarboard.force.y)).toBeGreaterThan(0)
+    expect(backedStarboard.force.x).toBeLessThan(0)
+    expect(backedStarboard.force.x).toBeCloseTo(backedPort.force.x, 12)
+    expect(backedStarboard.force.y).toBeCloseTo(-backedPort.force.y, 12)
   })
 })
 

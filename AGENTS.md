@@ -122,3 +122,7 @@ When the build session ends: move the Linear issue to **In Review** (or **Done**
 On Claude Code, `/zmcray-build` and `/zmcray-wrap` run this exact workflow as a guided loop (flow routing, the phase sequence, Linear sync). They are conveniences layered on top of this file, not a separate process. Any other harness reads this section and runs the same workflow directly.
 
 <!-- END CANONICAL WORKFLOW -->
+
+## Project knowledge
+
+`docs/solutions/` contains documented implementation patterns and past solutions, organized by category with searchable frontmatter. `CONCEPTS.md` defines the shared domain vocabulary used in product, physics, and engineering discussions.

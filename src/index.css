@@ -175,30 +175,50 @@ body,
   text-shadow: var(--scene-shadow);
 }
 
-.hud-wind {
+/* Masthead wind fly: the true + apparent readout, anchored top-center near
+   where the mast leaves the frame so it reads like a masthead instrument
+   rather than a corner label. Ink + rim shadow only (no panel), per the HUD's
+   light-over-scene rule. */
+.hud-masthead {
   position: absolute;
-  left: clamp(20px, 3vw, 40px);
-  top: 39%;
+  top: clamp(6px, 1.2vh, 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.hud-wind-row {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
+/* Apparent wind is the secondary, felt-wind line: same ink dimmed a step so the
+   true breeze stays the primary read. */
+.hud-wind-row.is-apparent {
+  opacity: 0.8;
+}
+
 .hud-wind-arrow {
   width: 22px;
   height: 22px;
+  flex-shrink: 0;
   fill: none;
   stroke: var(--scene-ink);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
   filter: var(--scene-shadow-svg);
-  transition: transform 0.5s ease;
 }
 
 /* Wind is a water feature: labeled in italic (the cartography rule). */
 .hud-wind-label {
-  font-size: clamp(11px, 1.05vw, 13px);
+  font-size: clamp(12.5px, 1.2vw, 15px);
   letter-spacing: 0.08em;
   font-style: italic;
   color: var(--scene-ink);
@@ -358,7 +378,8 @@ body,
  * lifted shadow, 2px radius (print objects are square). Hover accents Buoy
  * Orange — the one interactive accent. */
 .hud-logbook,
-.hud-relaunch {
+.hud-relaunch,
+.onboarding-replay {
   position: absolute;
   left: clamp(20px, 3vw, 40px);
   pointer-events: auto;
@@ -387,7 +408,8 @@ body,
 }
 
 .hud-logbook:hover,
-.hud-relaunch:hover {
+.hud-relaunch:hover,
+.onboarding-replay:hover {
   border-color: var(--buoy);
   color: var(--buoy);
 }
@@ -641,6 +663,13 @@ body,
   background: var(--scene-ink);
 }
 
+/* Every interactive chart object gets a keyboard-visible bearing. */
+.hud button:focus-visible,
+.onboarding button:focus-visible {
+  outline: 2px solid var(--buoy);
+  outline-offset: 3px;
+}
+
 @media (max-width: 780px), (max-height: 680px) {
   .hud-course-card {
     display: none;
@@ -663,8 +692,31 @@ body,
 
 @media (max-width: 620px) {
   .hud-brand {
-    top: 18px;
-    left: 18px;
+    top: max(18px, env(safe-area-inset-top));
+    left: max(18px, env(safe-area-inset-left));
+  }
+
+  /* Dock the live wind instrument opposite the wordmark on narrow screens. */
+  .hud-masthead {
+    top: max(10px, env(safe-area-inset-top));
+    left: auto;
+    right: max(18px, env(safe-area-inset-right));
+    transform: none;
+    align-items: flex-end;
+  }
+
+  .hud-wind-row {
+    gap: 6px;
+  }
+
+  .hud-wind-label {
+    font-size: 11px;
+    letter-spacing: 0.045em;
+  }
+
+  .hud-wind-arrow {
+    width: 18px;
+    height: 18px;
   }
 
   .hud-wordmark {
@@ -677,7 +729,7 @@ body,
   }
 
   .hud-nav {
-    top: 62px;
+    top: max(62px, calc(env(safe-area-inset-top) + 48px));
     right: auto;
     left: 18px;
     bottom: auto;
@@ -702,5 +754,14 @@ body,
   .hud-relaunch,
   .hud-wind-toggles {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud *,
+  .onboarding * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

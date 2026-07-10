@@ -3,7 +3,7 @@ import { pointOfSail, type BoatState, type ConditionsMode } from '../sim'
 import type { SimFrame } from '../sim/integrator'
 import { createSeededSimulator } from '../render/seedSimulator'
 import { createControls } from '../render/controls'
-import { createSimSurface, HUD_INTERVAL_MS } from '../render/simSurface'
+import { createSimSurface } from '../render/simSurface'
 import { DEFAULT_WIND_LAYERS, type WindLayer, type WindVizHandles } from '../render/windViz'
 import { COURSE_ID } from '../lessons/courseMeta'
 import { classifierReducer, initialClassifier, type Mistake } from '../review/classifier'
@@ -13,6 +13,10 @@ import { CoachNudge } from '../review/CoachNudge'
 import { Onboarding } from '../onboarding/Onboarding'
 import { Hud, type HudModel } from './Hud'
 import { applyWindLayers, toggleWindLayer } from './windToggles'
+
+/** Free-sail's moving masthead/tiller instruments need a quicker visual read
+ * than the drill surface's evaluation HUD; keep this policy at its owner. */
+const FREE_SAIL_HUD_INTERVAL_MS = 50
 
 /**
  * The React component that owns the free-sail Three.js surface. The hardened
@@ -132,6 +136,8 @@ export function SimCanvas({
         headingDeg: r.headingDeg,
         twsKn: r.twsKn,
         twaDeg: r.twaDeg,
+        awsKn: r.awsKn,
+        awaDeg: r.awaDeg,
         rudder: sim.controls.rudder,
         // Main + jib are locked together (SHEETS_LOCKED); show one SAILS gauge
         // off the main sheet (the jib tracks it).
@@ -141,7 +147,7 @@ export function SimCanvas({
       })
     }
     pushHud()
-    const hudTimer = window.setInterval(pushHud, HUD_INTERVAL_MS)
+    const hudTimer = window.setInterval(pushHud, FREE_SAIL_HUD_INTERVAL_MS)
     applyConditionsModeRef.current = (mode: ConditionsMode) => {
       sim.setConditionsMode(mode)
       pushHud()
@@ -186,7 +192,7 @@ export function SimCanvas({
       classifier = initialClassifier() // reset AFTER pre-roll; throttle/session cap persists
       controls = createControls(sim)
       surface.rebuild()
-      pushHud() // refresh the instruments at once, not on the next 120ms tick
+      pushHud() // refresh the instruments at once, not on the next HUD tick
     }
     relaunchRef.current = relaunch
 

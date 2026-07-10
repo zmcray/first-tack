@@ -36,8 +36,10 @@ describe('createBoatView.update', () => {
     const frame = sim.frame()
     const view = createBoatView(createProceduralSloop())
     view.update(sim.state, frame, sim.controls, MAX_RUDDER)
-    expect(view.rig.boom.rotation.y).toBe(frame.rig.mainBoomRad)
-    expect(view.rig.jib.rotation.y).toBe(frame.rig.jibBoomRad)
+    // The authoritative pose is the rest angle; continuous flow-severity may
+    // add at most the small configured spar rattle around it.
+    expect(Math.abs(view.rig.boom.rotation.y - frame.rig.mainBoomRad)).toBeLessThan(0.031)
+    expect(Math.abs(view.rig.jib.rotation.y - frame.rig.jibBoomRad)).toBeLessThan(0.031)
   })
 
   it('swings the boom to the same side the sim says is leeward', () => {
@@ -109,8 +111,8 @@ describe('createBoatView.update', () => {
 
     expect(frame.luffing).toBe(false)
     expect(Math.abs(frame.rig.mainBoomRad)).toBeGreaterThan(0.5)
-    expect(Math.abs(view.rig.mainsail!.scale.x)).toBeCloseTo(1, 6)
-    expect(Math.abs(view.rig.jibSail!.scale.x)).toBeCloseTo(1, 6)
+    expect(Math.abs(view.rig.mainsail!.scale.x)).toBeGreaterThan(0.9)
+    expect(Math.abs(view.rig.jibSail!.scale.x)).toBeGreaterThan(0.9)
   })
 
   it('flutters the sail belly while luffing — near-flat, oscillating with sim time', () => {
@@ -135,6 +137,110 @@ describe('createBoatView.update', () => {
     // ...and it MOVES: a later sim instant lands elsewhere in the flutter cycle.
     view.update({ ...sim.state, t: sim.state.t + 0.05 }, frame, sim.controls, MAX_RUDDER)
     expect(Math.abs(fillOf() - a)).toBeGreaterThan(1e-3)
+  })
+
+  it('progressively loses cloth pressure as flow detaches before a full luff', () => {
+    const sim = createSimulator({
+      initial: { heading: Math.PI / 2 },
+      env: { windFromRad: 0, windSpeedMs: 7 },
+      controls: { rudder: 0, mainSheet: 0.65, jibSheet: 0.65 },
+    })
+    sim.stepN(60)
+    const frame = sim.frame()
+    const view = createBoatView(createProceduralSloop())
+    const mainScale = (): number => {
+      const active = view.rig.mainsail!.visible ? view.rig.mainsail! : view.rig.mainsailPort!
+      return active.scale.x
+    }
+
+    const drawing = {
+      ...frame,
+      net: { ...frame.net, main: { ...frame.net.main, attachment: 1, luffSeverity: 0, stallSeverity: 0 } },
+    }
+    view.update(sim.state, drawing, sim.controls, MAX_RUDDER)
+    const full = mainScale()
+
+    const softLuff = {
+      ...frame,
+      net: { ...frame.net, main: { ...frame.net.main, attachment: 0.25, luffSeverity: 0.65, stallSeverity: 0 } },
+    }
+    view.update(sim.state, softLuff, sim.controls, MAX_RUDDER)
+    expect(mainScale()).toBeLessThan(full * 0.7)
+    expect(mainScale()).toBeGreaterThan(0)
+  })
+
+  it('keeps cloth fill continuous across the boolean luff threshold', () => {
+    const sim = createSimulator({ initial: { heading: Math.PI / 2 } })
+    const frame = sim.frame()
+    const state = { ...sim.state, t: 0 }
+    const view = createBoatView(createProceduralSloop())
+    const mainScale = (): number => {
+      const active = view.rig.mainsail!.visible ? view.rig.mainsail! : view.rig.mainsailPort!
+      return active.scale.x
+    }
+    const flow = { ...frame.net.main, attachment: 0.1, luffSeverity: 0.9, stallSeverity: 0 }
+
+    view.update(
+      state,
+      { ...frame, net: { ...frame.net, main: { ...flow, luffing: false } } },
+      sim.controls,
+      MAX_RUDDER,
+    )
+    const justDrawing = mainScale()
+    view.update(
+      state,
+      { ...frame, net: { ...frame.net, main: { ...flow, luffing: true } } },
+      sim.controls,
+      MAX_RUDDER,
+    )
+
+    expect(mainScale()).toBeCloseTo(justDrawing, 12)
+  })
+
+  it('loosens cloth progressively from stall severity even at equal pressure', () => {
+    const sim = createSimulator({ initial: { heading: Math.PI / 2 } })
+    const frame = sim.frame()
+    const state = { ...sim.state, t: 0 }
+    const view = createBoatView(createProceduralSloop())
+    const mainScale = (): number => {
+      const active = view.rig.mainsail!.visible ? view.rig.mainsail! : view.rig.mainsailPort!
+      return active.scale.x
+    }
+    const flow = {
+      ...frame.net.main,
+      alpha: 0.6,
+      attachment: 0.4,
+      luffing: false,
+      luffSeverity: 0,
+    }
+
+    view.update(
+      state,
+      { ...frame, net: { ...frame.net, main: { ...flow, stallSeverity: 0 } } },
+      sim.controls,
+      MAX_RUDDER,
+    )
+    const attached = mainScale()
+    view.update(
+      state,
+      { ...frame, net: { ...frame.net, main: { ...flow, stallSeverity: 1 } } },
+      sim.controls,
+      MAX_RUDDER,
+    )
+
+    expect(mainScale()).toBeLessThan(attached * 0.5)
+  })
+
+  it('adds subtle deterministic heave and pitch as chop builds', () => {
+    const sim = createSimulator()
+    const view = createBoatView(createProceduralSloop())
+    const state = initialState({ t: 1.37, u: 2.4 })
+    view.update(state, sim.frame(), sim.controls, MAX_RUDDER, 0)
+    const calmHeave = Math.abs(view.rig.root.position.y)
+    const calmPitch = Math.abs(view.rig.heel.rotation.x)
+    view.update(state, sim.frame(), sim.controls, MAX_RUDDER, 1)
+    expect(Math.abs(view.rig.root.position.y)).toBeGreaterThan(calmHeave)
+    expect(Math.abs(view.rig.heel.rotation.x)).toBeGreaterThan(calmPitch)
   })
 
   it('collapses the belly head-to-wind, so a tack luffs near-flat instead of staying inflated', () => {

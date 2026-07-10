@@ -58,7 +58,7 @@ export const createLoop = (
     // One frame() for every consumer this tick: boat pose, wind cues, and HUD
     // can never disagree about the same instant (MCR-167's "one frame, one truth").
     const simFrame = sim.frame()
-    boatView.update(pose, simFrame, sim.controls, sim.params.maxRudderRad)
+    boatView.update(pose, simFrame, sim.controls, sim.params.maxRudderRad, sim.conditions.chop)
     water.update(dt, boatPos, sim.conditions.chop)
     windViz.update(dt, simFrame, sim.env, boatPos)
     cameraRig.update(dt, boatPos, yaw)

@@ -11,7 +11,7 @@ import type { Group, Object3D } from 'three'
  *
  *   root (Group)                         renderer sets world position
  *    └─ yaw (Group)                      renderer sets rotation.y (heading)
- *        └─ heel (Group)                 renderer sets rotation.z (heel/roll)
+ *        └─ heel (Group)                 renderer sets rotation.x (pitch) + rotation.z (heel/roll)
  *            ├─ hull                      (+ deck, keel)
  *            ├─ mast
  *            ├─ mastheadMount             world-space wind/camera attachment reference
@@ -27,13 +27,31 @@ import type { Group, Object3D } from 'three'
 /** The named nodes any boat model must expose somewhere under its root. */
 export const RIG_NODE_NAMES = ['hull', 'mast', 'mastheadMount', 'boom', 'jib', 'rudder'] as const
 
+export type TelltaleSail = 'main' | 'jib'
+export type TelltaleSide = 'port' | 'starboard'
+
+export interface TelltaleMetadata {
+  readonly sail: TelltaleSail
+  readonly side: TelltaleSide
+  readonly phase: number
+}
+
+export const readTelltaleMetadata = (object: Object3D): TelltaleMetadata | null => {
+  if (object.name !== 'telltale') return null
+  const sail = object.userData['sail']
+  const side = object.userData['side']
+  const phase = object.userData['phase']
+  if ((sail !== 'main' && sail !== 'jib') || (side !== 'port' && side !== 'starboard')) return null
+  return { sail, side, phase: Number(phase) || 0 }
+}
+
 /** The live handles the renderer touches each frame. */
 export interface BoatRig {
   /** Outermost group; the renderer sets its world position. */
   root: Group
   /** Child of root; renderer sets rotation.y (heading). */
   yaw: Group
-  /** Child of yaw; renderer sets rotation.z (heel/roll). */
+  /** Child of yaw; renderer sets rotation.x (sea pitch) and rotation.z (heel/roll). */
   heel: Group
   /** Attachment reference at the masthead for future wind/camera cues. */
   mastheadMount: Object3D

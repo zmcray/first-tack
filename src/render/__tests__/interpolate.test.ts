@@ -56,6 +56,7 @@ describe('blendPose', () => {
     expect(out.pos.x).toBeCloseTo(2, 12)
     expect(out.pos.y).toBeCloseTo(12, 12)
     expect(out.heel).toBeCloseTo(0.2, 12)
+    expect(out.t).toBeCloseTo(1.5, 12)
     expect(Math.abs(Math.abs(out.heading) - Math.PI)).toBeLessThan(1e-9) // short way: through 180°
   })
 
@@ -74,7 +75,6 @@ describe('blendPose', () => {
     expect(out.u).toBe(curr.u)
     expect(out.v).toBe(curr.v)
     expect(out.r).toBe(curr.r)
-    expect(out.t).toBe(curr.t)
   })
 
   it('lerp is exact at endpoints and linear between', () => {
