@@ -62,6 +62,8 @@ export const blendPose = (prev: BoatState, curr: BoatState, alpha: number, out: 
   out.v = curr.v
   out.r = curr.r
   out.helmTrim = curr.helmTrim
-  out.t = curr.t
+  // Presentation motion (waves, sail flutter) is driven by sim time, so time
+  // must interpolate too or 120 Hz displays repeat each 60 Hz physics sample.
+  out.t = lerp(prev.t, curr.t, t)
   return out
 }

@@ -9,22 +9,27 @@ import { toRad } from './vec'
  */
 export const DEFAULT_PARAMS: SimParams = {
   massKg: 1400,
-  yawInertia: 2500,
+  yawInertia: 3800,
   rhoAir: 1.225,
   rhoWater: 1025,
   main: { areaM2: 14, boomMinRad: toRad(6), boomMaxRad: toRad(85) },
   jib: { areaM2: 10, boomMinRad: toRad(8), boomMaxRad: toRad(70) },
   keelAreaM2: 1.6,
+  // Split lateral resistance fore/aft so yaw creates opposite local leeway at
+  // the two stations. Their forces naturally oppose rotation and grow with
+  // water speed; at r=0 the split sums to the original keel force exactly.
+  lateralResistanceForeLeverM: 0.9,
+  lateralResistanceAftLeverM: -0.9,
+  lateralResistanceForeFraction: 0.5,
   ceHeightM: 4.0,
   gmMeters: 1.2,
   hullDragLinear: 30,
   hullDragQuad: 45,
   swayDragLinear: 300,
   swayDragQuad: 800,
-  // Physical rudder (foil in the local flow). Area trimmed below the real
-  // ~0.5 m^2 because the model has no added yaw inertia; with the damping
-  // below it turns ~90deg in 3-4 s at hull speed, like the real boat.
-  rudderAreaM2: 0.28,
+  // Physical rudder (foil in local flow), paired with a more credible yaw
+  // inertia and the speed-dependent fore/aft lateral-resistance stations.
+  rudderAreaM2: 0.4,
   rudderLeverM: 3.0,
   maxRudderRad: toRad(35),
   // Sail lead: main CE aft of the keel rounds up, jib forward bears away.
@@ -41,19 +46,14 @@ export const DEFAULT_PARAMS: SimParams = {
   // visibly swings the bow first; short enough that a hands-off boat settles
   // onto a straight line within a few seconds.
   helmTrimTauS: 3,
-  // Strong enough that the residual sail-lead feedback (heading drift ->
-  // passive moment change -> helmTrim lag) cannot sustain a slow turn; only
-  // active near-centered rudder, so steering feel is untouched.
-  helmHoldYawDamp: 8000,
-  // Hull yaw damping sets the turn tempo (the rudder blade's own flow feedback
-  // scales with blade area, so area barely changes steady turn rate). Raised
-  // from 800/2500 after play-testing read the boat as twitchy: full helm now
-  // takes ~3.3 s through 90 deg at speed and a committed tack ~6 s — keelboat
-  // stately, still through the eye of the wind, and (the binding constraint)
-  // fast enough that the tack drill's stall detector doesn't trip on a clean
-  // keyboard tack. 3200/16000 read even better but stalled the drill.
-  yawDampLinear: 2600,
-  yawDampQuad: 12000,
+  // Small residual course-hold assist; most yaw damping now emerges from the
+  // separated lateral-resistance stations and the physical rudder.
+  helmHoldYawDamp: 1600,
+  helmHoldRudderScale: 0.2,
+  // Residual viscous/form damping. Kept below the old magic coefficients now
+  // that the fore/aft stations supply speed-dependent physical yaw damping.
+  yawDampLinear: 1800,
+  yawDampQuad: 9000,
   heelMaxRad: toRad(35),
   heelTauS: 1.5,
   // Full heel up to a beam reach; faded to zero by a deep broad reach, so

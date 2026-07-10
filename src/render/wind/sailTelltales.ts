@@ -1,47 +1,79 @@
 import type { Object3D } from 'three'
-import { toRad } from '../../sim'
+import { clamp, toRad, type SailForceResult } from '../../sim'
 import { RENDER_PARAMS } from '../renderParams'
-import type { BoatRig } from '../boat/rigContract'
+import {
+  readTelltaleMetadata,
+  type BoatRig,
+  type TelltaleSail,
+  type TelltaleSide,
+} from '../boat/rigContract'
 import type { WindCue } from '../windViz'
+import { frameLerpFactor } from '../smoothing'
+
+interface TelltaleEntry {
+  readonly object: Object3D
+  readonly sail: TelltaleSail
+  readonly side: TelltaleSide
+  readonly phase: number
+  lift: number
+}
 
 /**
- * Sim-driven sail telltales. The procedural sloop places small coral streamers
- * (named 'telltale') on the main and jib; this cue animates the ones it finds
- * from the live frame rather than adding a parallel set.
- *
- * The streamers are children of the boom / jib, which boatView already swings to
- * the trimmed (apparent-wind-derived) angle, so they STREAM AFT along the sail
- * for free. Adding a bow-relative yaw on top would double-count that swing (the
- * boom rotation plus the apparent angle), aiming the streamer across the sail
- * rather than along the airflow. So this cue applies only the dynamic teaching
- * signal: the telltale breaks and lifts (rotation.x kicks the tip up) the instant
- * frame.luffing is true ... the cue the sailor reads as "ease or bear off."
- *
- * The streamers belong to the boat rig (created in proceduralSloop, freed by the
- * scene's dispose sweep); this cue owns no GPU resources, it only drives their
- * rotation. Reads only frame state, never recomputes wind.
+ * Diagnostic sail telltales driven by the authoritative per-sail flow state.
+ * Under-trim disturbs the windward yarn; high-alpha separation disturbs the
+ * leeward yarn; a deep luff eventually shakes both. The apparent-wind sign
+ * chooses the physical windward face, so the lesson swaps correctly on a tack.
+ * Each yarn keeps its own smoothed lift and phase — no binary all-sail snap.
  */
 export const createSailTelltalesCue = (rig: BoatRig): WindCue => {
-  const luffLiftRad = toRad(RENDER_PARAMS.windViz.telltale.luffLiftDeg)
+  const params = RENDER_PARAMS.windViz.telltale
+  const maxLiftRad = toRad(params.luffLiftDeg)
+  const tumbleRad = toRad(params.tumbleDeg)
+  const flyingRippleRad = toRad(params.flyingRippleDeg)
+  const responseAt60Hz = 1 - Math.exp(-params.responsePerSec / 60)
+  const telltales: TelltaleEntry[] = []
+  let elapsed = 0
 
-  const telltales: Object3D[] = []
-  rig.root.traverse((o) => {
-    if (o.name === 'telltale') telltales.push(o)
+  rig.root.traverse((object) => {
+    const metadata = readTelltaleMetadata(object)
+    if (metadata) telltales.push({ object, ...metadata, lift: 0 })
   })
+
+  const severityFor = (
+    result: SailForceResult,
+    side: TelltaleSide,
+    windward: TelltaleSide,
+  ): number => {
+    const deepLuff = clamp((result.luffSeverity - 0.62) / 0.38, 0, 1)
+    return side === windward
+      ? Math.max(result.luffSeverity, deepLuff * 0.85)
+      : Math.max(result.stallSeverity, deepLuff * 0.82)
+  }
 
   return {
     layer: 'telltales',
     setVisible(on) {
-      for (const t of telltales) t.visible = on
+      for (const entry of telltales) entry.object.visible = on
     },
-    update(_dt, frame) {
-      // Flying: lie aft along the sail (rotation.x 0). Luffing: break upward.
-      const liftX = frame.luffing ? -luffLiftRad : 0
-      for (const t of telltales) t.rotation.x = liftX
+    update(dt, frame) {
+      const safeDt = Number.isFinite(dt) ? clamp(dt, 0, 0.1) : 0
+      elapsed += safeDt
+      const response = frameLerpFactor(responseAt60Hz, safeDt)
+      const windward: TelltaleSide = frame.apparent.angleRad >= 0 ? 'starboard' : 'port'
+
+      for (const entry of telltales) {
+        const result = entry.sail === 'main' ? frame.net.main : frame.net.jib
+        const severity = severityFor(result, entry.side, windward)
+        const tumble = 0.72 + 0.28 * Math.sin(elapsed * params.tumbleHz * Math.PI * 2 + entry.phase)
+        const targetLift = severity * (maxLiftRad - tumbleRad + tumbleRad * tumble)
+        entry.lift += (targetLift - entry.lift) * response
+
+        const flyingRipple = (1 - severity) * flyingRippleRad * Math.sin(elapsed * 4.7 + entry.phase)
+        entry.object.rotation.x = -(entry.lift + flyingRipple)
+        entry.object.rotation.z = severity * toRad(7) * Math.sin(elapsed * 9.1 + entry.phase * 1.9)
+      }
     },
     dispose() {
-      // Telltale meshes are owned by the boat rig and freed by scene.ts's
-      // traverse sweep; this cue only animates them. Just drop our references.
       telltales.length = 0
     },
   }

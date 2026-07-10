@@ -20,6 +20,10 @@ export interface HudModel {
   readonly twsKn: number
   /** True wind angle, signed degrees from the bow (+ = from starboard). */
   readonly twaDeg: number
+  /** Apparent (felt) wind speed, knots. */
+  readonly awsKn: number
+  /** Apparent wind angle, signed degrees from the bow (+ = from starboard). */
+  readonly awaDeg: number
   /** Rudder position, -1 (full port helm) .. +1 (full starboard helm). */
   readonly rudder: number
   /** Sheet ease, 0 (sheeted hard) .. 100 (fully eased). Main + jib move as one
@@ -53,6 +57,27 @@ const heading3 = (deg: number): string =>
   Math.round(((deg % 360) + 360) % 360)
     .toString()
     .padStart(3, '0')
+
+const WindRow = ({
+  kind,
+  angleDeg,
+  speedKn,
+  label,
+}: {
+  kind: 'true' | 'apparent'
+  angleDeg: number
+  speedKn: number
+  label: string
+}) => (
+  <div className={`hud-wind-row is-${kind}`}>
+    <svg className="hud-wind-arrow" viewBox="0 0 24 24" style={{ transform: `rotate(${angleDeg}deg)` }} aria-hidden>
+      <path d="M12 3 V19 M12 19 L7.5 13.5 M12 19 L16.5 13.5" />
+    </svg>
+    <span className="hud-wind-label">
+      {label} · <span className="hud-wind-speed">{Math.round(speedKn)}</span> kn
+    </span>
+  </div>
+)
 
 export function Hud({
   model,
@@ -154,13 +179,11 @@ export function Hud({
         </button>
       </div>
 
-      <div className="hud-wind">
-        <svg className="hud-wind-arrow" viewBox="0 0 24 24" style={{ transform: `rotate(${model.twaDeg}deg)` }}>
-          <path d="M12 3 V19 M12 19 L7.5 13.5 M12 19 L16.5 13.5" />
-        </svg>
-        <span className="hud-wind-label">
-          true wind · <span className="hud-wind-speed">{Math.round(model.twsKn)}</span> kn
-        </span>
+      <div className="hud-masthead" aria-label="Masthead wind">
+        <WindRow kind="true" angleDeg={model.twaDeg} speedKn={model.twsKn} label="true wind" />
+        {windLayers.apparent && (
+          <WindRow kind="apparent" angleDeg={model.awaDeg} speedKn={model.awsKn} label="apparent wind" />
+        )}
       </div>
 
       <div className="hud-readouts">

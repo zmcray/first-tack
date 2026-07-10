@@ -63,6 +63,12 @@ export interface SimParams {
   readonly main: SailParams
   readonly jib: SailParams
   readonly keelAreaM2: number
+  /** Forward lateral-resistance station from the CG (+forward, m). */
+  readonly lateralResistanceForeLeverM: number
+  /** Aft lateral-resistance station from the CG (-aft, m). */
+  readonly lateralResistanceAftLeverM: number
+  /** Fraction of keelAreaM2 assigned to the forward station (0..1). */
+  readonly lateralResistanceForeFraction: number
   /** Height of the rig's center of effort above the waterline, for heel torque. */
   readonly ceHeightM: number
   /** Metacentric height proxy for righting moment. */
@@ -92,6 +98,8 @@ export interface SimParams {
    * undamped yaw momentum that carries a tack through the eye.
    */
   readonly helmHoldYawDamp: number
+  /** Rudder command scale where the smooth course-hold assist is half strength. */
+  readonly helmHoldRudderScale: number
   readonly yawDampLinear: number
   readonly yawDampQuad: number
   readonly heelMaxRad: number
@@ -117,6 +125,12 @@ export interface SailForceResult {
    * band. The authoritative whole-boat flag (with wind gate) is SimFrame.luffing.
    */
   readonly luffing: boolean
+  /** 0..1 leading-edge under-trim/luff severity. Continuous across the soft
+   * camber-attachment band so cloth and telltales can react before total luff. */
+  readonly luffSeverity: number
+  /** 0..1 high-alpha separation severity. Drives the leeward telltale and
+   * depowers the rendered cloth progressively beyond aerodynamic stall. */
+  readonly stallSeverity: number
   /**
    * Attached-flow fraction (0..1): 1 below stall, fading to 0 through the
    * stall blend, 0 when luffing/backed. Weights the sail's lead yaw moment —

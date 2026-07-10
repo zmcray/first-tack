@@ -193,19 +193,13 @@ export const RENDER_PARAMS = {
   },
 
   /** Boat controls (MCR-170). Input *feel* rates only ... the physical rudder
-   *  limit stays sim.params.maxRudderRad; these shape how fast control space
-   *  (rudder -1..1, sheets 0..1) moves under the keys. Framerate-independent:
-   *  every rate is per-second, applied as rate * dt. Tune for feel here. */
+   *  limit stays sim.params.maxRudderRad; these shape how control space
+   *  (rudder -1..1, sheets 0..1) moves under the keys. Tune for feel here. */
   controls: {
-    /** Rudder slews toward full helm while a steer key is held (units/sec; a
-     *  full center->hardover takes ~1/this seconds). */
-    rudderSlewPerSec: 2.5,
-    /** Rudder eases back toward center when no steer key is held (units/sec).
-     *  Slightly slower than the slew so letting go feels like a hand relaxing,
-     *  not a snap. The player still counters weather helm by steering. */
-    /** Slowed from 1.8: with the physical rudder, a fast auto-center fought
-     *  fine course-keeping — every released key snapped the helm and the bow. */
-    rudderAutoCenterPerSec: 1.1,
+    /** Natural frequency of the exact critically damped tiller response. A
+     *  center-to-hard-over press now loads progressively and releases without
+     *  reversing rudder velocity in one rendered frame. */
+    rudderResponsePerSec: 6,
     /** Mainsheet / jib trim rate while a trim key is held (units/sec; a full
      *  ease<->hard sweep takes ~1/this seconds). Sheets do NOT auto-center. */
     sheetTrimPerSec: 0.6,
@@ -248,10 +242,15 @@ export const RENDER_PARAMS = {
       apparentColor: 0xea7a86, // coral ... the apparent wind (ties to telltales)
     },
     telltale: {
-      /** Kick-up angle (deg) the streamer lifts to when the sail is luffing. The
-       *  streamers ride the boom/jib, so they already stream aft along the trimmed
-       *  sail; this is the only sim-driven motion the cue adds. */
+      /** Maximum diagnostic kick-up under a fully broken boundary layer. */
       luffLiftDeg: 42,
+      /** Small living motion while both sides stream cleanly. */
+      flyingRippleDeg: 1.6,
+      /** Irregular lift modulation when a yarn is disturbed. */
+      tumbleDeg: 11,
+      tumbleHz: 3.8,
+      /** First-order visual response; avoids a binary one-frame snap. */
+      responsePerSec: 11,
     },
     wedge: {
       /** Radius (m) of the no-go sector fanning upwind from the boat. */

@@ -10,9 +10,9 @@ import { RENDER_PARAMS } from './renderParams'
  * ("one frame, one truth").
  *
  * Layers, landed across MCR-170's units:
- *   - the key→action binding map + rate types          (U1, here)
- *   - the pure applyControlInput(current, pressed, dt)  (U2)
- *   - the createControls(sim) stateful handle           (U3)
+ *   - the key→action binding map + rate types              (U1, here)
+ *   - the pure stepControlInput(state, pressed, dt)         (U2)
+ *   - the createControls(sim) production handle adapter    (U3)
  */
 
 /** The control actions a key can drive. */
@@ -43,12 +43,49 @@ export const KEY_BINDINGS: Readonly<Record<string, ControlAction>> = {
 
 /** Per-second input-feel rates (mirrors RENDER_PARAMS.controls). */
 export interface ControlRates {
-  /** Rudder slew toward full helm while a steer key is held (units/sec). */
-  readonly rudderSlewPerSec: number
-  /** Rudder ease back toward center with no steer key held (units/sec). */
-  readonly rudderAutoCenterPerSec: number
+  /** Natural frequency of the stateful, critically damped rudder response. */
+  readonly rudderResponsePerSec: number
   /** Mainsheet / jib trim rate while a trim key is held (units/sec). */
   readonly sheetTrimPerSec: number
+}
+
+/** Position + velocity of the player's tiller/rudder motion in control space. */
+interface RudderMotionState {
+  readonly position: number
+  readonly velocity: number
+}
+
+/**
+ * Exact critically damped response toward a rudder target. Because this is the
+ * closed-form solution (rather than an Euler spring), splitting a time interval
+ * into 30 Hz or 60 Hz updates produces the same result. Position and velocity
+ * are both continuous through press, release, and reversal.
+ */
+const stepRudderMotion = (
+  state: RudderMotionState,
+  target: number,
+  dt: number,
+  responsePerSec: number,
+): RudderMotionState => {
+  if (!Number.isFinite(dt) || dt <= 0) return state
+  const goal = clamp(target, -1, 1)
+  const omega = Math.max(0.001, responsePerSec)
+  const position = clamp(state.position, -1, 1)
+  const velocity = Number.isFinite(state.velocity) ? state.velocity : 0
+  const offset = position - goal
+  const c = velocity + omega * offset
+  const decay = Math.exp(-omega * dt)
+  let nextPosition = goal + (offset + c * dt) * decay
+  let nextVelocity = (velocity - omega * c * dt) * decay
+
+  nextPosition = clamp(nextPosition, -1, 1)
+  if ((nextPosition === 1 && nextVelocity > 0) || (nextPosition === -1 && nextVelocity < 0)) {
+    nextVelocity = 0
+  }
+  if (Math.abs(nextPosition - goal) < 1e-4 && Math.abs(nextVelocity) < 1e-3) {
+    return { position: goal, velocity: 0 }
+  }
+  return { position: nextPosition, velocity: nextVelocity }
 }
 
 /**
@@ -75,20 +112,12 @@ export const isActionHeld = (pressed: ReadonlySet<string>, action: ControlAction
   return false
 }
 
-/** Ease a value toward 0 by `step`, never crossing — snaps to exactly +0 once
- *  within a step (so an auto-centering rudder settles dead-center, no jitter). */
-const easeToZero = (value: number, step: number): number => {
-  if (value > 0) return Math.max(0, value - step)
-  if (value < 0) return Math.min(0, value + step)
-  return 0
-}
-
 /**
  * Sheets-locked mode: for now the main and jib trim as ONE sheet — any trim key
  * (W/S or E/Q) moves both sails together. This halves the control surface while
  * a new sailor learns helm + power; independent main/jib trim is reintroduced
  * later, alongside sail-only maneuvering. Flip this to false — or lift it to a
- * per-session toggle — to restore independent sheets; applyControlInput already
+ * per-session toggle — to restore independent sheets; stepControlInput already
  * branches on it. The two sheets seed equal (0.5), so locking never snaps.
  */
 export const SHEETS_LOCKED = true
@@ -99,58 +128,88 @@ const trimToward = (value: number, inHeld: boolean, easeHeld: boolean, step: num
   return clamp(value + (inHeld ? 1 : -1) * step, 0, 1)
 }
 
-/**
- * Pure control-update step: given the current controls, the pressed key codes,
- * the frame dt, and the feel rates, return the next controls. No DOM, no sim,
- * no mutation of the input — the unit-tested heart of the control feel.
- *
- * Rudder: slews toward +1 (starboard) / -1 (port) while exactly one steer key
- * is held; otherwise (neither, or both — which cancel) eases back toward center.
- * Sheets: trim in/out only while their key is held; they do NOT auto-center.
- * When SHEETS_LOCKED, either sail's key drives both sheets off one shared value
- * so they stay in lockstep; an idle frame leaves them untouched (no snap).
- * Everything is rate * dt (framerate-independent) and clamped to its range.
- */
-export const applyControlInput = (
+/** Update sheets only, preserving object identity when no trim value changes. */
+const applySheetInput = (
   current: Controls,
   pressed: ReadonlySet<string>,
   dt: number,
   rates: ControlRates,
 ): Controls => {
-  const portHeld = isActionHeld(pressed, 'rudder-port')
-  const starboardHeld = isActionHeld(pressed, 'rudder-starboard')
-  let rudder: number
-  if (starboardHeld === portHeld) {
-    // neither, or both (cancel): no net steering input → ease to center
-    rudder = easeToZero(current.rudder, rates.rudderAutoCenterPerSec * dt)
-  } else {
-    const dir = starboardHeld ? 1 : -1
-    rudder = clamp(current.rudder + dir * rates.rudderSlewPerSec * dt, -1, 1)
-  }
-
   const step = rates.sheetTrimPerSec * dt
-
   if (SHEETS_LOCKED) {
-    // Either sail's in/ease key trims the pair together. Only force them equal
-    // while actually trimming — an idle (or dt=0) frame returns them as-is, so a
-    // no-input frame never snaps a stray offset.
     const inHeld = isActionHeld(pressed, 'main-in') || isActionHeld(pressed, 'jib-in')
     const easeHeld = isActionHeld(pressed, 'main-ease') || isActionHeld(pressed, 'jib-ease')
-    if (inHeld === easeHeld) return { rudder, mainSheet: current.mainSheet, jibSheet: current.jibSheet }
+    if (inHeld === easeHeld) return current
     const sheet = clamp(current.mainSheet + (inHeld ? 1 : -1) * step, 0, 1)
-    return { rudder, mainSheet: sheet, jibSheet: sheet }
+    if (sheet === current.mainSheet && sheet === current.jibSheet) return current
+    return { rudder: current.rudder, mainSheet: sheet, jibSheet: sheet }
   }
 
-  return {
-    rudder,
-    mainSheet: trimToward(current.mainSheet, isActionHeld(pressed, 'main-in'), isActionHeld(pressed, 'main-ease'), step),
-    jibSheet: trimToward(current.jibSheet, isActionHeld(pressed, 'jib-in'), isActionHeld(pressed, 'jib-ease'), step),
-  }
+  const mainSheet = trimToward(
+    current.mainSheet,
+    isActionHeld(pressed, 'main-in'),
+    isActionHeld(pressed, 'main-ease'),
+    step,
+  )
+  const jibSheet = trimToward(
+    current.jibSheet,
+    isActionHeld(pressed, 'jib-in'),
+    isActionHeld(pressed, 'jib-ease'),
+    step,
+  )
+  return mainSheet === current.mainSheet && jibSheet === current.jibSheet
+    ? current
+    : { rudder: current.rudder, mainSheet, jibSheet }
+}
+
+const rudderTargetFor = (pressed: ReadonlySet<string>): number => {
+  const portHeld = isActionHeld(pressed, 'rudder-port')
+  const starboardHeld = isActionHeld(pressed, 'rudder-starboard')
+  if (portHeld === starboardHeld) return 0
+  return starboardHeld ? 1 : -1
+}
+
+/**
+ * Canonical pure control step used by both production and tests. Position and
+ * velocity travel together so press, release, and reversal use the same exact
+ * critically damped path everywhere; sheets remain part of the same state
+ * transition. No DOM, no sim, and no input mutation.
+ *
+ * Rudder: responds toward +1 (starboard) / -1 (port) while exactly one steer key
+ * is held; otherwise (neither, or both — which cancel) responds toward center.
+ * Sheets: trim in/out only while their key is held; they do NOT auto-center.
+ * When SHEETS_LOCKED, either sail's key drives both sheets off one shared value
+ * so they stay in lockstep; an idle frame leaves them untouched (no snap).
+ * Sheet motion uses rate * dt; rudder motion uses the exact closed-form step.
+ * Both are frame-rate independent and clamped to their ranges.
+ */
+export interface ControlInputState {
+  readonly controls: Controls
+  readonly rudderVelocity: number
+}
+
+export const stepControlInput = (
+  state: ControlInputState,
+  pressed: ReadonlySet<string>,
+  dt: number,
+  rates: ControlRates,
+): ControlInputState => {
+  if (!Number.isFinite(dt) || dt <= 0) return state
+  const motion = stepRudderMotion(
+    { position: state.controls.rudder, velocity: state.rudderVelocity },
+    rudderTargetFor(pressed),
+    dt,
+    rates.rudderResponsePerSec,
+  )
+  const sheets = applySheetInput(state.controls, pressed, dt, rates)
+  const controls = motion.position === sheets.rudder ? sheets : { ...sheets, rudder: motion.position }
+  if (controls === state.controls && motion.velocity === state.rudderVelocity) return state
+  return { controls, rudderVelocity: motion.velocity }
 }
 
 /**
  * The stateful controls handle. Holds the set of currently-pressed (bound) keys
- * and, each frame, folds them into the sim via the pure step above. Created ONCE
+ * and, each frame, folds them into the sim via the canonical pure step above. Created ONCE
  * per session (like the sim) so it survives a context-restore rebuild; the DOM
  * layer calls press/release/clear, the render loop calls update(dt).
  *
@@ -175,6 +234,7 @@ export interface ControlsOptions {
 export const createControls = (sim: Simulator, options?: ControlsOptions): ControlsHandle => {
   const pressed = new Set<string>() // allocated once; only bound codes ever enter it
   const rates = RENDER_PARAMS.controls
+  let rudderVelocity = 0
 
   return {
     press(code) {
@@ -188,11 +248,16 @@ export const createControls = (sim: Simulator, options?: ControlsOptions): Contr
       pressed.clear()
     },
     update(dt) {
-      // Share sim.tick's dt contract: never fold a non-finite or non-positive dt
-      // into the controls. A NaN dt would write NaN into sim.controls and, since
-      // we read it back each frame, poison the rudder permanently.
-      if (!Number.isFinite(dt) || dt <= 0) return
-      sim.setControls(applyControlInput(sim.controls, pressed, dt, rates))
+      const current = sim.controls
+      const next = stepControlInput(
+        { controls: current, rudderVelocity },
+        pressed,
+        dt,
+        rates,
+      )
+      rudderVelocity = next.rudderVelocity
+      if (next.controls === current) return
+      sim.setControls(next.controls)
     },
   }
 }

@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three'
 import { RENDER_PARAMS } from './renderParams'
+import { frameLerpFactor } from './smoothing'
 
 /**
  * Damped chase camera with a manual-orbit override that eases back to chase
@@ -128,6 +129,10 @@ export class CameraRig {
   private lastOrbitMs: number
   /** True between beginOrbit() and endOrbit(). */
   private dragging: boolean
+  /** An orbit pose has been used and still needs to ease back to chase. */
+  private returningToChase: boolean
+  /** Remaining return error, independent of a moving chase target. */
+  private returnError: number
   /** Orbit spherical state around the boat. */
   private azimuth: number
   private elevation: number
@@ -142,6 +147,8 @@ export class CameraRig {
     this.elapsedMs = 0
     this.lastOrbitMs = Number.NEGATIVE_INFINITY
     this.dragging = false
+    this.returningToChase = false
+    this.returnError = 0
 
     const chase = chaseCameraTarget(initialBoatPos, initialYaw, this.params)
     this.current = {
@@ -205,6 +212,7 @@ export class CameraRig {
    * posLerp and swings the lookAt (heading) with headingLerp.
    */
   update(dtSeconds: number, boatPos: Vector3, yaw: number): void {
+    if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return
     this.elapsedMs += dtSeconds * 1000
 
     // Chase pose into reused scratch (no per-frame allocation).
@@ -217,14 +225,28 @@ export class CameraRig {
       orbitToPosition(boatPos, this.azimuth, this.elevation, this.distance, this.orbitPos)
       this.current.position.copy(this.orbitPos)
       this.current.lookAt.copy(this.chaseLook)
+      this.returningToChase = true
+      this.returnError = 1
       return
     }
 
-    // Ease-back: lerp the position toward the chase pose, and once we are
-    // essentially home, keep tracking it with the gentle chase smoothing.
-    const reChasing = this.current.position.distanceTo(this.chasePos) < 1e-3
-    const posRate = reChasing ? this.params.posLerp : this.params.orbitReturnLerp
-    this.current.position.lerp(this.chasePos, posRate)
-    this.current.lookAt.lerp(this.chaseLook, this.params.headingLerp)
+    // Ease back only after a real orbit. Normal boat motion must stay on the
+    // quicker chase rate; inferring state from distance made every moving boat
+    // look like a camera returning from orbit. Convert the 60 Hz-tuned fractions
+    // to dt-aware factors so turns frame identically on 30/60/120 Hz displays.
+    const posRate = this.returningToChase ? this.params.orbitReturnLerp : this.params.posLerp
+    const positionFactor = frameLerpFactor(posRate, dtSeconds)
+    this.current.position.lerp(this.chasePos, positionFactor)
+    this.current.lookAt.lerp(this.chaseLook, frameLerpFactor(this.params.headingLerp, dtSeconds))
+    if (this.returningToChase) {
+      // A world-space distance can never converge to zero while the boat and
+      // chase target are moving. Track the decay of the original orbit error
+      // instead, so the normal chase rate reliably resumes underway.
+      this.returnError *= 1 - positionFactor
+      if (this.returnError < 1e-3) {
+        this.returningToChase = false
+        this.returnError = 0
+      }
+    }
   }
 }

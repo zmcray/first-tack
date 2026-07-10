@@ -5,9 +5,7 @@ import { headingToThreeYaw, simPositionToThree } from './frameAdapter'
 import { createLoop, type RenderLoop } from './loop'
 import { createScene, type SceneHandles } from './scene'
 
-/** HUD refresh cadence (ms). Decoupled from the 60fps render loop ... the
- *  instruments only need to read smoothly, not every frame, and a lighter
- *  React cadence keeps re-renders off the rAF path. */
+/** Default instrument/evaluation cadence for shared simulation surfaces. */
 export const HUD_INTERVAL_MS = 120
 
 /** Drag sensitivity: radians of orbit per pixel of pointer movement. */

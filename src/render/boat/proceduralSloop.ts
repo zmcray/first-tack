@@ -18,7 +18,7 @@ import {
   Vector3,
 } from 'three'
 import { RENDER_PARAMS } from '../renderParams'
-import type { BoatRig } from './rigContract'
+import type { BoatRig, TelltaleMetadata, TelltaleSail, TelltaleSide } from './rigContract'
 
 /**
  * A warm, believable small keelboat (~J/24 scale) built entirely from Three.js
@@ -105,23 +105,38 @@ const sparGrey = (): MeshStandardMaterial =>
     envMapIntensity: B.sparEnvIntensity,
   })
 
-/**
- * A small coral telltale streamer, set just proud of a sail's windward face so
- * it reads from the chase camera. Unlit (MeshBasic) so it pops as a wind cue,
- * the way the mockup's pink sail telltales do. Long axis runs aft (+Z) so it
- * streams with the airflow.
- */
-const telltale = (x: number, y: number, z: number): Mesh => {
-  const m = new Mesh(
-    new BoxGeometry(0.03, 0.05, 0.42),
-    new MeshBasicMaterial({ color: new Color(P.telltale), side: DoubleSide }),
-  )
-  m.position.set(x, y, z)
+/** A physical-side telltale. Paired yarns let the wind cue distinguish the
+ * windward boundary layer from leeward separation on either tack. */
+const telltale = (
+  geometry: BoxGeometry,
+  material: MeshBasicMaterial,
+  sail: TelltaleSail,
+  side: TelltaleSide,
+  y: number,
+  z: number,
+  phase: number,
+): Mesh => {
+  const m = new Mesh(geometry, material)
+  m.position.set(side === 'port' ? -0.11 : 0.11, y, z)
   // Named so the wind layer (MCR-169) can find and animate these from the sim
   // frame; they stay children of the boom/jib so they ride the sail.
   m.name = 'telltale'
+  const metadata: TelltaleMetadata = { sail, side, phase }
+  Object.assign(m.userData, metadata)
   return m
 }
+
+const telltalePair = (
+  geometry: BoxGeometry,
+  materials: { readonly port: MeshBasicMaterial; readonly starboard: MeshBasicMaterial },
+  sail: TelltaleSail,
+  y: number,
+  z: number,
+  phase: number,
+): [Mesh, Mesh] => [
+  telltale(geometry, materials.port, sail, 'port', y, z, phase),
+  telltale(geometry, materials.starboard, sail, 'starboard', y, z, phase + 1.7),
+]
 
 /** Smoked cabin glazing ... low roughness so it catches a bright sky glint. */
 const glass = (): MeshStandardMaterial =>
@@ -455,6 +470,11 @@ export const createProceduralSloop = (): BoatRig => {
   const heel = new Group()
   root.add(yaw)
   yaw.add(heel)
+  const telltaleGeometry = new BoxGeometry(0.03, 0.05, 0.42)
+  const telltaleMaterials = {
+    port: new MeshBasicMaterial({ color: new Color(P.portRed), side: DoubleSide }),
+    starboard: new MeshBasicMaterial({ color: new Color(P.starboardGreen), side: DoubleSide }),
+  }
 
   // --- Hull: white topsides + boot stripe + dark bottom, sharing one named group. ---
   const hull = new Group()
@@ -671,8 +691,12 @@ export const createProceduralSloop = (): BoatRig => {
   mainsailPort.name = 'mainsailPort'
   mainsailPort.visible = false
   boom.add(mainsailPort)
-  // Telltales up the main's luff (windward face, toward the chase camera).
-  boom.add(telltale(-0.1, 2.4, 0.55), telltale(-0.1, 4.3, 0.55), telltale(-0.1, 6.1, 0.55))
+  // Paired yarns up the main's luff, one on each physical face.
+  boom.add(
+    ...telltalePair(telltaleGeometry, telltaleMaterials, 'main', 2.4, 0.55, 0.3),
+    ...telltalePair(telltaleGeometry, telltaleMaterials, 'main', 4.3, 0.55, 1.4),
+    ...telltalePair(telltaleGeometry, telltaleMaterials, 'main', 6.1, 0.55, 2.7),
+  )
   heel.add(boom)
 
   // --- Jib: a pivot near the bow; child foresail from the forestay back/up. ---
@@ -692,8 +716,11 @@ export const createProceduralSloop = (): BoatRig => {
   jibSailPort.name = 'jibSailPort'
   jibSailPort.visible = false
   jib.add(jibSailPort)
-  // Telltales up the genoa's luff.
-  jib.add(telltale(-0.1, 2.2, 0.5), telltale(-0.1, 3.9, 0.5))
+  // Paired yarns up the genoa's luff.
+  jib.add(
+    ...telltalePair(telltaleGeometry, telltaleMaterials, 'jib', 2.2, 0.5, 0.8),
+    ...telltalePair(telltaleGeometry, telltaleMaterials, 'jib', 3.9, 0.5, 2.1),
+  )
   heel.add(jib)
 
   // --- Rudder: a pivot at the stern, at/below the waterline; blade hangs down,

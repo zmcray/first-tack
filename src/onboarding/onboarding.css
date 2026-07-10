@@ -229,31 +229,20 @@
   border-color: var(--sailcloth);
 }
 
-/* Persistent "How to sail" control once the tour is dismissed. Top-center,
-   clear of the brand (top-left) and the lessons/drills entries (top-right). */
+/* Persistent "How to sail" control once the tour is dismissed. Bottom-left,
+   stacked just above Relaunch and Logbook so the three site controls read as
+   one cluster (top-center is freed for the masthead wind readout). Styled to
+   match those two buttons exactly. */
 .onboarding-replay {
-  position: absolute;
   z-index: 20;
-  top: clamp(20px, 3vh, 34px);
-  left: 50%;
-  transform: translateX(-50%);
-  pointer-events: auto;
-  cursor: pointer;
-  font-family: 'B612', sans-serif;
-  font-size: 10.5px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--scene-ink);
-  text-shadow: var(--scene-shadow);
-  background: transparent;
-  border: var(--scene-border);
-  box-shadow: var(--scene-ring);
-  border-radius: 2px;
-  padding: 8px 18px;
-  transition: border-color 0.2s ease, color 0.2s ease;
+  bottom: calc(clamp(18px, 3vh, 30px) + 92px);
 }
 
-.onboarding-replay:hover {
-  border-color: var(--buoy);
-  color: var(--buoy);
+/* On narrow screens Relaunch + Logbook hide (see index.css), so "How to sail"
+   drops into the freed bottom-left slot instead of floating above nothing. The
+   controls gauges are centered here, so the corner stays clear. */
+@media (max-width: 620px) {
+  .onboarding-replay {
+    bottom: clamp(18px, 3vh, 30px);
+  }
 }

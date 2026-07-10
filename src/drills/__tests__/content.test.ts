@@ -4,8 +4,7 @@ import { emittableGaps, validateDrills } from '../validate'
 import { createSimulator } from '../../sim'
 import type { BoatState, SimEventType } from '../../sim'
 import { FIXED_DT, type SimFrame } from '../../sim/integrator'
-import { applyControlInput } from '../../render/controls'
-import { RENDER_PARAMS } from '../../render/renderParams'
+import { createControls } from '../../render/controls'
 import { drillEvalReducer, drillSampleFromStep, initialDrillEval, type DrillEvalState } from '../evaluator'
 import type { DrillRef } from '../../lessons/schema'
 import type { Drill } from '../schema'
@@ -29,10 +28,16 @@ function runKeyboardScript(drill: Drill, keysAt: KeysAt): DrillEvalState {
   sim.onEvent((e) => {
     eventBuf = [...eventBuf, e.type]
   })
+  const controls = createControls(sim)
+  let held = new Set<string>()
 
   for (let i = 0; i < drill.timeLimitS / FIXED_DT && evalState.status === 'running'; i++) {
     const t = i * FIXED_DT
-    sim.setControls(applyControlInput(sim.controls, new Set(keysAt(t)), FIXED_DT, RENDER_PARAMS.controls))
+    const next = new Set(keysAt(t))
+    for (const key of held) if (!next.has(key)) controls.release(key)
+    for (const key of next) if (!held.has(key)) controls.press(key)
+    held = next
+    controls.update(FIXED_DT)
     sim.stepN(1)
   }
   return evalState
@@ -64,38 +69,37 @@ describe('shipped DRILLS', () => {
 
   it('tuned tack gate is reachable after a committed keyboard tack', () => {
     const drill = DRILLS.find((d) => d.id === 'd-tack-through-gate')!
-    // Retimed for the calmer turn tempo (yawDamp 2600/12000): commit to the
-    // steer through ~13 s, foot off to rebuild speed, then pinch up to lay
-    // the gate.
+    // The acceleration-limited helm loads progressively, then the physical
+    // fore/aft resistance carries the bow through. Release once the tack is
+    // committed, rebuild speed, then pinch up to lay the gate.
     const out = runKeyboardScript(drill, (t) => {
       if (t < 2) return ['KeyW']
       if (t < 4) return []
-      if (t < 13) return ['KeyD']
-      if (t < 17) return ['KeyW']
-      if (t < 19) return ['KeyW', 'KeyA']
+      if (t < 8.5) return ['KeyD']
+      if (t < 11.5) return ['KeyW', 'KeyA']
       return ['KeyW']
     })
-    expect(out.status).toBe('passed')
+    expect(out.status, JSON.stringify(out)).toBe('passed')
   })
 
   it('jibe gate remains reachable, while an undercommitted bear-away fails before jibing', () => {
     const drill = DRILLS.find((d) => d.id === 'd-jibe-through-gate')!
-    // Retimed for the physical rudder: turn through the stern in ~4.5 s, then
-    // check the swing with opposite helm so the exit heading lays the gate.
+    // Turn through the stern, then check the swing with opposite helm so the
+    // exit heading lays the gate without circling into an accidental tack.
     const pass = runKeyboardScript(drill, (t) => {
       if (t < 3) return ['KeyS']
       if (t < 5) return []
-      if (t < 9.5) return ['KeyD']
-      if (t < 11.5) return ['KeyA']
-      if (t < 12.5) return []
+      if (t < 7.2) return ['KeyD']
+      if (t < 8.2) return ['KeyA']
+      if (t < 9) return []
       return ['KeyS']
     })
-    expect(pass.status).toBe('passed')
+    expect(pass.status, JSON.stringify(pass)).toBe('passed')
 
     const earlyCross = runKeyboardScript(drill, (t) => {
       if (t < 3) return ['KeyS']
       if (t < 5) return []
-      if (t < 6.5) return ['KeyD']
+      if (t < 5.8) return ['KeyD']
       return []
     })
     expect(earlyCross.status).toBe('failed')
