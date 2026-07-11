@@ -235,7 +235,7 @@
    match those two buttons exactly. */
 .onboarding-replay {
   z-index: 20;
-  bottom: calc(clamp(18px, 3vh, 30px) + 92px);
+  bottom: calc(clamp(18px, 3vh, 30px) + 46px);
 }
 
 /* On narrow screens Relaunch + Logbook hide (see index.css), so "How to sail"

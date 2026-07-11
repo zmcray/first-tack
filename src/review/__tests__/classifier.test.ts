@@ -82,7 +82,7 @@ describe('classifierReducer', () => {
 
 describe('in-irons escalation', () => {
   it('escalates a persisting stall episode to in-irons after IN_IRONS_DWELL_S', () => {
-    const samples = stream(130, 'no-go', true) // 13s parked head-to-wind, dt 0.1
+    const samples = stream(140, 'no-go', true) // 14s parked head-to-wind, dt 0.1
     const { mistakes } = run(samples)
     expect(mistakes.map((m) => m.kind)).toEqual(['pinching', 'in-irons'])
     // Same episode: both mistakes share the episode start, so incident ids differ by kind only.
@@ -97,9 +97,9 @@ describe('in-irons escalation', () => {
 
   it('a new stall after recovery is a fresh episode (pinching again, then in-irons again)', () => {
     const samples = [
-      ...stream(130, 'no-go', true),
-      ...stream(20, 'beam-reach', false, { startT: 13 }),
-      ...stream(130, 'no-go', true, { startT: 15 }),
+      ...stream(140, 'no-go', true),
+      ...stream(20, 'beam-reach', false, { startT: 14 }),
+      ...stream(140, 'no-go', true, { startT: 16 }),
     ]
     const kinds = run(samples).mistakes.map((m) => m.kind)
     expect(kinds).toEqual(['pinching', 'in-irons', 'pinching', 'in-irons'])

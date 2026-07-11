@@ -38,10 +38,11 @@ export const PINCH_DWELL_S = 2.0
 export const LUFF_DWELL_S = 2.5
 /**
  * Continuous sim-seconds of the SAME stall episode before it escalates to `in-irons`.
- * Must exceed PINCH_DWELL_S plus the nudge cooldown (8s), or the escalation prompt is
- * swallowed by the throttle and the learner still sits head-to-wind in silence.
+ * Must exceed PINCH_DWELL_S plus the nudge cooldown (8s) WITH MARGIN: the escalation is
+ * latched once per episode, so an offer that lands inside the cooldown is swallowed by
+ * the throttle and the learner sits head-to-wind in silence (observed live at 10.0).
  */
-export const IN_IRONS_DWELL_S = 10.0
+export const IN_IRONS_DWELL_S = 12.0
 
 export interface ClassifierState {
   readonly lastT: number | null

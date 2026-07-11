@@ -377,7 +377,6 @@ body,
 /* Hairline chart-object buttons: transparent ground, Sailcloth stroke, soft
  * lifted shadow, 2px radius (print objects are square). Hover accents Buoy
  * Orange — the one interactive accent. */
-.hud-logbook,
 .hud-relaunch,
 .onboarding-replay {
   position: absolute;
@@ -398,16 +397,10 @@ body,
   transition: border-color 0.2s ease, color 0.2s ease;
 }
 
-.hud-logbook {
+.hud-relaunch {
   bottom: clamp(18px, 3vh, 30px);
 }
 
-/* Relaunch: stacked just above Logbook. */
-.hud-relaunch {
-  bottom: calc(clamp(18px, 3vh, 30px) + 46px);
-}
-
-.hud-logbook:hover,
 .hud-relaunch:hover,
 .onboarding-replay:hover {
   border-color: var(--buoy);
@@ -671,7 +664,9 @@ body,
 }
 
 @media (max-width: 780px), (max-height: 680px) {
-  .hud-course-card {
+  /* The pill hides with the card: a pill that "opens" a display:none card is a trap. */
+  .hud-course-card,
+  .hud-course-pill {
     display: none;
   }
 
@@ -681,7 +676,8 @@ body,
 }
 
 @media (max-width: 900px), (max-height: 760px) {
-  .hud-course-card {
+  .hud-course-card,
+  .hud-course-pill {
     display: none;
   }
 
@@ -750,7 +746,6 @@ body,
     gap: 12px;
   }
 
-  .hud-logbook,
   .hud-relaunch,
   .hud-wind-toggles {
     display: none;

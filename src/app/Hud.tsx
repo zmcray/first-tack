@@ -156,7 +156,7 @@ export function Hud({
       )}
 
       {/* Wind-cue toggles. The HUD layer is pointer-events:none; this panel opts
-          back in (like the Logbook control) so the buttons are clickable. */}
+          back in (like the Relaunch control) so the buttons are clickable. */}
       <div className="hud-wind-toggles" role="group" aria-label="Wind cues">
         {WIND_LAYERS.map(({ layer, label }) => (
           <button
@@ -232,12 +232,8 @@ export function Hud({
         </div>
       </div>
 
-      <button className="hud-logbook" type="button">
-        Logbook
-      </button>
-
       {/* Relaunch: re-seed the boat to the under-sail start (start over / recover
-          from irons). Opts back into pointer events like Logbook; `R` also fires it. */}
+          from irons). Opts back into pointer events; `R` also fires it. */}
       <button className="hud-relaunch" type="button" onClick={onRelaunch}>
         Relaunch
       </button>
