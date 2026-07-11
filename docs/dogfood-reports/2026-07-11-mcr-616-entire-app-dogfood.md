@@ -117,19 +117,20 @@ Verdict — **not an MCR-616 regression, and arguably a teaching feature**: the 
 
 | Paper cut | Persona | Severity | Status |
 |---|---|---|---|
-| A boat pinned in irons at ~0 kn mid-drill gets no live "you're in irons — bear away / relaunch" guidance until the 60s timeout gap text. R works but nothing tells you. | Nervous beginner | Medium | Deferred (product call) |
-| Eased-sail luff onset reads subtle from the chase camera on a beam reach (speed clearly bleeds, cloth barely flogs until deep luff). "Ease until it luffs, then trim in" is harder to see than to feel. | Nervous beginner | Low-Medium | Deferred (tuning call) |
-| Logbook HUD button renders but has no click handler — a visible dead control. | Both | Medium | Deferred (wire or remove) |
-| Course card AND its reopen pill are both hidden below 900×760 viewports — the "01 · First Run" affordance vanishes entirely on small laptops (nav buttons still present, so not blocking). | Returning practicer | Low | Deferred |
-| Drill retry starts the clock instantly with no briefing/countdown — you're graded before you've re-oriented. | Returning practicer | Low | Deferred |
+| A boat pinned in irons at ~0 kn gets no live guidance until the 60s timeout gap text. | Nervous beginner | Medium | **Fixed** (`7e12be2` + `98f2caa`): pinch episodes escalate at 12s to an honest `in-irons` nudge. Sim probe proved the rudder genuinely can't free a parked boat (no sternway), so the copy points at R; real backing physics filed as MCR-657. |
+| Eased-sail luff onset reads subtle from the chase camera on a beam reach. | Nervous beginner | Low-Medium | **Filed** — MCR-655 (tuning call; flutter was hand-tuned in PR #55). |
+| Logbook HUD button renders but has no click handler. | Both | Medium | **Fixed** (`98f2caa`): button removed; Relaunch and the replay pill each drop one slot. Re-add with the logbook feature. |
+| Course pill still rendered below 900×760 while the card it opens is display:none. | Returning practicer | Low | **Fixed** (`98f2caa`): pill hides in the same media queries as the card. |
+| Drill retry starts the clock instantly with no briefing/countdown. | Returning practicer | Low | **Filed** — MCR-656 (product-feel call; recommended a 3-2-1 countdown). |
 
-## Decisions for a human
+## Decisions for a human — RESOLVED (residual-handling pass, same day)
 
-1. **Logbook button** — wire it to the drill logbook (`src/drills/logbook.ts` exists) or remove it until the feature ships. Options: (a) remove now, re-add with feature (cleanest); (b) open a stub panel. Recommendation: (a).
-2. **In-irons mid-drill guidance** — teach the escape (coach nudge for "in irons: back the jib / bear away", or shorten timeout when speed ≈ 0 for several seconds). Changes coaching/product behavior, so a human call. Recommendation: add an `in-irons` classifier mistake + nudge; it fits the existing CoachNudge machinery.
-3. **SRS engine has no consuming UI** (`src/review/srs.ts` producer-only) — confirmed intended per PROJECT.md M3 roadmap (MCR-178/181 bind later). No action.
+1. **Logbook button** — removed (`98f2caa`); re-add with the logbook feature.
+2. **In-irons guidance** — `in-irons` classifier escalation + coach nudge shipped (`7e12be2`, `98f2caa`); real sternway escape physics filed as **MCR-657** (Medium).
+3. **SRS engine has no consuming UI** — confirmed intended per PROJECT.md M3 roadmap (MCR-178/181 bind later). No action.
+4. Tuning residuals filed: **MCR-655** (eased-luff visibility), **MCR-656** (retry countdown).
 
-Linear MCP was unauthorized in this session, so these were NOT filed as issues — file them per AGENTS.md residuals policy.
+All Linear residuals now live in the First Tack project (Backlog).
 
 ## Learnings
 
