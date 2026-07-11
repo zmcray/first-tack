@@ -19,6 +19,9 @@ export interface CoachingNudge {
 const NUDGE_COPY: Record<MistakeKind, string> = {
   pinching: 'What happened to your speed just now?',
   'sustained-luff': 'Your sails are flogging — what is the wind doing relative to them?',
+  // The one deliberate instruction (not a reflection): a boat parked head-to-wind for
+  // 10+ seconds has nothing observable left to reflect on — teach the escape.
+  'in-irons': 'You are in irons — stuck head-to-wind. Hold the tiller hard to one side and the bow will fall off. (R restarts.)',
 }
 
 /** Resolve the reflective prompt for a mistake. Async so MCR-181's LLM coach drops in cleanly. */

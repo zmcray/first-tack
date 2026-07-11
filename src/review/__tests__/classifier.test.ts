@@ -3,6 +3,7 @@ import type { PointOfSail } from '../../sim'
 import {
   classifierReducer,
   initialClassifier,
+  IN_IRONS_DWELL_S,
   LUFF_DWELL_S,
   mistakeIncidentId,
   PINCH_DWELL_S,
@@ -76,5 +77,31 @@ describe('classifierReducer', () => {
   it('thresholds are ordered sanely (pinch fires before a reach-luff would)', () => {
     expect(PINCH_DWELL_S).toBeGreaterThan(0)
     expect(LUFF_DWELL_S).toBeGreaterThan(0)
+  })
+})
+
+describe('in-irons escalation', () => {
+  it('escalates a persisting stall episode to in-irons after IN_IRONS_DWELL_S', () => {
+    const samples = stream(130, 'no-go', true) // 13s parked head-to-wind, dt 0.1
+    const { mistakes } = run(samples)
+    expect(mistakes.map((m) => m.kind)).toEqual(['pinching', 'in-irons'])
+    // Same episode: both mistakes share the episode start, so incident ids differ by kind only.
+    expect(mistakes[0].episodeStartT).toBe(mistakes[1].episodeStartT)
+    expect(mistakes[1].t).toBeGreaterThanOrEqual(IN_IRONS_DWELL_S)
+  })
+
+  it('does not escalate when the stall recovers before the irons dwell', () => {
+    const samples = [...stream(60, 'no-go', true), ...stream(20, 'close-hauled', false, { startT: 6 })]
+    expect(run(samples).mistakes.map((m) => m.kind)).toEqual(['pinching'])
+  })
+
+  it('a new stall after recovery is a fresh episode (pinching again, then in-irons again)', () => {
+    const samples = [
+      ...stream(130, 'no-go', true),
+      ...stream(20, 'beam-reach', false, { startT: 13 }),
+      ...stream(130, 'no-go', true, { startT: 15 }),
+    ]
+    const kinds = run(samples).mistakes.map((m) => m.kind)
+    expect(kinds).toEqual(['pinching', 'in-irons', 'pinching', 'in-irons'])
   })
 })
