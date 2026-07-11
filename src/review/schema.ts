@@ -19,7 +19,7 @@ import type { CheckpointId, DrillId, LessonId, OptionId, SubSkillId } from '../l
  */
 
 /** A sustained sim mistake the per-step classifier detects. Stable keys (cardKey suffix). */
-export type MistakeKind = 'pinching' | 'sustained-luff'
+export type MistakeKind = 'pinching' | 'sustained-luff' | 'in-irons'
 
 /**
  * What produced a candidate. Explicit discriminated union so `gap` / `optionId` /

@@ -36,11 +36,19 @@ export interface Mistake {
 export const PINCH_DWELL_S = 2.0
 /** Continuous sim-seconds of luffing on a reach before it counts (tuned live). */
 export const LUFF_DWELL_S = 2.5
+/**
+ * Continuous sim-seconds of the SAME stall episode before it escalates to `in-irons`.
+ * Must exceed PINCH_DWELL_S plus the nudge cooldown (8s) WITH MARGIN: the escalation is
+ * latched once per episode, so an offer that lands inside the cooldown is swallowed by
+ * the throttle and the learner sits head-to-wind in silence (observed live at 10.0).
+ */
+export const IN_IRONS_DWELL_S = 12.0
 
 export interface ClassifierState {
   readonly lastT: number | null
   readonly pinchDwellS: number
   readonly pinchEmitted: boolean
+  readonly ironsEmitted: boolean
   readonly pinchStartT: number | null
   readonly luffDwellS: number
   readonly luffEmitted: boolean
@@ -51,6 +59,7 @@ export const initialClassifier = (): ClassifierState => ({
   lastT: null,
   pinchDwellS: 0,
   pinchEmitted: false,
+  ironsEmitted: false,
   pinchStartT: null,
   luffDwellS: 0,
   luffEmitted: false,
@@ -76,7 +85,7 @@ export function classifierReducer(
   const pinching = inNoGo && sample.luffing
   const luffingReach = sample.luffing && !inNoGo
 
-  let { pinchDwellS, pinchEmitted, pinchStartT, luffDwellS, luffEmitted, luffStartT } = state
+  let { pinchDwellS, pinchEmitted, ironsEmitted, pinchStartT, luffDwellS, luffEmitted, luffStartT } = state
   let mistake: Mistake | null = null
 
   if (pinching) {
@@ -85,11 +94,17 @@ export function classifierReducer(
     if (!pinchEmitted && pinchDwellS >= PINCH_DWELL_S) {
       mistake = { kind: 'pinching', t: sample.t, episodeStartT: pinchStartT }
       pinchEmitted = true
+    } else if (!ironsEmitted && pinchDwellS >= IN_IRONS_DWELL_S) {
+      // Escalation: the SAME stall episode has outlived the reflective pinch prompt —
+      // the boat is parked in irons. One escalation per episode, same episodeStartT.
+      mistake = { kind: 'in-irons', t: sample.t, episodeStartT: pinchStartT }
+      ironsEmitted = true
     }
   } else {
     // Recovery: the pinch episode resets, so the next sustained stall is a NEW episode.
     pinchDwellS = 0
     pinchEmitted = false
+    ironsEmitted = false
     pinchStartT = null
   }
 
@@ -107,7 +122,7 @@ export function classifierReducer(
   }
 
   return {
-    state: { lastT: sample.t, pinchDwellS, pinchEmitted, pinchStartT, luffDwellS, luffEmitted, luffStartT },
+    state: { lastT: sample.t, pinchDwellS, pinchEmitted, ironsEmitted, pinchStartT, luffDwellS, luffEmitted, luffStartT },
     mistake,
   }
 }
