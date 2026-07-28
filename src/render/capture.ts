@@ -275,6 +275,66 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     fovDeg: 44,
     seconds: 41,
   },
+
+  /*
+   * ---------------------------------------------------------------------------
+   * Biscayne Bay (render/bay). These five aim at WORLD-anchored scenery through
+   * a boat-LOCAL preset, so each offset below is a compass bearing rotated into
+   * the boat frame at the heading the seeded sim settles on — a beam reach due
+   * east, i.e. three yaw = -pi/2. Under that yaw the mapping is
+   *
+   *     local x = world z,   local z = -world x
+   *
+   * which is why "look west at Miami" comes out as a target astern of the boat.
+   * The same arithmetic (and the same caveat) as `sun-disc`: if the seed's
+   * settled heading ever changes, all five move together.
+   * ---------------------------------------------------------------------------
+   */
+  {
+    id: 'bay-skyline',
+    intent:
+      'West across the bay at the Miami / Brickell skyline. THE shot for this setting, and the one that grades aerial perspective hardest: the towers must read as flat, layered, desaturated silhouettes sitting IN the haze, with downtown paler than Brickell in front of it. If the most distant thing here is the sharpest thing in frame, the layer has failed.',
+    eye: [-4, 3.2, 6],
+    target: [-141, 17, 382],
+    fovDeg: 30,
+    seconds: 16,
+  },
+  {
+    id: 'bay-keys',
+    intent:
+      'East at Key Biscayne and Virginia Key. Grades the opposite failure from the skyline: these are barrier islands and must stay a flat dark green band a few pixels tall with a thread of beach under it. Anything mounded, palm-topped or shelving here is the generic tropical cay this replaced.',
+    eye: [3, 3.0, -14],
+    target: [67, 10, -409],
+    fovDeg: 24,
+    seconds: 16,
+  },
+  {
+    id: 'bay-lighthouse',
+    intent:
+      'Long lens south-east at Cape Florida Lighthouse on the southern tip of Key Biscayne. The single most identifiable landmark in the bay; judges whether a 29 m white needle survives both the haze and the resample, and whether it clears its own treeline.',
+    eye: [4, 3.0, 0],
+    target: [357, 8, -355],
+    fovDeg: 22,
+    seconds: 16,
+  },
+  {
+    id: 'bay-stiltsville',
+    intent:
+      'Long lens south at the stilt houses out on the flats. Judges the one thing that makes them Stiltsville rather than a low island: open water visible UNDER each house. If the pilings merge into a solid skirt at this range the read is gone.',
+    eye: [4, 3.0, 0],
+    target: [429, 8, -260],
+    fovDeg: 22,
+    seconds: 16,
+  },
+  {
+    id: 'bay-causeway',
+    intent:
+      'North at the Rickenbacker Causeway closing the top of the bay. Judges whether the low span reads as a bridge — a horizontal line broken by one shallow arch on piers — rather than as a wall across the horizon.',
+    eye: [0, 3.2, 2],
+    target: [-486, 12, 119],
+    fovDeg: 28,
+    seconds: 16,
+  },
 ] as const
 
 export const findPreset = (id: string): CapturePreset | undefined =>

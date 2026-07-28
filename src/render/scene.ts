@@ -5,7 +5,7 @@ import { createBoatView, type BoatView } from './boat/boatView'
 import { createProceduralSloop } from './boat/proceduralSloop'
 import { CameraRig, createPerspectiveCamera } from './cameraRig'
 import { createBuoys } from './buoys'
-import { createIslands } from './islands'
+import { createBay } from './bay'
 import { RENDER_PARAMS } from './renderParams'
 import { createOcean, type OceanHandles } from './ocean'
 import { createFog, createSky, type SkyHandles } from './sky'
@@ -128,7 +128,10 @@ export const createScene = (
   scene.add(wake.group)
 
   scene.add(createBuoys())
-  scene.add(createIslands())
+  // The land: Biscayne Bay's own shores, two to three kilometres out on every
+  // bearing. Built AFTER createSky() because its materials must compile against
+  // the patched aerial-perspective fog chunks (see render/bay/materials.ts).
+  scene.add(createBay())
 
   const rig = createProceduralSloop()
   scene.add(rig.root)
@@ -136,9 +139,9 @@ export const createScene = (
 
   // The boat is the only shadow participant. Its own rig casting onto its own
   // deck, hull and sails is the entire win — the sea is a flat plane that gains
-  // nothing from receiving a shadow, and the islands are far outside the tight
-  // frustum, so including either would only widen the frustum and blur the one
-  // shadow worth having.
+  // nothing from receiving a shadow, and the bay's shores are kilometres outside
+  // the tight frustum, so including either would only widen the frustum and blur
+  // the one shadow worth having.
   if (RENDER_PARAMS.renderer.shadows) {
     rig.root.traverse((obj) => {
       if (obj instanceof Mesh) {
