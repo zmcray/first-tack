@@ -119,7 +119,13 @@ const pushKey = (beach: Meshwork, canopy: Meshwork, spec: KeySpec): void => {
  */
 const pushKeyBuildings = (mesh: Meshwork, seed: number): void => {
   const rand = mulberry32(seed)
-  const hues = rangeGraded(BAY_HUES.groveBuilding, 1750, 1.05)
+  // valueScale well under 1, not over it. At 1.05 these were brightened, and a
+  // brightened box at 1.75 km sits at or above the horizon's own radiance --
+  // which turned the row into nine flat WHITE BLOCKS stencilled on the skyline.
+  // Backlit by a low sun, buildings are the darkest thing on that horizon line;
+  // that contrast is the entire reason they read as buildings and not as gaps
+  // in the treeline.
+  const hues = rangeGraded(BAY_HUES.groveBuilding, 1750, 0.42)
   const [z0, z1] = KEY_BISCAYNE_Z
   const count = 9
   for (let i = 0; i < count; i++) {
@@ -132,7 +138,8 @@ const pushKeyBuildings = (mesh: Meshwork, seed: number): void => {
       halfWidth: between(rand, 13, 24),
       halfDepth: between(rand, 9, 15),
       base: SKIRT_M,
-      top: between(rand, 30, 52),
+      // Wider height spread: nine boxes within 30-52 m read as a repeated unit.
+      top: between(rand, 22, 58),
       rotY: between(rand, -0.3, 0.3),
       side: hues[i % hues.length],
     })

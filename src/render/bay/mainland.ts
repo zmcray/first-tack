@@ -275,7 +275,12 @@ export const createMainland = (materials: BayMaterials): Group => {
     heart: 0.44,
     seed: 0x1f0a3,
     rangeM: 2700,
-    valueScale: 1,
+    // Darkened hard for the sunset staging. At 2-3 km through this haze the
+    // buildings sit at ~80% sky colour whatever their albedo, which is what was
+    // turning the skyline into a row of flat WHITE BLOCKS on the horizon. The
+    // remaining 20% is the only lever left, so it has to carry all the contrast:
+    // a city backlit by a low sun is a dark silhouette, not a bright one.
+    valueScale: 0.62,
   })
   pushCluster(mass, glass, lights, {
     x: BRICKELL_X,
@@ -287,7 +292,7 @@ export const createMainland = (materials: BayMaterials): Group => {
     heart: 0.52,
     seed: 0x2b71c,
     rangeM: 2170,
-    valueScale: 0.86,
+    valueScale: 0.52,
   })
 
   const shoreMesh = new Mesh(shore.build(), materials.land)

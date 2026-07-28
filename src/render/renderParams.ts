@@ -542,7 +542,7 @@ export const RENDER_PARAMS = {
     /** How fast distance dissolves into air. Tuned so a 5 km horizon is fully
      *  hazed (dissolving the sea plane's edge into the sky) while a mark 200 m
      *  off is only just softened. */
-    density: 0.00064,
+    density: 0.00030,
     /** Strength of the tight forward-scatter lobe added around the sun
      *  direction, on top of the broad warm/cool split. This is the "you cannot
      *  see anything into the sun" term. */
