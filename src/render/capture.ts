@@ -79,9 +79,9 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     // Seated at the weather side of the cockpit: eye 0.75 m above the bench
     // top, forward of the transom, not hovering over it. z = 3.6 put the camera
     // a metre astern of the boat looking at the back of its own pushpit.
-    eye: [0.5, 1.46, 2.2],
-    target: [-0.05, 0.72, -5.2],
-    fovDeg: 68,
+    eye: [0.42, 1.34, 2.15],
+    target: [-0.05, 0.62, -3.6],
+    fovDeg: 70,
     seconds: 14,
   },
   {
@@ -124,15 +124,13 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     id: 'sail-detail',
     intent:
       'Close on the mainsail from leeward. Judges cloth texture, panel seams, draft/twist and backlit translucency.',
-    // Close under the leech from to LEEWARD, so the sun is behind the cloth and
-    // the transmission, seams and battens are the subject. The old pose sat to
-    // windward and filled two thirds of the frame with empty sky.
-    // Close under the leech from to LEEWARD, so the sun is behind the cloth and
-    // the transmission, seams and battens are the subject. The old pose sat to
-    // windward and filled two thirds of the frame with empty sky.
-    eye: [8.6, 6.2, 3.2],
-    target: [2.2, 5.0, 0.6],
-    fovDeg: 44,
+    // Under the leech from to LEEWARD and low, looking UP into the sail so the
+    // sun sits behind the cloth: that is the angle that shows transmission,
+    // seams and battens. Framing this one is fiddly because the rig leans a
+    // long way to leeward under heel and the presets resolve on yaw only.
+    eye: [4.4, 1.9, 4.6],
+    target: [1.1, 5.0, 0.5],
+    fovDeg: 60,
     seconds: 15,
   },
   {

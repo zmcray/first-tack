@@ -29,7 +29,7 @@ export const sparWood = (): MeshPhysicalMaterial => {
     t.needsUpdate = true
   }
   const m = new MeshPhysicalMaterial({
-    color: new Color(P.woodSpar),
+    color: new Color(0xffffff),
     map: albedo,
     normalMap: normal,
     roughness: 0.24,

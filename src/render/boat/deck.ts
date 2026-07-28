@@ -222,15 +222,39 @@ const buildCockpit = (): Group => {
   car.position.set(0.16, SOLE_Y + 0.53, COCKPIT_Z - COCKPIT_LEN / 2 - 0.14)
   g.add(car)
 
-  // Companionway: a dark opening into the cabin at the forward end, with a
-  // varnished sliding hatch garage over it. The dark hole is what tells the eye
-  // the boat has an inside.
-  const hatchOpening = new Mesh(
-    new BoxGeometry(0.5, 0.5, 0.06),
-    new MeshPhysicalMaterial({ color: new Color(0x0b0f12), roughness: 0.9, metalness: 0 }),
-  )
-  hatchOpening.position.set(0, SOLE_Y + 0.42, COCKPIT_Z - COCKPIT_LEN / 2 - 0.32)
-  g.add(hatchOpening)
+  // Companionway: a real recess into the coachroof's after face, with a dropped
+  // washboard across the bottom of it. The DARK HOLE is the point — it is the
+  // single cue that tells the eye the boat is hollow and has an inside, and
+  // without it the coachroof is a solid block sitting on a deck.
+  const cave = new MeshPhysicalMaterial({ color: new Color(0x090d10), roughness: 0.95, metalness: 0 })
+  const CW_Z = 0.44
+  const opening = new Mesh(new BoxGeometry(0.52, 0.46, 0.44), cave)
+  opening.position.set(0, 0.9, CW_Z - 0.2)
+  g.add(opening)
+  // Varnished surround, so the opening reads as a fitted companionway.
+  for (const side of [-1, 1] as const) {
+    const jamb = new Mesh(new BoxGeometry(0.05, 0.48, 0.06), joinery)
+    jamb.position.set(side * 0.29, 0.9, CW_Z)
+    g.add(jamb)
+  }
+  const lintel = new Mesh(new BoxGeometry(0.63, 0.05, 0.06), joinery)
+  lintel.position.set(0, 1.12, CW_Z)
+  g.add(lintel)
+  // The bottom washboard left in, as it always is when the crew are on deck.
+  const washboard = new Mesh(new BoxGeometry(0.5, 0.2, 0.035), joinery)
+  washboard.position.set(0, 0.76, CW_Z)
+  g.add(washboard)
+  // Sliding hatch, pushed forward over the coachroof.
+  const hatch = roundedBox(0.56, 0.05, 0.5, 0.05, joinery, 0.012)
+  hatch.position.set(0, 1.11, CW_Z - 0.42)
+  g.add(hatch)
+
+  // A bulkhead-mounted compass on the after face, beside the companionway: the
+  // one instrument a helmsman actually looks at.
+  const compass = new Mesh(new CylinderGeometry(0.062, 0.062, 0.05, 16), stainless())
+  compass.rotation.x = Math.PI / 2
+  compass.position.set(-0.42, 0.95, CW_Z + 0.01)
+  g.add(compass)
 
   // Cockpit drains and a footbrace, small things that cost nothing and read as
   // a boat that has been used.

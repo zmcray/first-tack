@@ -68,19 +68,19 @@ const BASE_B = 0.878
 // reading as "fine weave" at normal camera distance.
 const WEAVE_VIRTUAL_PITCH_M = 0.024
 const WEAVE_ALBEDO_AMP = 0.01
-const WEAVE_HEIGHT_AMP = 0.3
+const WEAVE_HEIGHT_AMP = 0.11
 
 // --- panel seams: constant-v bands every panelSpacingM up the luff ------
 const PANEL_CORE_HALF_M = 0.006 // ~12 mm double-stitched band
 const PANEL_HILITE_HALF_M = 0.008 // outer edge of the ~2 mm overlap highlight
-const SEAM_DARK_AMOUNT = 0.045
-const SEAM_HILITE_AMOUNT = 0.014
+const SEAM_DARK_AMOUNT = 0.075
+const SEAM_HILITE_AMOUNT = 0.022
 const SEAM_HEIGHT_AMP = 3.2 // seams are the strongest height feature
 
 // --- corner reinforcement patches (tack, clew) + head patch --------------
 const PATCH_RADIUS_FRACS = [0.155, 0.105, 0.065] // of chordAtFootM, outer -> inner
 const PATCH_TRANSITION_M = 0.018
-const PATCH_LAYER_DARK = 0.02 // per stacked layer
+const PATCH_LAYER_DARK = 0.035 // per stacked layer
 const PATCH_LAYER_HEIGHT = 0.9
 const PATCH_DASH_PITCH_M = 0.007 // stitch dash pitch around each ring
 const PATCH_DASH_BAND_M = 0.0032
@@ -90,7 +90,7 @@ const PATCH_WARM_G = -0.004
 const PATCH_WARM_B = -0.016
 
 const HEAD_PATCH_START_V = 0.92 // top ~8% of the sail
-const HEAD_PATCH_DARK = 0.03
+const HEAD_PATCH_DARK = 0.05
 const HEAD_PATCH_HEIGHT = 1.1
 
 // --- batten pockets: leech (u=1) inboard to u=0.45 ------------------------
@@ -98,7 +98,7 @@ const BATTEN_WIDTH_M = 0.09
 const BATTEN_U_START = 0.45
 const BATTEN_V_MIN = 0.18
 const BATTEN_V_MAX = 0.86
-const BATTEN_DARK = 0.028
+const BATTEN_DARK = 0.05
 const BATTEN_POCKET_HEIGHT = 0.5
 const BATTEN_EDGE_HEIGHT = 0.7
 const BATTEN_RIDGE_HALF_M = 0.01 // the batten itself, inside the pocket
@@ -133,10 +133,10 @@ const TACK_WRINKLE_FALLOFF_FRAC = 0.3
 // contribution inside +-8% of the base value. Stitch dashes are allowed to
 // cut deeper (applied after this clamp) since they read as fine dark marks,
 // not a gradient.
-const MAX_STRUCTURAL_DEVIATION = 0.08
+const MAX_STRUCTURAL_DEVIATION = 0.13
 const DASH_DARK_AMOUNT = 0.16
 
-const NORMAL_STRENGTH = 1.15
+const NORMAL_STRENGTH = 1.9
 
 // Backlight transmission density baked into the normal map's alpha (see
 // sails.ts FRAGMENT_GLSL): lower alpha = more cloth layers = less light gets

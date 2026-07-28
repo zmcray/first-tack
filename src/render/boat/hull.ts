@@ -55,9 +55,9 @@ const topsideMaterial = (): MeshPhysicalMaterial => {
     roughnessMap: shared.waterlineRoughness,
     roughness: 1, // scaled by the map; the map holds the wet->dry ramp
     metalness: 0,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.14,
-    envMapIntensity: B.hullEnvIntensity,
+    clearcoat: 0.32,
+    clearcoatRoughness: 0.2,
+    envMapIntensity: B.hullEnvIntensity * 0.75,
   })
   m.normalScale.set(0.35, 0.35)
   return m

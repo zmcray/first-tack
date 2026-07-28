@@ -299,7 +299,7 @@ const sailMaterial = (spec: SailSpec): { material: MeshPhysicalMaterial; uniform
     envMapIntensity: B.sailEnvIntensity,
     side: DoubleSide,
   })
-  material.normalScale.set(0.5, 0.5)
+  material.normalScale.set(0.7, 0.7)
 
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
     Object.assign(shader.uniforms, uniforms)

@@ -32,9 +32,9 @@ const mod = (a: number, n: number): number => a - Math.floor(a / n) * n
 
 // ============================== mahogany ==================================
 
-const MAHOGANY_BASE_R = 0.56
-const MAHOGANY_BASE_G = 0.255
-const MAHOGANY_BASE_B = 0.145
+const MAHOGANY_BASE_R = 0.42
+const MAHOGANY_BASE_G = 0.215
+const MAHOGANY_BASE_B = 0.15
 
 const MAHOGANY_GRAIN_PERIOD_U = 3 // long streaks along U (fore-and-aft grain)
 const MAHOGANY_GRAIN_PERIOD_V = 26 // fine variation across the plank
