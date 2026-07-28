@@ -279,6 +279,17 @@ export const RENDER_PARAMS = {
     /** Subsurface scattering tint. Backlit crests glow this, and it is the term
      *  that makes the surface read as WET rather than as shiny plastic. */
     sssColor: 0x2fa884,
+    /** Direct sun scattered back out of the body of the water. Water is not a
+     *  Lambertian surface, but the light that refracts in, bounces off the
+     *  particulate load and comes back out is diffuse — and it is the ONLY cue
+     *  that says where the sun is on a wave face that is not mirroring it. With
+     *  this at zero, a crest facing the sun and a crest facing away measured
+     *  (60,93,95) against (66,88,96): the sea was ambient-lit no matter how the
+     *  sun was staged, and the glitter path read as a decal because it was the
+     *  only thing in frame that knew the sun was there. Kept modest — push it
+     *  and the sea turns into lit plastic. */
+    sunDiffuse: 0.16,
+
     /** Whitecap foam. Slightly cool and never pure white: blown white foam is
      *  the most reliable tell of CG water. */
     foamColor: 0xe8f0ee,

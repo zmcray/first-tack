@@ -113,6 +113,7 @@ uniform float uReflectionStrength;
 uniform float uDistortion;
 uniform float uReflectionClamp;
 uniform float uAmbientReflect;
+uniform float uSunDiffuse;
 uniform float uSssStrength;
 uniform float uSpecularStrength;
 uniform float uGlitterStrength;
@@ -245,6 +246,27 @@ void main() {
   // anti-solar half of the sea — where Fresnel is small and the sky is dark —
   // collapses to one flat body colour with no wave shading at all.
   body += reflected * uAmbientReflect;
+
+  // --- Direct sun on the body ----------------------------------------------
+  // Water is not Lambertian, but the light that refracts through the interface,
+  // scatters off the particulate load and comes back out IS diffuse — and it is
+  // the only cue telling you where the sun is when you look at a wave face that
+  // is not mirroring it back at you.
+  //
+  // Without this term every one of the sun's photons reached the eye through
+  // the specular lobe alone, so the sea's colour was identical on the
+  // sun-facing and anti-solar sides of the same crest: measured at (60,93,95)
+  // against (66,88,96), a difference of six units in the wrong direction. The
+  // whole sea read as ambient-lit no matter how low or how warm the sun was
+  // staged, and the glitter path read as a decal because it was the only thing
+  // in frame that knew the sun existed.
+  //
+  // Weighted by (1 - fresnel) because this is the light that got IN: at grazing
+  // angles almost everything reflects and almost nothing refracts, which is
+  // also what keeps the term from washing out the horizon where it would
+  // otherwise fight the reflection it is competing with.
+  float ndl = max(dot(N, normalize(uSunDirection)), 0.0);
+  body += uSunColor * uSunDiffuse * ndl * (1.0 - fresnel);
 
   vec3 color = mix(body, reflected, fresnel * uReflectionStrength);
 
@@ -391,6 +413,7 @@ export const createOceanMaterial = (inputs: OceanMaterialInputs): OceanMaterialH
       uFoamMap: { value: inputs.foamMap },
       uSunDirection: { value: inputs.sunDirection.clone() },
       uSunColor: { value: new Color(p.sunColor) },
+      uSunDiffuse: { value: p.sunDiffuse },
       uDeepColor: { value: new Color(p.deepColor) },
       uShallowColor: { value: new Color(p.shallowColor) },
       uSssColor: { value: new Color(p.sssColor) },
