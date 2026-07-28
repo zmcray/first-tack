@@ -3,6 +3,7 @@ import type { Simulator } from '../sim'
 import type { ControlsHandle } from './controls'
 import { headingToThreeYaw, simPositionToThree } from './frameAdapter'
 import { blendPose, createBlendedPose } from './interpolate'
+import { oceanSurfaceHeight } from './ocean'
 import type { SceneHandles } from './scene'
 
 /**
@@ -53,6 +54,12 @@ export const createLoop = (
   const { camera, cameraRig, boatView, water, windViz, sky } = handles
   const boatPos = new Vector3() // reused each frame, no per-frame allocation
   const pose = createBlendedPose() // reused blended render pose (MCR-494)
+  // Bound once, not per frame, but reads `water.time`/`water.params` on every
+  // call so the hull always floats on the sea the GPU is currently drawing —
+  // the ocean rebuilds its wave table whenever the wind changes, and a sampler
+  // that captured the old table would quietly float the boat on a different sea.
+  const seaHeightAt = (x: number, z: number): number =>
+    oceanSurfaceHeight(x, z, water.time, water.params)
   let raf = 0
   let last = 0
   let running = false
@@ -77,7 +84,14 @@ export const createLoop = (
     // One frame() for every consumer this tick: boat pose, wind cues, and HUD
     // can never disagree about the same instant (MCR-167's "one frame, one truth").
     const simFrame = sim.frame()
-    boatView.update(pose, simFrame, sim.controls, sim.params.maxRudderRad, sim.conditions.chop)
+    boatView.update(
+      pose,
+      simFrame,
+      sim.controls,
+      sim.params.maxRudderRad,
+      sim.conditions.chop,
+      seaHeightAt,
+    )
     // The sea is driven by the SAME environment sample the sails are: wave
     // height, wave direction and chop all come out of this tick's conditions,
     // so the water can never be running a different wind from the boat on it.

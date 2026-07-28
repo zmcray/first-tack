@@ -2,6 +2,7 @@ import { clamp, toRad, type BoatState, type Controls, type SimFrame } from '../.
 import { headingToThreeYaw, heelToThreeRoll, simPositionToThree } from '../frameAdapter'
 import { RENDER_PARAMS } from '../renderParams'
 import type { Object3D } from 'three'
+import { createHullFloat, sampleHullFloat, type SeaHeightAt } from './buoyancy'
 import type { BoatRig } from './rigContract'
 import type { SailHandle } from './sailShape'
 
@@ -38,7 +39,21 @@ import type { SailHandle } from './sailShape'
 export interface BoatView {
   readonly rig: BoatRig
   /** Drive every animated node from one sim frame. */
-  update(state: BoatState, frame: SimFrame, controls: Controls, maxRudderRad: number, chop?: number): void
+  update(
+    state: BoatState,
+    frame: SimFrame,
+    controls: Controls,
+    maxRudderRad: number,
+    chop?: number,
+    /**
+     * Height of the sea surface at a world (x, z). Supplied, the hull rides the
+     * real wave field (see `buoyancy.ts`); omitted, it falls back to the older
+     * synthetic chop motion. Optional rather than required because the drill and
+     * lesson surfaces construct a BoatView without an ocean, and a boat that
+     * throws when there is no sea is worse than one that bobs gently.
+     */
+    seaHeightAt?: SeaHeightAt,
+  ): void
 }
 
 /**
@@ -199,15 +214,37 @@ const applyShape = (
 
 export const createBoatView = (rig: BoatRig): BoatView => {
   const motionScratch: SeaMotion = { heave: 0, pitch: 0 }
+  const floatScratch = createHullFloat()
   return {
     rig,
-    update(state, frame, controls, maxRudderRad, chop = 0) {
+    update(state, frame, controls, maxRudderRad, chop = 0, seaHeightAt) {
       const [x, y, z] = simPositionToThree(state.pos)
-      const motion = seaMotion(state, chop, motionScratch)
-      rig.root.position.set(x, y + motion.heave, z)
-      rig.yaw.rotation.y = headingToThreeYaw(state.heading)
-      rig.heel.rotation.x = motion.pitch
-      rig.heel.rotation.z = heelToThreeRoll(state.heel)
+      const yaw = headingToThreeYaw(state.heading)
+
+      // Ride the real surface when there is one. The wave field's own heave and
+      // slope replace the synthetic chop motion entirely rather than adding to
+      // it — running both would double-count the sea and make the boat bob
+      // against waves it is already following.
+      let heave: number
+      let pitch: number
+      let waveRoll = 0
+      if (seaHeightAt) {
+        const float = sampleHullFloat(seaHeightAt, x, z, yaw, floatScratch)
+        heave = float.heave
+        pitch = float.pitchRad
+        waveRoll = float.rollRad
+      } else {
+        const motion = seaMotion(state, chop, motionScratch)
+        heave = motion.heave
+        pitch = motion.pitch
+      }
+
+      rig.root.position.set(x, y + heave, z)
+      rig.yaw.rotation.y = yaw
+      rig.heel.rotation.x = pitch
+      // Sail-driven heel and wave-driven list are independent and additive: the
+      // boat is heeled by its rig AND listed by whatever is under it.
+      rig.heel.rotation.z = heelToThreeRoll(state.heel) + waveRoll
 
       const mainInstability = Math.max(frame.net.main.luffSeverity, frame.net.main.stallSeverity)
       const jibInstability = Math.max(frame.net.jib.luffSeverity, frame.net.jib.stallSeverity)
