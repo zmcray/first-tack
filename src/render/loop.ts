@@ -78,7 +78,10 @@ export const createLoop = (
     // can never disagree about the same instant (MCR-167's "one frame, one truth").
     const simFrame = sim.frame()
     boatView.update(pose, simFrame, sim.controls, sim.params.maxRudderRad, sim.conditions.chop)
-    water.update(dt, boatPos, sim.conditions.chop)
+    // The sea is driven by the SAME environment sample the sails are: wave
+    // height, wave direction and chop all come out of this tick's conditions,
+    // so the water can never be running a different wind from the boat on it.
+    water.update(dt, boatPos, sim.conditions.chop, sim.conditions.environment)
     windViz.update(dt, simFrame, sim.env, boatPos)
     cameraRig.update(dt, boatPos, yaw)
     camera.position.copy(cameraRig.current.position)

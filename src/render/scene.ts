@@ -6,8 +6,8 @@ import { CameraRig, createPerspectiveCamera } from './cameraRig'
 import { createBuoys } from './buoys'
 import { createIslands } from './islands'
 import { RENDER_PARAMS } from './renderParams'
+import { createOcean, type OceanHandles } from './ocean'
 import { createFog, createSky } from './sky'
-import { createWater, type WaterHandles } from './water'
 import { createWindViz, type WindVizHandles } from './windViz'
 
 /**
@@ -25,7 +25,7 @@ export interface SceneHandles {
   readonly camera: PerspectiveCamera
   readonly cameraRig: CameraRig
   readonly boatView: BoatView
-  readonly water: WaterHandles
+  readonly water: OceanHandles
   readonly windViz: WindVizHandles
   resize(width: number, height: number): void
   dispose(): void
@@ -36,13 +36,12 @@ const pixelRatio = (): number =>
 
 const disposeMaterial = (material: Material | Material[]): void => {
   for (const m of Array.isArray(material) ? material : [material]) {
-    // ShaderMaterials (Water) hold textures in uniforms that m.dispose() does
-    // NOT free: the procedural normal map (normalSampler) and the reflection
-    // render target's color texture (mirrorSampler). Free them here or they leak
-    // GPU memory on every StrictMode remount / context-restore rebuild. (Water's
-    // render-target framebuffer is a closure-local inside the addon with no
-    // public handle, so its small depth/FBO wrapper is the one residual we can't
-    // reach; the dominant cost ... both color textures ... is reclaimed here.)
+    // ShaderMaterials (the ocean) hold textures in uniforms that m.dispose()
+    // does NOT free: the procedural ripple-normal and foam tiles, and the
+    // reflection target's colour attachment. Free them here or they leak GPU
+    // memory on every StrictMode remount / context-restore rebuild. (The
+    // ocean's own dispose() additionally frees the render target itself, which
+    // is not reachable through any material.)
     const uniforms = (m as ShaderMaterial).uniforms
     if (uniforms) {
       for (const name in uniforms) {
@@ -92,8 +91,8 @@ export const createScene = (
 
   scene.add(sky.sky, sky.sunLight, sky.hemiLight) // moves sky.sky out of skyBakeScene
 
-  const water = createWater(sky.sun)
-  scene.add(water.water)
+  const water = createOcean(sky.sun)
+  scene.add(water.mesh)
 
   scene.add(createBuoys())
   scene.add(createIslands())
@@ -130,6 +129,12 @@ export const createScene = (
       // leak it on every StrictMode remount / context-restore. windViz owns the
       // explicit free.
       windViz.dispose()
+      // Free the ocean explicitly too. The traverse below reaches its geometry
+      // and its uniform textures, but the reflection pass's render target (its
+      // framebuffer and depth attachment) is owned by the reflector and has no
+      // Mesh to hang off — leaked, it costs several MB of GPU memory on every
+      // StrictMode remount and context-restore rebuild.
+      water.dispose()
       // Release every geometry/material in the graph, then the renderer's GPU
       // resources. Deliberately NOT forceContextLoss(): React StrictMode (and
       // the context-restore rebuild) reuse the SAME <canvas>, and force-losing

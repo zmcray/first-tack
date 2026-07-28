@@ -63,29 +63,106 @@ export const RENDER_PARAMS = {
     hemiIntensity: 2.6,
   },
 
+  /** The displaced Gerstner ocean (src/render/ocean). Everything here is a dial
+   *  on a physically-derived surface: the wave spectrum comes from the sim's
+   *  wind via a Pierson-Moskowitz fit, and these scale it rather than replace
+   *  it, so "more waves" can never produce a sea that could not exist. Tuned by
+   *  looking at `npm run shot -- --preset water-grazing,hero`, not by reasoning. */
   water: {
-    /** Plane extent. Recentered on the boat each frame so it reads infinite. */
-    sizeM: 10000,
-    /** Reflection render-target size. 1024 (up from 512) so the mirrored boat
-     *  reads crisp, not pixel-crawly, in the hero shot ... affordable with
-     *  shadows off. */
+    /** Reflection render-target size (square). The mirror pass is a full extra
+     *  scene draw, so this is the single biggest water cost; 1024 keeps the
+     *  reflected rig legible without paying for detail the wave distortion
+     *  immediately scrambles. */
     textureSize: 1024,
-    /** Low distortion so the reflection sits STILL and mirror-like instead of
-     *  swimming. At 3.0 the scrolling normal map tore the boat's reflection
-     *  apart at the waterline; the mockup water is near-glassy. */
-    distortionScale: 0.65,
-    /** Lighter, desaturated steel-blue toward the freesail mockup's water. The
-     *  foreground sees mostly this base color at a steep angle, so it has to be
-     *  this light to read as bright water instead of going navy under the ACES
-     *  toe. */
-    waterColor: 0x8a8478,
-    /** Warm gold sun glint on the water ... amber-gold so the glitter path reads
-     *  as warm sunlight on the water instead of a white hotspot. Warmed toward
-     *  honey so the sheen on the water matches the mockup's golden path. */
+
+    /** Multiplies the physical Pierson-Moskowitz wave height. Above 1 because
+     *  a fully-developed sea at sailing-lesson wind speeds is honestly rather
+     *  flat, and flat water is the failure mode this whole module exists to
+     *  fix: waves need silhouette against the horizon to read as water at all. */
+    amplitudeScale: 1.35,
+    /** Fraction of the fully-developed peak wavelength the sea peaks at (fetch
+     *  limitation). At 1.0 a 17-knot breeze peaks near 70 m and the near field
+     *  is a featureless ocean roll; this pulls the peak into the 25-35 m band
+     *  where crests have silhouette at sailing range. */
+    peakWavelengthScale: 0.42,
+    /** Total Gerstner steepness (sum of every component's Q*A*k). This is the
+     *  self-intersection bound, not a taste knob — at 1.0 crests are exactly
+     *  cusped and beyond it the surface folds through itself. */
+    steepness: 0.86,
+    /** Angle (rad) between the wind sea and the long swell. A single wave
+     *  direction reads as corduroy; a swell crossing the chop is the cheapest
+     *  change that makes a sea look photographed. */
+    swellOffsetRad: 0.62,
+    /** Extra amplitude on the three longest components — the ocean-scale roll
+     *  that a local wind has not had time or fetch to build. */
+    swellBoost: 2.1,
+
+    /** Body colour looking straight down through metres of water. */
+    deepColor: 0x08202c,
+    /** Body colour through a thin, lit crest — the green that appears where a
+     *  wave face gets thin enough to see light through. */
+    shallowColor: 0x2a6d74,
+    /** Subsurface scattering tint. Backlit crests glow this, and it is the term
+     *  that makes the surface read as WET rather than as shiny plastic. */
+    sssColor: 0x2fa884,
+    /** Whitecap foam. Slightly cool and never pure white: blown white foam is
+     *  the most reliable tell of CG water. */
+    foamColor: 0xe8f0ee,
+
+    /** Diffuse sea bounce onto the boat (sky.ts hemisphere light's ground
+     *  colour) — kept lighter and greyer than the shading colours above,
+     *  because what reaches a hull is the whole sea's average, glitter path
+     *  included, not the colour of one trough. */
+    waterColor: 0x5f7f8c,
+    /** Warm gold sun glint. Amber-gold so the glitter path reads as sunlight on
+     *  water rather than as a white hotspot. Also the key light's colour. */
     sunColor: 0xffd488,
-    /** Normal-map scroll speed (texture-space units/sec equivalent). Slowed so
-     *  the ripples drift gently rather than racing the reflection around. */
-    flowSpeed: 0.4,
+
+    /** How much of the planar reflection survives the Fresnel weight. */
+    reflectionStrength: 0.9,
+    /** Reflection UV offset per unit of surface normal. This is what BREAKS the
+     *  reflection over the waves; at 0 the mirror pass reads as a smear. */
+    distortion: 0.055,
+    /** Ceiling on reflected radiance from the (un-tone-mapped, HDR) mirror
+     *  pass. The sky near the sun is tens of units bright; unclamped it lands
+     *  past the ACES shoulder and the whole sun side of the sea flattens into a
+     *  single white shape with no wave structure in it. */
+    reflectionClamp: 1.8,
+    /** Fraction of the reflection added below the Fresnel weight, standing in
+     *  for an ambient sky term. Tiny, and it has to be: the mirror pass is
+     *  linear HDR where the near-sun sky runs to tens of units, while the body
+     *  colour is a couple of hundredths in linear — at anything above about a
+     *  percent this term simply overwrites the sea's own colour with sky and
+     *  the whole surface goes pale mint. */
+    ambientReflect: 0.012,
+    /** Strength of the backlit-crest translucency. */
+    sssStrength: 1.35,
+    /** Peak radiance of the broad anisotropic sun path. The lobe is
+     *  peak-normalised, so this reads directly as "how bright is the brightest
+     *  point of the glitter path" before tone mapping. */
+    specularStrength: 5.0,
+    /** Per-facet sparkle riding on the sun path. Continuous specular reads as
+     *  plastic; water flashes. */
+    glitterStrength: 11.0,
+
+    /** Jacobian below which the surface counts as folding, i.e. breaking. 1.0
+     *  is flat water, 0 is a cusp — so this is "how close to breaking before
+     *  foam appears". */
+    foamThreshold: 0.17,
+    /** Width of the foam ramp below the threshold. */
+    foamSoftness: 0.22,
+    /** Extra foam spilled down the face of the tallest crests, independent of
+     *  folding — the wind-blown streak rather than the break itself. */
+    foamCrest: 0.0,
+
+    /** Strength of the sub-geometric ripple normals (below ~2 m wavelength,
+     *  which the mesh cannot carry). */
+    detailStrength: 0.28,
+    /** World tile sizes (m) of the three ripple octaves. Deliberately not
+     *  harmonically related, so their repeats never coincide. */
+    detailScalesM: [11.3, 3.1, 0.87],
+    /** Downwind drift of the ripple octaves, in tile-widths per second. */
+    driftSpeed: 0.055,
   },
 
   fog: {

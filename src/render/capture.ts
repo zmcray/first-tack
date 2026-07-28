@@ -136,6 +136,33 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     seconds: 16,
     layers: ['wedge', 'telltales', 'arrows', 'particles'],
   },
+  {
+    id: 'ocean-grazing',
+    intent:
+      'Ocean only, eye just clear of the crests, boat out of frame. The wave-field test: silhouette against the horizon, crest-to-crest parallax, and whether a wave still reads as a WAVE at two hundred metres. Sits higher than water-grazing on purpose — until the hull floats on the wave field the boat stays pinned at y=0, so a half-metre eye spends half its time inside a crest and grades the underwater path instead of the surface.',
+    eye: [-26, 2.4, 4],
+    target: [-6, 1.6, -70],
+    fovDeg: 55,
+    seconds: 22,
+  },
+  {
+    id: 'ocean-sunpath',
+    intent:
+      'Straight up the sun path from just above the crests. Grades the glitter: a real sun path is a long broken corridor of individual flashes, and the classic CG failures — one round white hotspot, or a flat blown-out half-frame with no wave structure left in it — are only visible from here.',
+    eye: [14, 3.4, 26],
+    target: [-42.6, 0.2, -24.9],
+    fovDeg: 60,
+    seconds: 26,
+  },
+  {
+    id: 'ocean-backlit',
+    intent:
+      'Low and looking INTO the sun, so every crest between the eye and the horizon is lit from behind. Grades subsurface scattering — backlit crests must glow translucent green, which is the single term that makes water read as wet rather than as shiny plastic.',
+    eye: [44, 2.0, 4],
+    target: [-12.6, 0.5, -46.9],
+    fovDeg: 62,
+    seconds: 30,
+  },
 ] as const
 
 export const findPreset = (id: string): CapturePreset | undefined =>
