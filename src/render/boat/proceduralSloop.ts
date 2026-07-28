@@ -1,7 +1,7 @@
 import { BoxGeometry, Color, DoubleSide, Group, MeshBasicMaterial } from 'three'
 import { RENDER_PARAMS } from '../renderParams'
 import { buildDeck } from './deck'
-import { buildCrew, buildDeckHardware, buildGuardrails } from './fittings'
+import { buildCrew, buildDeckHardware, buildGuardrails, buildRunningRigging } from './fittings'
 import { buildHullShell, buildKeel } from './hull'
 import { buildJibRig, buildMainRig, buildMast, buildRudder, buildStandingRigging } from './rig'
 import type { BoatRig } from './rigContract'
@@ -43,20 +43,39 @@ export const createProceduralSloop = (): BoatRig => {
   // wants a single `hull` node and the renderer never animates any of it.
   const hull = new Group()
   hull.name = 'hull'
-  hull.add(buildHullShell(), buildDeck(), buildGuardrails(), buildDeckHardware(), buildCrew(), buildKeel())
+  hull.add(
+    buildHullShell(),
+    buildDeck(),
+    buildGuardrails(),
+    buildDeckHardware(),
+    buildRunningRigging(),
+    buildCrew(),
+    buildKeel(),
+  )
   heel.add(hull)
 
-  const { mast, mastheadMount } = buildMast()
-  heel.add(mast, mastheadMount, buildStandingRigging())
+  const { mast, mastheadMount, detail } = buildMast()
+  heel.add(mast, mastheadMount, detail, buildStandingRigging())
 
-  const { boom, mainsail, mainsailPort } = buildMainRig(telltaleGeometry, telltaleMaterials)
+  const { boom, main } = buildMainRig(telltaleGeometry, telltaleMaterials)
   heel.add(boom)
 
-  const { jib, jibSail, jibSailPort } = buildJibRig(telltaleGeometry, telltaleMaterials)
-  heel.add(jib)
+  const { jibMount, jib, headsail } = buildJibRig(telltaleGeometry, telltaleMaterials)
+  heel.add(jibMount)
 
   const rudder = buildRudder()
   heel.add(rudder)
 
-  return { root, yaw, heel, mastheadMount, boom, jib, rudder, mainsail, jibSail, mainsailPort, jibSailPort }
+  return {
+    root,
+    yaw,
+    heel,
+    mastheadMount,
+    boom,
+    jib,
+    rudder,
+    mainsail: main.mesh,
+    jibSail: headsail.mesh,
+    sails: { main: main.handle, jib: headsail.handle },
+  }
 }

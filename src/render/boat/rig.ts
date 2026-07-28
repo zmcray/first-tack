@@ -1,11 +1,13 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh } from 'three'
+import { BoxGeometry, CylinderGeometry, Group, Mesh, Vector3 } from 'three'
 import type { BoxGeometry as BoxGeometryType, MeshBasicMaterial } from 'three'
 import { RENDER_PARAMS } from '../renderParams'
-import { strut, type P3 } from './geometry'
-import { brightwork, canvas, paint, sparGrey, sparWood, telltalePair, wire } from './materials'
-import { curvedSail } from './sails'
+import { rope, strut, type P3 } from './geometry'
+import { sparGrey, sparWood, telltalePair } from './materials'
+import { cordage, rigging } from './fittings'
+import { joineryMaterial, stainless } from './deck'
+import { createSail, type Sail } from './sails'
 
-const P = RENDER_PARAMS.palette
+const B = RENDER_PARAMS.boat
 
 /**
  * The rig: the spars, the wires that hold them up, and the pivots the sim
@@ -19,23 +21,70 @@ export const MAST_TOP_Y = MAST_BASE_Y + MAST_HEIGHT
 export const GOOSENECK: P3 = [0, 1.3, MAST_Z]
 export const BOOM_LENGTH = 3.6
 
+/** Stemhead fitting: where the forestay lands and the headsail tack shackles on. */
+export const STEMHEAD: P3 = [0, 1.0, -3.5]
+/** Hounds: where the forestay meets the mast, and the headsail head hoists to. */
+export const HOUNDS: P3 = [0, 8.2, MAST_Z]
+
+/**
+ * Rake of the forestay from vertical. A headsail rotates about its own LUFF,
+ * not about a vertical line — so the sheeting pivot has to be tilted onto the
+ * stay before rotation.y means anything. Without this the head of the genoa
+ * swings a metre to leeward every time the sheet is trimmed, tearing itself off
+ * the wire it is supposed to be hanked to.
+ */
+export const FORESTAY_RAKE_RAD = Math.atan2(HOUNDS[2] - STEMHEAD[2], HOUNDS[1] - STEMHEAD[1])
+export const FORESTAY_LENGTH = Math.hypot(HOUNDS[1] - STEMHEAD[1], HOUNDS[2] - STEMHEAD[2])
+
 /** Telltale materials, shared by every yarn on the boat. */
 export interface TelltaleMaterials {
   readonly port: MeshBasicMaterial
   readonly starboard: MeshBasicMaterial
 }
 
-/** The mast spar plus the masthead attachment reference. */
-export const buildMast = (): { readonly mast: Mesh; readonly mastheadMount: Group } => {
-  const mast = new Mesh(new CylinderGeometry(0.075, 0.095, MAST_HEIGHT, 12), sparWood())
+/**
+ * The mast: a tapered spar with a sail track down its after face, a masthead
+ * crane, and the mast boot at the partners. The taper matters — a parallel pole
+ * reads as scaffolding; every real spar is noticeably thinner at the top.
+ */
+export const buildMast = (): { readonly mast: Mesh; readonly mastheadMount: Group; readonly detail: Group } => {
+  const mast = new Mesh(new CylinderGeometry(0.062, 0.098, MAST_HEIGHT, 16), sparWood())
   mast.name = 'mast'
   mast.position.set(0, MAST_BASE_Y + MAST_HEIGHT / 2, MAST_Z)
+  // A spar section is a fore-and-aft ellipse, not a circle: deep enough to
+  // resist bending, narrow across. It also gives the mast a bright edge and a
+  // shaded one instead of a uniform tube.
+  mast.scale.set(1, 1, 1.35)
 
   const mastheadMount = new Group()
   mastheadMount.name = 'mastheadMount'
   mastheadMount.position.set(0, MAST_TOP_Y, MAST_Z)
 
-  return { mast, mastheadMount }
+  const detail = new Group()
+  const metal = rigging()
+
+  // Sail track: the slot the mainsail luff slides run in, down the after face.
+  const track = new Mesh(new BoxGeometry(0.03, MAST_HEIGHT - 0.5, 0.022), metal)
+  track.position.set(0, MAST_BASE_Y + MAST_HEIGHT / 2, MAST_Z + 0.088)
+  detail.add(track)
+
+  // Masthead crane and sheave box.
+  const crane = new Mesh(new BoxGeometry(0.075, 0.09, 0.3), metal)
+  crane.position.set(0, MAST_TOP_Y - 0.02, MAST_Z + 0.06)
+  detail.add(crane)
+  const windex = new Mesh(new CylinderGeometry(0.006, 0.006, 0.34, 6), metal)
+  windex.position.set(0, MAST_TOP_Y + 0.17, MAST_Z)
+  detail.add(windex)
+
+  // Mast boot at deck level, and the gooseneck fitting.
+  const boot = new Mesh(new CylinderGeometry(0.13, 0.15, 0.11, 14), sparGrey())
+  boot.position.set(0, MAST_BASE_Y + 0.16, MAST_Z)
+  detail.add(boot)
+  const gooseneckFitting = new Mesh(new BoxGeometry(0.09, 0.13, 0.1), metal)
+  gooseneckFitting.position.set(0, GOOSENECK[1], MAST_Z + 0.11)
+  detail.add(gooseneckFitting)
+
+  return { mast, mastheadMount, detail }
 }
 
 /**
@@ -44,30 +93,45 @@ export const buildMast = (): { readonly mast: Mesh; readonly mastheadMount: Grou
  * spreaders are what make the rig read as a real stayed mast rather than bare
  * wires to the masthead — the shrouds break over their tips on the way down to
  * the chainplates.
+ *
+ * Wire radius is a rendering decision, not a scale one. At 12 mm a shroud is
+ * roughly a pixel wide at chase distance, and a one-pixel dark line against a
+ * bright sky breaks into dashes under any resampling. 18 mm of bright stainless
+ * survives; it is technically oversize and it is the right call.
  */
 export const buildStandingRigging = (): Group => {
   const g = new Group()
-  g.add(strut([0, 1.0, -3.5], [0, 8.2, MAST_Z], wire())) // forestay (to the hounds)
-  g.add(strut([0, 0.86, 3.2], [0, MAST_TOP_Y - 0.1, MAST_Z], wire())) // backstay
+  const w = rigging()
+  const R = 0.013
 
-  const spreaderY = MAST_BASE_Y + MAST_HEIGHT * 0.55
-  const spreaderTip = 0.9
-  const spreader = (sign: number): Mesh => {
-    const m = new Mesh(new CylinderGeometry(0.028, 0.034, spreaderTip, 6), sparWood())
-    m.rotation.z = Math.PI / 2
-    m.position.set((sign * spreaderTip) / 2, spreaderY, MAST_Z)
-    return m
-  }
-  g.add(spreader(1), spreader(-1))
+  g.add(strut(STEMHEAD, HOUNDS, w, R * 1.15, 8)) // forestay
+  g.add(strut([0, 0.9, 3.42], [0, MAST_TOP_Y - 0.06, MAST_Z], w, R, 8)) // backstay
+
+  const spreaderY = MAST_BASE_Y + MAST_HEIGHT * 0.56
+  const spreaderTip = 0.95
   for (const side of [-1, 1] as const) {
-    g.add(strut([side * 1.18, 0.72, MAST_Z], [side * spreaderTip, spreaderY, MAST_Z], wire())) // lower
-    g.add(strut([side * spreaderTip, spreaderY, MAST_Z], [0, MAST_TOP_Y - 0.1, MAST_Z], wire())) // cap
+    // Spreaders sweep aft and cock upward, as they must to bisect the shroud
+    // angle; a spreader at dead 90 degrees is a modelling shortcut.
+    const tip: P3 = [side * spreaderTip, spreaderY + 0.07, MAST_Z + 0.16]
+    const rootPt: P3 = [side * 0.07, spreaderY, MAST_Z]
+    const sp = strut(rootPt, tip, sparWood(), 0.028, 8)
+    g.add(sp)
+
+    const chainplate: P3 = [side * 1.16, 0.74, MAST_Z + 0.05]
+    g.add(strut(chainplate, tip, w, R, 8)) // cap shroud, lower panel
+    g.add(strut(tip, [0, MAST_TOP_Y - 0.35, MAST_Z], w, R, 8)) // cap shroud, upper panel
+    // Lower shroud straight to the hounds, and an aft lower for fore-and-aft
+    // support: three wires a side is what a masthead rig actually carries.
+    g.add(strut([side * 1.1, 0.74, MAST_Z - 0.42], [side * 0.075, spreaderY - 0.15, MAST_Z], w, R * 0.85, 8))
+    g.add(strut([side * 1.08, 0.76, MAST_Z + 0.5], [side * 0.075, spreaderY - 0.15, MAST_Z], w, R * 0.85, 8))
+
+    // Bottlescrew at the chainplate — the one piece of rigging hardware that is
+    // always visible from the deck.
+    const screw = new Mesh(new CylinderGeometry(0.02, 0.02, 0.2, 8), w)
+    screw.position.set(chainplate[0], chainplate[1] + 0.1, chainplate[2])
+    g.add(screw)
   }
 
-  // Halyards run close down the after face of the mast and make off at the
-  // gooseneck, so the spar isn't a bare pole.
-  g.add(strut([0.06, MAST_TOP_Y - 0.15, MAST_Z + 0.09], [0.06, 1.35, MAST_Z + 0.09], wire()))
-  g.add(strut([-0.05, 8.1, MAST_Z + 0.09], [-0.05, 1.35, MAST_Z + 0.09], wire()))
   return g
 }
 
@@ -79,78 +143,124 @@ export const buildStandingRigging = (): Group => {
 export const buildMainRig = (
   telltaleGeometry: BoxGeometryType,
   telltaleMaterials: TelltaleMaterials,
-): { readonly boom: Group; readonly mainsail: Mesh; readonly mainsailPort: Mesh } => {
+): { readonly boom: Group; readonly main: Sail } => {
   const boom = new Group()
   boom.name = 'boom'
   boom.position.set(GOOSENECK[0], GOOSENECK[1], GOOSENECK[2])
 
-  const boomSpar = new Mesh(new CylinderGeometry(0.05, 0.05, BOOM_LENGTH, 8), sparWood())
-  boomSpar.rotation.x = Math.PI / 2
+  const boomSpar = new Mesh(new CylinderGeometry(0.045, 0.058, BOOM_LENGTH, 14), sparWood())
+  boomSpar.rotation.x = -Math.PI / 2 // thicker end forward, at the gooseneck
   boomSpar.position.set(0, 0, BOOM_LENGTH / 2)
+  boomSpar.scale.set(1, 1, 1.25) // a boom section is deeper than it is wide
   boom.add(boomSpar)
 
-  // Mainsheet tackle hanging from the aft boom: a block and falls dropping
-  // toward the cockpit. A child of the boom, so it swings with the trim.
-  const block = new Mesh(new BoxGeometry(0.07, 0.13, 0.05), sparGrey())
-  block.position.set(0, -0.16, BOOM_LENGTH * 0.82)
-  boom.add(block)
-  boom.add(strut([0.03, -0.12, BOOM_LENGTH * 0.82], [0.03, -1.0, BOOM_LENGTH * 0.82], wire()))
-  boom.add(strut([-0.03, -0.12, BOOM_LENGTH * 0.82], [-0.03, -1.0, BOOM_LENGTH * 0.82], wire()))
+  const metal = rigging()
+  const line = cordage()
+
+  // Mainsheet: a two-part tackle from the boom end down to the traveller car,
+  // with the tail leading forward. Rope, not wire, and it sags.
+  const sheetAnchor: P3 = [0, -0.075, BOOM_LENGTH * 0.84]
+  const boomBlock = new Mesh(new BoxGeometry(0.05, 0.1, 0.075), metal)
+  boomBlock.position.set(sheetAnchor[0], sheetAnchor[1] - 0.05, sheetAnchor[2])
+  boom.add(boomBlock)
+  // The falls drop toward the traveller (which sits below and forward of the
+  // boom end); their length changes with trim, but at any trim they hang.
+  boom.add(rope([0.03, -0.11, BOOM_LENGTH * 0.84], [0.05, -1.05, BOOM_LENGTH * 0.44], line, 0.015, 0.011))
+  boom.add(rope([-0.03, -0.11, BOOM_LENGTH * 0.84], [-0.05, -1.05, BOOM_LENGTH * 0.44], line, 0.02, 0.011))
+
+  // Kicking strap (vang) from under the boom down to the mast foot. This is
+  // what holds the boom DOWN, and it is conspicuous by its absence.
+  const vang = new Mesh(new CylinderGeometry(0.028, 0.034, 0.62, 10), metal)
+  vang.position.set(0, -0.32, 0.5)
+  vang.rotation.x = -0.62
+  boom.add(vang)
+
+  // Outhaul car and the clew fitting at the aft end.
+  const clewFitting = new Mesh(new BoxGeometry(0.05, 0.07, 0.11), metal)
+  clewFitting.position.set(0, 0.06, BOOM_LENGTH - 0.06)
+  boom.add(clewFitting)
+
+  // Reefing lines lying along the boom, and the sail's own foot fed into the
+  // groove — small, but they stop the spar reading as a broom handle.
+  boom.add(rope([0.05, -0.02, 0.35], [0.05, -0.02, BOOM_LENGTH - 0.25], line, 0.025, 0.008))
+  boom.add(rope([-0.05, -0.02, 0.4], [-0.05, -0.02, BOOM_LENGTH - 0.3], line, 0.03, 0.008))
+
+  // Lazy jacks: the light lines from the topping-lift area down to the boom
+  // that catch the sail when it drops. They frame the mainsail beautifully.
+  for (const side of [-1, 1] as const) {
+    boom.add(rope([side * 0.02, 0.0, 1.1], [side * 0.55, 3.1, 0.55], line, -0.12, 0.007))
+    boom.add(rope([side * 0.02, 0.0, 2.2], [side * 0.55, 3.1, 0.55], line, -0.14, 0.007))
+  }
 
   // Mainsail corners are LOCAL to the boom pivot: tack at the gooseneck, head
-  // up the mast, clew at the boom end. A battened roach bows the leech aft past
-  // the straight line, the way a real mainsail does.
-  const luff = MAST_TOP_Y - GOOSENECK[1] - 0.3
-  const mainsail = new Mesh(curvedSail([0, 0, 0], [0, luff, 0], [0, 0, BOOM_LENGTH], 12, 0.85, 1, 0.55), canvas())
-  mainsail.name = 'mainsail'
-  boom.add(mainsail)
-  // Port-tack twin with the draft baked to -X. The renderer swaps visibility
-  // instead of mirroring with scale.x = -1: a negatively scaled mesh renders
-  // inside-out (inverted winding + normals), which lit the canvas by nothing
-  // but its faint emissive — the "sails turn black on port tack" bug.
-  const mainsailPort = new Mesh(
-    curvedSail([0, 0, 0], [0, luff, 0], [0, 0, BOOM_LENGTH], 12, 0.85, -1, 0.55),
-    canvas(),
-  )
-  mainsailPort.name = 'mainsailPort'
-  mainsailPort.visible = false
-  boom.add(mainsailPort)
+  // just under the masthead, clew at the boom end. The head is a real headboard
+  // width rather than a mathematical point, so the top of the sail does not
+  // pinch into a needle the way a bare triangle does.
+  const luff = MAST_TOP_Y - GOOSENECK[1] - 0.35
+  const main = createSail('mainsail', {
+    tack: new Vector3(0, 0.06, 0.1),
+    head: new Vector3(0, luff, 0.13),
+    clew: new Vector3(0, 0.12, BOOM_LENGTH - 0.08),
+    roach: 0.62,
+    footRound: 0.14,
+    maxCamber: B.mainCamber,
+  })
+  boom.add(main.mesh)
 
   boom.add(
     ...telltalePair(telltaleGeometry, telltaleMaterials, 'main', 2.4, 0.55, 0.3),
     ...telltalePair(telltaleGeometry, telltaleMaterials, 'main', 4.3, 0.55, 1.4),
     ...telltalePair(telltaleGeometry, telltaleMaterials, 'main', 6.1, 0.55, 2.7),
   )
-  return { boom, mainsail, mainsailPort }
+  return { boom, main }
 }
 
 /**
- * A large overlapping genoa on a pivot near the bow: a tall luff and a long
- * foot whose clew sweeps aft past the mast, the way a real genoa overlaps.
+ * A large overlapping genoa. The sheeting pivot hangs off a mount raked onto
+ * the forestay, so `jib.rotation.y` swings the clew about the luff exactly as a
+ * headsail does — the luff itself stays hanked to the wire.
+ *
+ * Corners are given in HEEL space (where the rig's other dimensions live) and
+ * converted into the raked pivot's local frame, because writing them out
+ * pre-rotated by 22 degrees would be unreadable and impossible to adjust.
  */
 export const buildJibRig = (
   telltaleGeometry: BoxGeometryType,
   telltaleMaterials: TelltaleMaterials,
-): { readonly jib: Group; readonly jibSail: Mesh; readonly jibSailPort: Mesh } => {
+): { readonly jibMount: Group; readonly jib: Group; readonly headsail: Sail } => {
+  const jibMount = new Group()
+  jibMount.position.set(STEMHEAD[0], STEMHEAD[1], STEMHEAD[2])
+  jibMount.rotation.x = FORESTAY_RAKE_RAD
+
   const jib = new Group()
   jib.name = 'jib'
-  jib.position.set(0, 0.9, -2.9)
+  jibMount.add(jib)
 
-  const luff = 7.8
-  const foot = 3.4
-  const jibSail = new Mesh(curvedSail([0, 0, 0], [0, luff, 0], [0, 0.5, foot], 12, 0.58, 1, 0.18), canvas())
-  jibSail.name = 'jibSail'
-  jib.add(jibSail)
-  const jibSailPort = new Mesh(curvedSail([0, 0, 0], [0, luff, 0], [0, 0.5, foot], 12, 0.58, -1, 0.18), canvas())
-  jibSailPort.name = 'jibSailPort'
-  jibSailPort.visible = false
-  jib.add(jibSailPort)
+  // Heel-space -> pivot-local: undo the mount translation, then the rake.
+  const toLocal = (heel: P3): Vector3 => {
+    const v = new Vector3(heel[0] - STEMHEAD[0], heel[1] - STEMHEAD[1], heel[2] - STEMHEAD[2])
+    return v.applyAxisAngle(new Vector3(1, 0, 0), -FORESTAY_RAKE_RAD)
+  }
+
+  const headsail = createSail('jibSail', {
+    // Tack just above the stemhead fitting; head a touch below the hounds so
+    // the halyard sheave and the swivel have somewhere to live.
+    tack: toLocal([0, STEMHEAD[1] + 0.18, STEMHEAD[2] + 0.06]),
+    head: toLocal([HOUNDS[0], HOUNDS[1] - 0.25, HOUNDS[2] - 0.1]),
+    // The clew of a genoa sweeps aft PAST the mast to overlap the main; it leads
+    // to a track on the side deck at about shoulder height.
+    clew: toLocal([0, 1.55, 0.85]),
+    roach: 0.06, // a headsail leech is nearly straight — it has no battens
+    footRound: 0.22,
+    maxCamber: B.jibCamber,
+  })
+  jib.add(headsail.mesh)
 
   jib.add(
     ...telltalePair(telltaleGeometry, telltaleMaterials, 'jib', 2.2, 0.5, 0.8),
     ...telltalePair(telltaleGeometry, telltaleMaterials, 'jib', 3.9, 0.5, 2.1),
   )
-  return { jib, jibSail, jibSailPort }
+  return { jibMount, jib, headsail }
 }
 
 /**
@@ -165,19 +275,39 @@ export const buildJibRig = (
 export const buildRudder = (): Group => {
   const rudder = new Group()
   rudder.name = 'rudder'
-  rudder.position.set(0, -0.2, 3.2)
+  rudder.position.set(0, -0.15, 3.35)
 
-  const blade = new Mesh(new BoxGeometry(0.05, 1.3, 0.5), paint(P.tar))
-  blade.position.set(0, -0.65, 0.1)
-  rudder.add(blade)
+  const wood = joineryMaterial()
+  const metal = stainless()
 
-  const tiller = new Mesh(new BoxGeometry(0.06, 0.06, 1.5), brightwork())
+  // Blade: a foil with real thickness and a swept trailing edge, not a plank.
+  // Built as a stack of tapering slabs so the tip narrows in chord as well as
+  // thickness — the outline is what shows above the water in a heeled shot.
+  for (let i = 0; i < 5; i++) {
+    const t = i / 4
+    const chord = 0.52 - 0.16 * t
+    const thick = 0.062 - 0.028 * t
+    const slab = new Mesh(new BoxGeometry(thick, 0.28, chord), metal)
+    slab.position.set(0, -0.14 - i * 0.27, 0.04 + t * 0.16)
+    rudder.add(slab)
+  }
+  const stock = new Mesh(new CylinderGeometry(0.032, 0.032, 0.5, 10), metal)
+  stock.position.set(0, 0.05, -0.02)
+  rudder.add(stock)
+
+  // Tiller: a laminated arm, tapering forward, rising slightly as it reaches
+  // into the cockpit so it clears the bridgedeck.
+  const tiller = new Mesh(new CylinderGeometry(0.028, 0.042, 1.5, 10), wood)
   tiller.name = 'tiller'
-  tiller.position.set(0, 0.85, -0.75)
+  tiller.rotation.x = Math.PI / 2 - 0.09
+  tiller.position.set(0, 0.79, -0.78)
   rudder.add(tiller)
+  const head = new Mesh(new BoxGeometry(0.075, 0.09, 0.16), metal)
+  head.position.set(0, 0.72, -0.05)
+  rudder.add(head)
 
-  // Tiller extension: a thin hiking stick angling up and inboard from the
-  // tiller's forward end toward the helmsman's hand.
-  rudder.add(strut([0, 0.88, -1.45], [0.28, 1.12, -1.2], sparWood()))
+  // Tiller extension, angled up and inboard toward where a hand would be.
+  rudder.add(strut([0, 0.88, -1.48], [0.3, 1.1, -1.18], wood, 0.016, 8))
+
   return rudder
 }

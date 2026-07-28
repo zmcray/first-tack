@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { createSimulator, initialState } from '../../../sim'
 import { headingToThreeYaw, heelToThreeRoll, simPositionToThree } from '../../frameAdapter'
-import { createBoatView } from '../boatView'
+import { createBoatView, type BoatView } from '../boatView'
 import { createProceduralSloop } from '../proceduralSloop'
 
 const MAX_RUDDER = 0.6109 // ~35 deg, DEFAULT_PARAMS.maxRudderRad
+
+/** Signed leeward camber the renderer last handed the mainsail. */
+const mainFill = (view: BoatView): number => view.rig.sails!.main.shape.fill
 
 describe('createBoatView.update', () => {
   it('places the boat in the world via the frame adapter', () => {
@@ -58,7 +61,7 @@ describe('createBoatView.update', () => {
     expect(view.rig.boom.rotation.y).toBeGreaterThan(0) // +rotation.y = aft-end to +X
   })
 
-  it('bellies the sail to leeward — the matching twin shows, always at positive scale', () => {
+  it('bellies the sail to leeward — the fill sign follows the tack', () => {
     const view = createBoatView(createProceduralSloop())
 
     // Wind over the port bow → boom + sail to starboard (leeward).
@@ -71,11 +74,8 @@ describe('createBoatView.update', () => {
     const stbdFrame = stbd.frame()
     view.update(stbd.state, stbdFrame, stbd.controls, MAX_RUDDER)
     expect(stbdFrame.rig.mainBoomRad).toBeGreaterThan(0)
-    expect(view.rig.mainsail!.visible).toBe(true) // starboard twin carries the belly
-    expect(view.rig.mainsailPort!.visible).toBe(false)
-    expect(view.rig.mainsail!.scale.x).toBeGreaterThan(0)
-    expect(view.rig.jibSail!.visible).toBe(true)
-    expect(view.rig.jibSail!.scale.x).toBeGreaterThan(0)
+    expect(mainFill(view)).toBeGreaterThan(0) // belly to +X (starboard)
+    expect(view.rig.sails!.jib.shape.fill).toBeGreaterThan(0)
 
     // Mirror the situation: wind over the starboard bow → boom + sail to port.
     const port = createSimulator({
@@ -87,13 +87,53 @@ describe('createBoatView.update', () => {
     const portFrame = port.frame()
     view.update(port.state, portFrame, port.controls, MAX_RUDDER)
     expect(portFrame.rig.mainBoomRad).toBeLessThan(0)
-    // The port-baked twin shows; NO mesh ever gets a negative scale (a mirrored
-    // mesh renders inside-out and turned the sails black on port tack).
-    expect(view.rig.mainsailPort!.visible).toBe(true)
-    expect(view.rig.mainsail!.visible).toBe(false)
-    expect(view.rig.mainsailPort!.scale.x).toBeGreaterThan(0)
-    expect(view.rig.jibSailPort!.visible).toBe(true)
-    expect(view.rig.jibSailPort!.scale.x).toBeGreaterThan(0)
+    expect(mainFill(view)).toBeLessThan(0) // belly throws cleanly to −X
+    expect(view.rig.sails!.jib.shape.fill).toBeLessThan(0)
+  })
+
+  it('twists the head off to leeward, and opens it further as the sheet is eased', () => {
+    // Twist is the cue no rigid mesh can express, so it is the one worth
+    // pinning: a hard-sheeted sail stands nearly straight, an eased one falls
+    // open at the head.
+    const hard = createSimulator({
+      initial: { heading: Math.PI / 2 },
+      env: { windFromRad: 0, windSpeedMs: 6 },
+      controls: { rudder: 0, mainSheet: 1, jibSheet: 1 },
+    })
+    hard.stepN(120)
+    const hardView = createBoatView(createProceduralSloop())
+    hardView.update(hard.state, hard.frame(), hard.controls, MAX_RUDDER)
+    const hardTwist = hardView.rig.sails!.main.shape.twistRad
+
+    const eased = createSimulator({
+      initial: { heading: Math.PI / 2 },
+      env: { windFromRad: 0, windSpeedMs: 6 },
+      controls: { rudder: 0, mainSheet: 0.15, jibSheet: 0.15 },
+    })
+    eased.stepN(120)
+    const easedView = createBoatView(createProceduralSloop())
+    easedView.update(eased.state, eased.frame(), eased.controls, MAX_RUDDER)
+
+    expect(hardTwist).toBeGreaterThan(0)
+    expect(easedView.rig.sails!.main.shape.twistRad).toBeGreaterThan(hardTwist)
+  })
+
+  it('keeps the draft inside the range a real sail can hold', () => {
+    const view = createBoatView(createProceduralSloop())
+    for (const sheet of [0, 0.5, 1]) {
+      for (const wind of [1, 8, 25]) {
+        const sim = createSimulator({
+          initial: { heading: Math.PI / 2 },
+          env: { windFromRad: 0, windSpeedMs: wind },
+          controls: { rudder: 0, mainSheet: sheet, jibSheet: sheet },
+        })
+        sim.stepN(120)
+        view.update(sim.state, sim.frame(), sim.controls, MAX_RUDDER)
+        const draft = view.rig.sails!.main.shape.draftPos
+        expect(draft).toBeGreaterThanOrEqual(0.3)
+        expect(draft).toBeLessThanOrEqual(0.58)
+      }
+    }
   })
 
   it('keeps a powered downwind frame filled instead of visually becalmed', () => {
@@ -111,8 +151,8 @@ describe('createBoatView.update', () => {
 
     expect(frame.luffing).toBe(false)
     expect(Math.abs(frame.rig.mainBoomRad)).toBeGreaterThan(0.5)
-    expect(Math.abs(view.rig.mainsail!.scale.x)).toBeGreaterThan(0.9)
-    expect(Math.abs(view.rig.jibSail!.scale.x)).toBeGreaterThan(0.9)
+    expect(Math.abs(mainFill(view))).toBeGreaterThan(0.9)
+    expect(Math.abs(view.rig.sails!.jib.shape.fill)).toBeGreaterThan(0.9)
   })
 
   it('flutters the sail belly while luffing — near-flat, oscillating with sim time', () => {
@@ -127,10 +167,7 @@ describe('createBoatView.update', () => {
     view.update(sim.state, frame, sim.controls, MAX_RUDDER)
     expect(frame.luffing).toBe(true)
 
-    const fillOf = (): number => {
-      const m = view.rig.mainsail!.visible ? view.rig.mainsail! : view.rig.mainsailPort!
-      return m.scale.x
-    }
+    const fillOf = (): number => Math.abs(mainFill(view))
     // Flogging canvas: a small residual belly, well short of powered-up (1.0).
     const a = fillOf()
     expect(a).toBeLessThan(0.5)
@@ -148,10 +185,7 @@ describe('createBoatView.update', () => {
     sim.stepN(60)
     const frame = sim.frame()
     const view = createBoatView(createProceduralSloop())
-    const mainScale = (): number => {
-      const active = view.rig.mainsail!.visible ? view.rig.mainsail! : view.rig.mainsailPort!
-      return active.scale.x
-    }
+    const mainScale = (): number => Math.abs(mainFill(view))
 
     const drawing = {
       ...frame,
@@ -174,10 +208,7 @@ describe('createBoatView.update', () => {
     const frame = sim.frame()
     const state = { ...sim.state, t: 0 }
     const view = createBoatView(createProceduralSloop())
-    const mainScale = (): number => {
-      const active = view.rig.mainsail!.visible ? view.rig.mainsail! : view.rig.mainsailPort!
-      return active.scale.x
-    }
+    const mainScale = (): number => Math.abs(mainFill(view))
     const flow = { ...frame.net.main, attachment: 0.1, luffSeverity: 0.9, stallSeverity: 0 }
 
     view.update(
@@ -202,10 +233,7 @@ describe('createBoatView.update', () => {
     const frame = sim.frame()
     const state = { ...sim.state, t: 0 }
     const view = createBoatView(createProceduralSloop())
-    const mainScale = (): number => {
-      const active = view.rig.mainsail!.visible ? view.rig.mainsail! : view.rig.mainsailPort!
-      return active.scale.x
-    }
+    const mainScale = (): number => Math.abs(mainFill(view))
     const flow = {
       ...frame.net.main,
       alpha: 0.6,
@@ -251,10 +279,8 @@ describe('createBoatView.update', () => {
     const frame = sim.frame()
     const headToWind = { ...frame, rig: { mainBoomRad: 0, jibBoomRad: 0 } }
     view.update(sim.state, headToWind, sim.controls, MAX_RUDDER)
-    const mainShown = view.rig.mainsail!.visible ? view.rig.mainsail! : view.rig.mainsailPort!
-    const jibShown = view.rig.jibSail!.visible ? view.rig.jibSail! : view.rig.jibSailPort!
-    expect(mainShown.scale.x).toBeLessThan(0.35) // flutter amplitude, not full draft
-    expect(jibShown.scale.x).toBeLessThan(0.35)
+    expect(Math.abs(mainFill(view))).toBeLessThan(0.35) // flutter amplitude, not full draft
+    expect(Math.abs(view.rig.sails!.jib.shape.fill)).toBeLessThan(0.35)
   })
 
   it('maps rudder helm directly onto the rudder pivot', () => {

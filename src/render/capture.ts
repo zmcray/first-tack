@@ -76,9 +76,12 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     id: 'helm',
     intent:
       'First-person from the helm: the default player view. Judges cockpit framing, sail shape from below, and horizon line.',
-    eye: [0.8, 1.85, 3.6],
-    target: [-0.2, 2.2, -22],
-    fovDeg: 65,
+    // Seated at the weather side of the cockpit: eye 0.75 m above the bench
+    // top, forward of the transom, not hovering over it. z = 3.6 put the camera
+    // a metre astern of the boat looking at the back of its own pushpit.
+    eye: [0.5, 1.46, 2.2],
+    target: [-0.05, 0.72, -5.2],
+    fovDeg: 68,
     seconds: 14,
   },
   {
@@ -121,10 +124,34 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     id: 'sail-detail',
     intent:
       'Close on the mainsail from leeward. Judges cloth texture, panel seams, draft/twist and backlit translucency.',
-    eye: [-4.2, 4.6, -1.2],
-    target: [0.4, 6.2, 1.4],
-    fovDeg: 42,
+    // Close under the leech from to LEEWARD, so the sun is behind the cloth and
+    // the transmission, seams and battens are the subject. The old pose sat to
+    // windward and filled two thirds of the frame with empty sky.
+    // Close under the leech from to LEEWARD, so the sun is behind the cloth and
+    // the transmission, seams and battens are the subject. The old pose sat to
+    // windward and filled two thirds of the frame with empty sky.
+    eye: [8.6, 6.2, 3.2],
+    target: [2.2, 5.0, 0.6],
+    fovDeg: 44,
     seconds: 15,
+  },
+  {
+    id: 'cockpit',
+    intent:
+      'Down into the cockpit from just outside it. Judges the interior the helm view sits in: sole, benches, coamings, winches, tiller and the rope on them.',
+    eye: [2.4, 2.5, 3.6],
+    target: [-0.1, 0.75, 1.2],
+    fovDeg: 55,
+    seconds: 14,
+  },
+  {
+    id: 'waterline',
+    intent:
+      'Close on the leeward topsides at the waterline. Judges hull fairness, the sheer and tumblehome, the boot stripe, and the wet band above the water.',
+    eye: [5.2, 1.0, 1.4],
+    target: [0.6, 0.35, -0.4],
+    fovDeg: 42,
+    seconds: 16,
   },
   {
     id: 'instruments',

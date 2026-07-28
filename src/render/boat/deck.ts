@@ -1,36 +1,327 @@
-import { BoxGeometry, Group, Mesh } from 'three'
+import {
+  BoxGeometry,
+  Color,
+  CylinderGeometry,
+  Group,
+  Mesh,
+  MeshPhysicalMaterial,
+  Shape,
+  ExtrudeGeometry,
+} from 'three'
 import { RENDER_PARAMS } from '../renderParams'
 import { deckSurface } from './hullLines'
-import { brightwork, glass, paint, painted } from './materials'
+import { sharedBoatTextures } from './textures/shared'
 
 const P = RENDER_PARAMS.palette
+const B = RENDER_PARAMS.boat
 
 /**
- * Everything the crew stands on or sits in: the side decks, the cabin trunk
- * with its window band, and the cockpit well framed by its coaming. Kept apart
- * from the shell because the deck is where detail earns its keep — the helm
- * camera sits in the middle of it.
+ * The deck, the coachroof and the cockpit.
+ *
+ * This is the part of the boat the product's default camera lives inside, so
+ * detail here is not decoration — it is the whole first-person view. A cockpit
+ * that is a dark rectangle reads as a placeholder no matter how good the sails
+ * above it are.
  */
+
+/** Laid teak: pale planks separated by black caulking. The caulk lines are what
+ *  give the deck its scale — without them it is a beige plane of unknown size. */
+const teakMaterial = (): MeshPhysicalMaterial => {
+  const teak = sharedBoatTextures().teak
+  const m = new MeshPhysicalMaterial({
+    map: teak.albedo,
+    normalMap: teak.normal,
+    roughness: 0.62,
+    metalness: 0,
+    clearcoat: 0.15,
+    clearcoatRoughness: 0.5,
+    envMapIntensity: B.hullEnvIntensity * 0.8,
+  })
+  m.normalScale.set(0.65, 0.65)
+  return m
+}
+
+/** Painted gelcoat for the coachroof and cockpit mouldings: glossy, but with
+ *  just enough hand-laid unfairness in the normal to avoid a perfect surface. */
+const gelcoatMaterial = (color: number, roughness = 0.24): MeshPhysicalMaterial => {
+  const normal = sharedBoatTextures().gelcoatNormal.clone()
+  normal.repeat.set(2, 2)
+  normal.needsUpdate = true
+  const m = new MeshPhysicalMaterial({
+    color: new Color(color),
+    normalMap: normal,
+    roughness,
+    metalness: 0,
+    clearcoat: 0.6,
+    clearcoatRoughness: 0.1,
+    envMapIntensity: B.hullEnvIntensity,
+  })
+  m.normalScale.set(0.25, 0.25)
+  return m
+}
+
+/** Varnished mahogany joinery: coamings, hatch trim, grabrails. */
+const joineryMaterial = (): MeshPhysicalMaterial => {
+  const shared = sharedBoatTextures()
+  const albedo = shared.mahogany.albedo.clone()
+  const normal = shared.mahogany.normal.clone()
+  for (const t of [albedo, normal]) {
+    t.repeat.set(0.5, 1)
+    t.needsUpdate = true
+  }
+  const m = new MeshPhysicalMaterial({
+    color: new Color(0xffffff),
+    map: albedo,
+    normalMap: normal,
+    roughness: 0.22,
+    metalness: 0,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: B.hullEnvIntensity,
+  })
+  m.normalScale.set(0.3, 0.3)
+  return m
+}
+
+/** Smoked cabin glazing — low roughness so it catches a hard sky glint. */
+const glazing = (): MeshPhysicalMaterial =>
+  new MeshPhysicalMaterial({
+    color: new Color(P.window),
+    roughness: 0.05,
+    metalness: 0.1,
+    clearcoat: 1,
+    clearcoatRoughness: 0.02,
+    envMapIntensity: 1.6,
+  })
+
+/**
+ * A rounded-rectangle solid. Every real moulding on a boat has a radius on it —
+ * hatches, coachroofs, cockpit wells — and a hard 90-degree box corner is one
+ * of the most reliable "this is programmer geometry" tells there is.
+ */
+const roundedBox = (
+  width: number,
+  height: number,
+  depth: number,
+  radius: number,
+  material: MeshPhysicalMaterial,
+  bevel = 0.02,
+): Mesh => {
+  const r = Math.min(radius, width / 2 - 1e-3, depth / 2 - 1e-3)
+  const shape = new Shape()
+  const hw = width / 2 - r
+  const hd = depth / 2 - r
+  shape.absarc(hw, hd, r, 0, Math.PI / 2, false)
+  shape.absarc(-hw, hd, r, Math.PI / 2, Math.PI, false)
+  shape.absarc(-hw, -hd, r, Math.PI, Math.PI * 1.5, false)
+  shape.absarc(hw, -hd, r, Math.PI * 1.5, Math.PI * 2, false)
+  const geo = new ExtrudeGeometry(shape, {
+    depth: Math.max(height - bevel * 2, 1e-3),
+    bevelEnabled: bevel > 0,
+    bevelSize: bevel,
+    bevelThickness: bevel,
+    bevelSegments: 2,
+    curveSegments: 8,
+  })
+  // ExtrudeGeometry builds in XY and extrudes along +Z; stand it up so the
+  // extrusion runs vertically and x/z are the plan dimensions.
+  geo.rotateX(-Math.PI / 2)
+  geo.translate(0, bevel, 0)
+  return new Mesh(geo, material)
+}
+
+const COCKPIT_Z = 1.5
+const COCKPIT_LEN = 2.1
+/** Half-width of the footwell itself, between the two bench fronts. */
+const COCKPIT_HALF_W = 0.48
+/** Bench depth: how far the seat reaches outboard from the well side. */
+const BENCH_DEPTH = 0.38
+/** Half-width of the hole cut in the deck — the coaming line. */
+const COCKPIT_OPENING_HALF_W = COCKPIT_HALF_W + BENCH_DEPTH
+const SOLE_Y = 0.28
+
+/**
+ * The half-width of the deck opening at a given fore-and-aft position. Zero
+ * everywhere except over the cockpit, where the deck must actually be absent —
+ * a boat whose deck runs unbroken over its own cockpit is a raft.
+ */
+export const deckOpeningHalfWidth = (z: number): number => {
+  const fwd = COCKPIT_Z - COCKPIT_LEN / 2
+  const aft = COCKPIT_Z + COCKPIT_LEN / 2
+  if (z <= fwd - 0.25 || z >= aft + 0.25) return 0
+  // Ease the ends so the side decks sweep in and out of the opening rather than
+  // stopping dead at a square corner.
+  const ease = Math.min(
+    1,
+    Math.min((z - (fwd - 0.25)) / 0.25, ((aft + 0.25) - z) / 0.25),
+  )
+  return COCKPIT_OPENING_HALF_W * Math.max(0, ease)
+}
+
+/**
+ * The cockpit: a well sunk into the deck, teak-soled, with side benches, a
+ * mahogany coaming to lean against, a bridgedeck forward and the traveller
+ * track across it. Built from the sole upward so the helm camera has real
+ * surfaces at real heights to look at.
+ */
+const buildCockpit = (): Group => {
+  const g = new Group()
+  const teak = teakMaterial()
+  const gel = gelcoatMaterial(P.cabinCream, 0.3)
+  const joinery = joineryMaterial()
+
+  // Sole: laid teak, down in the well.
+  const sole = new Mesh(new BoxGeometry(COCKPIT_HALF_W * 2 - 0.02, 0.04, COCKPIT_LEN - 0.06), teak)
+  sole.position.set(0, SOLE_Y, COCKPIT_Z)
+  g.add(sole)
+
+  // Forward bulkhead of the well. The well SIDES are the seat risers below,
+  // not separate walls — modelling both put two coplanar boxes in the same
+  // place and z-fought a bright seam down the length of the cockpit.
+  const bulkhead = new Mesh(new BoxGeometry(COCKPIT_HALF_W * 2, 0.42, 0.04), gel)
+  bulkhead.position.set(0, SOLE_Y + 0.2, COCKPIT_Z - COCKPIT_LEN / 2)
+  g.add(bulkhead)
+
+  // Side benches: teak-topped seats either side, at real sitting height (about
+  // 0.42 m above the sole), with a gelcoat riser closing them down to the well.
+  const BENCH_Y = SOLE_Y + 0.42
+  for (const side of [-1, 1] as const) {
+    const bench = roundedBox(BENCH_DEPTH, 0.055, COCKPIT_LEN - 0.1, 0.03, teak, 0.012)
+    bench.position.set(side * (COCKPIT_HALF_W + BENCH_DEPTH / 2), BENCH_Y, COCKPIT_Z + 0.02)
+    g.add(bench)
+    const face = new Mesh(new BoxGeometry(0.03, 0.42, COCKPIT_LEN - 0.1), gel)
+    face.position.set(side * COCKPIT_HALF_W, SOLE_Y + 0.21, COCKPIT_Z + 0.02)
+    g.add(face)
+  }
+
+  // Coamings: the varnished lip you brace against, sweeping up toward the
+  // forward end. Built in short sections so the top edge follows a curve — a
+  // dead-straight coaming is what makes a cockpit look extruded.
+  for (const side of [-1, 1] as const) {
+    const SEGS = 6
+    for (let seg = 0; seg < SEGS; seg++) {
+      const t = seg / (SEGS - 1)
+      const len = (COCKPIT_LEN + 0.3) / SEGS
+      const z = COCKPIT_Z - COCKPIT_LEN / 2 - 0.15 + len * (seg + 0.5)
+      const rise = 0.14 + 0.09 * (1 - t) * (1 - t)
+      const piece = roundedBox(0.04, rise, len + 0.012, 0.016, joinery, 0.007)
+      piece.position.set(side * COCKPIT_OPENING_HALF_W, BENCH_Y + 0.03, z)
+      g.add(piece)
+    }
+  }
+
+  // Bridgedeck forward of the well, with the mainsheet traveller across it.
+  const bridge = roundedBox(COCKPIT_HALF_W * 2 + 0.5, 0.07, 0.36, 0.05, teak, 0.014)
+  bridge.position.set(0, SOLE_Y + 0.44, COCKPIT_Z - COCKPIT_LEN / 2 - 0.14)
+  g.add(bridge)
+
+  const track = new Mesh(new BoxGeometry(1.24, 0.035, 0.06), stainless())
+  track.position.set(0, SOLE_Y + 0.5, COCKPIT_Z - COCKPIT_LEN / 2 - 0.14)
+  g.add(track)
+  const car = new Mesh(new BoxGeometry(0.11, 0.05, 0.09), stainless())
+  car.position.set(0.16, SOLE_Y + 0.53, COCKPIT_Z - COCKPIT_LEN / 2 - 0.14)
+  g.add(car)
+
+  // Companionway: a dark opening into the cabin at the forward end, with a
+  // varnished sliding hatch garage over it. The dark hole is what tells the eye
+  // the boat has an inside.
+  const hatchOpening = new Mesh(
+    new BoxGeometry(0.5, 0.5, 0.06),
+    new MeshPhysicalMaterial({ color: new Color(0x0b0f12), roughness: 0.9, metalness: 0 }),
+  )
+  hatchOpening.position.set(0, SOLE_Y + 0.42, COCKPIT_Z - COCKPIT_LEN / 2 - 0.32)
+  g.add(hatchOpening)
+
+  // Cockpit drains and a footbrace, small things that cost nothing and read as
+  // a boat that has been used.
+  for (const side of [-1, 1] as const) {
+    const drain = new Mesh(new CylinderGeometry(0.022, 0.022, 0.012, 10), stainless())
+    drain.position.set(side * 0.3, SOLE_Y + 0.026, COCKPIT_Z + 0.6)
+    g.add(drain)
+  }
+
+  return g
+}
+
+/** Brushed stainless: tracks, cars, drains, handrails. */
+const stainless = (): MeshPhysicalMaterial =>
+  new MeshPhysicalMaterial({
+    color: new Color(P.spar),
+    roughness: 0.28,
+    metalness: 0.85,
+    envMapIntensity: B.sparEnvIntensity,
+  })
+
+/**
+ * The coachroof: a low trunk forward of the cockpit with a wraparound window
+ * band, a forehatch and grabrails along the top.
+ */
+const buildCoachroof = (): Group => {
+  const g = new Group()
+  const gel = gelcoatMaterial(P.cabinCream, 0.22)
+  const joinery = joineryMaterial()
+
+  const trunk = roundedBox(1.32, 0.36, 2.5, 0.16, gel, 0.03)
+  trunk.position.set(0, 0.74, -0.75)
+  g.add(trunk)
+
+  // Window band: a dark ribbon set slightly proud of the trunk sides, plus a
+  // varnished surround so it reads as a fitted window and not a painted stripe.
+  for (const side of [-1, 1] as const) {
+    const surround = new Mesh(new BoxGeometry(0.02, 0.18, 1.62), joinery)
+    surround.position.set(side * 0.665, 0.9, -0.78)
+    g.add(surround)
+    const glassPane = new Mesh(new BoxGeometry(0.02, 0.13, 1.5), glazing())
+    glassPane.position.set(side * 0.678, 0.9, -0.78)
+    g.add(glassPane)
+  }
+
+  // Forehatch: a raised acrylic hatch on an aluminium frame.
+  const frame = roundedBox(0.46, 0.055, 0.46, 0.04, stainless(), 0.01)
+  frame.position.set(0, 0.94, -1.5)
+  g.add(frame)
+  const lid = roundedBox(0.38, 0.03, 0.38, 0.03, glazing(), 0.008)
+  lid.position.set(0, 0.985, -1.5)
+  g.add(lid)
+
+  // Grabrails: the handhold you actually use going forward.
+  for (const side of [-1, 1] as const) {
+    for (let i = 0; i < 4; i++) {
+      const z = -1.75 + i * 0.55
+      const foot = new Mesh(new BoxGeometry(0.05, 0.07, 0.07), joinery)
+      foot.position.set(side * 0.42, 0.985, z)
+      g.add(foot)
+    }
+    const bar = new Mesh(new CylinderGeometry(0.022, 0.022, 1.75, 8), joinery)
+    bar.rotation.x = Math.PI / 2
+    bar.position.set(side * 0.42, 1.03, -0.925)
+    g.add(bar)
+  }
+
+  return g
+}
+
 export const buildDeck = (): Group => {
   const deck = new Group()
+  const teak = teakMaterial()
 
-  deck.add(new Mesh(deckSurface(), painted(P.creamDeck, 0.6)))
-
-  // Cabin trunk forward of the cockpit, with a smoked window band.
-  const cabin = new Mesh(new BoxGeometry(1.15, 0.34, 2.4), painted(P.cabinCream))
-  cabin.position.set(0, 0.9, -0.6)
-  deck.add(cabin)
-  const windows = new Mesh(new BoxGeometry(1.17, 0.13, 1.7), glass())
-  windows.position.set(0, 0.95, -0.6)
-  deck.add(windows)
-
-  // Cockpit: a varnished coaming framing a dark recessed well aft.
-  const coaming = new Mesh(new BoxGeometry(1.08, 0.1, 1.95), brightwork())
-  coaming.position.set(0, 0.75, 1.5)
-  deck.add(coaming)
-  const well = new Mesh(new BoxGeometry(0.9, 0.26, 1.75), paint(P.tar))
-  well.position.set(0, 0.66, 1.5)
-  deck.add(well)
+  // Laid side decks, crowned so water runs off them, with the cockpit cut out.
+  deck.add(new Mesh(deckSurface(deckOpeningHalfWidth), teak))
+  deck.add(buildCoachroof())
+  deck.add(buildCockpit())
 
   return deck
+}
+
+export {
+  stainless,
+  joineryMaterial,
+  teakMaterial,
+  gelcoatMaterial,
+  roundedBox,
+  SOLE_Y,
+  COCKPIT_Z,
+  COCKPIT_HALF_W,
+  COCKPIT_OPENING_HALF_W,
+  COCKPIT_LEN,
 }
