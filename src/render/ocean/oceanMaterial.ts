@@ -207,10 +207,26 @@ void main() {
   // horizon apart while barely touching the foreground.
   vec2 reflectUv = vReflectUv.xy / max(vReflectUv.w, 1e-4);
   float distortFalloff = 1.0 / (1.0 + dist * 0.035);
-  // Shrink the offset at grazing angles. That is where the projective mapping
-  // is most compressed, so a fixed offset there jumps the sample across the
-  // reflected horizon and paints a hard dark thread down every crest silhouette.
-  reflectUv += N.xz * uDistortion * distortFalloff * (0.28 + 0.72 * cosTheta);
+  // Shrink the offset at grazing angles — but only part way. That is where the
+  // projective mapping is most compressed, so a large offset there jumps the
+  // sample across the reflected horizon and paints a hard dark thread down every
+  // crest silhouette. Shrinking it to 0.28 killed the thread and bought a worse
+  // tell: grazing angles are exactly where a reflection is most of what you see,
+  // so a tall object (a hull, a mast) came back as an unbroken vertical smear
+  // that crossed crest and trough alike. 0.55 is the most break-up the sample
+  // survives without the thread returning.
+  reflectUv += N.xz * uDistortion * distortFalloff * (0.55 + 0.45 * cosTheta);
+
+  // Then break the reflection ACROSS itself, vertically only.
+  //
+  // A water reflection is stretched along the view-vertical, so what makes a
+  // mirrored mast read as reflected rather than pasted is that the surface
+  // chops it into horizontal bands — each wave face samples a different height
+  // of the thing above it. An isotropic offset cannot do that: it slides the
+  // whole image sideways. This displaces the sample's v by the fine slope, so a
+  // vertical feature is cut into bands at the ripple scale while a horizontal
+  // one (the sky, the horizon) barely moves and the thread stays away.
+  reflectUv.y += slope.x * uDistortion * distortFalloff * 2.2;
   // Non-negative before anything else touches it. The mirror target is a
   // filtered half-float, and a single sub-zero texel run through the reciprocal
   // compression below explodes into a bright negative that tone-maps to a

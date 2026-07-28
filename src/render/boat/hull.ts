@@ -13,7 +13,6 @@ import {
 } from './hullLines'
 import { sharedBoatTextures } from './textures/shared'
 
-const P = RENDER_PARAMS.palette
 const B = RENDER_PARAMS.boat
 
 /**
@@ -63,25 +62,10 @@ const topsideMaterial = (): MeshPhysicalMaterial => {
   return m
 }
 
-/** Antifoul below the boot: flat, matte, and never seen dry. */
-const bottomMaterial = (): MeshPhysicalMaterial =>
-  new MeshPhysicalMaterial({
-    color: new Color(P.bottomPaint),
-    roughness: 0.42,
-    metalness: 0,
-    envMapIntensity: B.hullEnvIntensity * 0.5,
-  })
-
-/** Enamel: the boot stripe and the cove line. Hard, glossy, single colour. */
-const enamel = (color: number, roughness = 0.14): MeshPhysicalMaterial =>
-  new MeshPhysicalMaterial({
-    color: new Color(color),
-    roughness,
-    metalness: 0,
-    clearcoat: 0.7,
-    clearcoatRoughness: 0.08,
-    envMapIntensity: B.hullEnvIntensity,
-  })
+// The antifoul and enamel material factories that used to live here (oxblood
+// bottom paint, boot-stripe and cove-line enamel) are gone with the two-tone
+// scheme. If the banded hull is ever wanted back, they are one revert away in
+// git rather than dead code sitting here looking authoritative.
 
 export const buildHullShell = (): Group => {
   const shell = new Group()
@@ -93,15 +77,21 @@ export const buildHullShell = (): Group => {
     new Mesh(loftSurface([railSheer, railKnuckle, railWet, railBootTop]), topsideMaterial()),
   )
 
-  // Boot stripe: pushed a couple of millimetres proud so it cannot z-fight with
-  // the topside surface it overlays.
-  shell.add(new Mesh(loftBand(railBootTop, railBootBot, 0.55, 0.004), enamel(P.bootDark)))
+  // ONE hull colour, top to keel.
+  //
+  // The classic scheme this replaces — varnished topsides, dark boot stripe,
+  // oxblood antifoul, gilt cove line — is correct for a real bright-finished
+  // boat, but at the sizes this hull is actually seen at the four bands read as
+  // muddy horizontal striping rather than as detail. The geometry stays (the
+  // boot and cove bands still stand proud, so they still catch light as
+  // relief); only their materials collapse onto the topside varnish.
+  shell.add(new Mesh(loftBand(railBootTop, railBootBot, 0.55, 0.004), topsideMaterial()))
 
-  shell.add(new Mesh(loftSurface([railBootBot, railKeel]), bottomMaterial()))
+  shell.add(new Mesh(loftSurface([railBootBot, railKeel]), topsideMaterial()))
 
   const t = transomPanels()
   shell.add(new Mesh(t.upper, topsideMaterial()))
-  shell.add(new Mesh(t.bottom, bottomMaterial()))
+  shell.add(new Mesh(t.bottom, topsideMaterial()))
 
   // Toe rail: a low varnished lip standing just inboard of the sheer, and the
   // rubbing strake below it. Between them they give the deck edge a real
@@ -128,7 +118,7 @@ export const buildHullShell = (): Group => {
         0.55,
         0.006,
       ),
-      enamel(P.bootCream, 0.2),
+      topsideMaterial(),
     ),
   )
 
@@ -142,7 +132,10 @@ export const buildHullShell = (): Group => {
  */
 export const buildKeel = (): Group => {
   const g = new Group()
-  const antifoul = bottomMaterial()
+  // Appendages match the hull for the same reason the bands do: a dark keel
+  // under a varnished hull re-introduces exactly the two-tone read that was
+  // just removed, and in this water the keel is visible through the surface.
+  const antifoul = topsideMaterial()
 
   // A foil, not a plank: elliptical in section, tapering in chord and thickness
   // toward the tip the way a fin keel does.
