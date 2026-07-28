@@ -268,10 +268,18 @@ export const RENDER_PARAMS = {
 
     /** Jacobian below which the surface counts as folding, i.e. breaking. 1.0
      *  is flat water, 0 is a cusp — so this is "how close to breaking before
-     *  foam appears". */
-    foamThreshold: 0.17,
+     *  foam appears".
+     *
+     *  Pulled in from 0.17/0.22 after a critic pass read the sea as "whipped
+     *  meringue": the ramp started at Jacobian 0.39 and put whitecaps on the
+     *  gentle BACKS of waves, not just where a crest actually folds. Real
+     *  whitecap coverage at this sea state is single-digit percent and strictly
+     *  at the breaking crest, so both the threshold and the ramp width come
+     *  down together — narrowing the ramp alone would have made a hard-edged
+     *  decal instead of a patch. */
+    foamThreshold: 0.10,
     /** Width of the foam ramp below the threshold. */
-    foamSoftness: 0.22,
+    foamSoftness: 0.10,
     /** Extra foam spilled down the face of the tallest crests, independent of
      *  folding — the wind-blown streak rather than the break itself. */
     foamCrest: 0.0,

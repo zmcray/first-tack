@@ -180,8 +180,16 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     id: 'ocean-sunpath',
     intent:
       'Straight up the sun path from just above the crests. Grades the glitter: a real sun path is a long broken corridor of individual flashes, and the classic CG failures — one round white hotspot, or a flat blown-out half-frame with no wave structure left in it — are only visible from here.',
-    eye: [14, 3.4, 26],
-    target: [-42.6, 0.2, -24.9],
+    // Aimed down the CURRENT sun azimuth, level. These offsets are boat-local,
+    // so they cannot follow a world-anchored light on their own: when the
+    // atmosphere workstream replaced the sun-direction convention the sun moved
+    // in the world and this preset kept pointing where it used to be, showing
+    // an empty sea. The resulting "the ocean has no specular sun path" reading
+    // was a false alarm — the glitter was there the whole time, off-frame. Kept
+    // in lockstep with `sun-disc`'s horizontal direction; if the sun moves
+    // again, both move together.
+    eye: [7, 2.6, 5.0],
+    target: [47.5, 1.0, -30.8],
     fovDeg: 60,
     seconds: 26,
   },
@@ -189,8 +197,11 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     id: 'ocean-backlit',
     intent:
       'Low and looking INTO the sun, so every crest between the eye and the horizon is lit from behind. Grades subsurface scattering — backlit crests must glow translucent green, which is the single term that makes water read as wet rather than as shiny plastic.',
-    eye: [44, 2.0, 4],
-    target: [-12.6, 0.5, -46.9],
+    // Same sun azimuth as `ocean-sunpath` (see the note there) but lower and
+    // wider, so the crests between eye and sun fill more of the frame — that is
+    // where the transmission term has to show, if it shows anywhere.
+    eye: [4, 1.5, 3.0],
+    target: [44.5, 0.4, -32.8],
     fovDeg: 62,
     seconds: 30,
   },
