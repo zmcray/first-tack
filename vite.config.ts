@@ -21,5 +21,15 @@ export default defineConfig({
   test: {
     // Curriculum tests brute-force sheet trim across a grid of 60s sails.
     testTimeout: 60_000,
+    exclude: [
+      '**/node_modules/**',
+      '**/dist/**',
+      // Agent worktrees live UNDER the repo root, so each one is a second full
+      // copy of the source tree. Without this, `vitest run` collects every
+      // worktree's suite as well as our own and the reported test count is a
+      // multiple of the real one — which silently destroys the "is the suite
+      // still green, and did the count move the way I expected" signal.
+      '**/.claude/worktrees/**',
+    ],
   },
 })
