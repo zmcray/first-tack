@@ -151,7 +151,7 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     // same delta by hand or it frames empty sky -- which is exactly how an
     // earlier round produced a false "the ocean has no sun path" finding.
     eye: [7, 3.0, 5.0],
-    target: [14.0, 9.2, 58.6],
+    target: [28.5, 9.2, 54.6],
     fovDeg: 40,
     seconds: 16,
   },
@@ -223,7 +223,7 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     // in lockstep with `sun-disc`'s horizontal direction; if the sun moves
     // again, both move together.
     eye: [7, 2.6, 5.0],
-    target: [14.0, 2.2, 58.6],
+    target: [28.5, 2.2, 54.6],
     fovDeg: 60,
     seconds: 26,
   },
@@ -235,7 +235,7 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     // wider, so the crests between eye and sun fill more of the frame — that is
     // where the transmission term has to show, if it shows anywhere.
     eye: [4, 1.5, 3.0],
-    target: [11.0, 1.1, 56.6],
+    target: [25.5, 1.1, 52.6],
     fovDeg: 62,
     seconds: 30,
   },

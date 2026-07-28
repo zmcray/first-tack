@@ -83,8 +83,15 @@ export const RENDER_PARAMS = {
     sunElevationDeg: 10.0,
     /** Ahead and off one bow, so the glitter path and the warm side of the sky
      *  are both in frame from the chase camera. Compass convention, matching
-     *  frameAdapter: 0 = north = three -Z, advancing clockwise. */
-    sunAzimuthDeg: 262,
+     *  frameAdapter: 0 = north = three -Z, advancing clockwise.
+     *
+     *  WSW: a winter evening off Coconut Grove, with the sun going down over the
+     *  mainland SOUTH of the city. Deliberately not due west — the downtown and
+     *  Brickell towers bear 290-308 from here, and a sun sitting on that bearing
+     *  puts them inside the atmosphere's forward-scatter lobe, which blows them
+     *  into bright ghosts instead of the silhouettes a sunset skyline should be.
+     *  Off-axis the same towers are side-lit and hold their edge. */
+    sunAzimuthDeg: 246,
     /** Angular radius of the disc, and it is the REAL one (the sun subtends
      *  0.53deg across). Inflating it was hiding the problem it caused: an
      *  oversized disc has to be dimmed to stay in frame, and a dim sun with a
