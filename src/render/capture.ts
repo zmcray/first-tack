@@ -364,6 +364,10 @@ export interface CaptureHarness {
 declare global {
   interface Window {
     __ftCapture?: CaptureHarness
+    /** Dev-only geometry probe; see installCaptureHarness. */
+    __ftDiag?: () => unknown
+    /** Dev-only sea-height sampler the probe reads. */
+    __ftSeaHeight: (x: number, z: number) => number
   }
 }
 
@@ -467,6 +471,39 @@ export const installCaptureHarness = (opts: InstallCaptureOptions): (() => void)
       handles.draw(camera, scratchBoat.set(bx, by, bz))
       return preset.id
     },
+  }
+
+  // Geometry probe (dev only). Reports where the boat actually sits relative to
+  // the water, in world metres, so "the boat looks half underwater" can be
+  // diagnosed with numbers instead of by eye.
+  window.__ftDiag = () => {
+    const handles = opts.getHandles()
+    const sim = opts.getSim()
+    const [bx, , bz] = simPositionToThree(sim.state.pos)
+    const rig = handles.boatView.rig
+    handles.scene.updateMatrixWorld(true)
+
+    const lowest: { name: string; y: number; x: number; z: number }[] = []
+    const v = new Vector3()
+    rig.root.traverse((o) => {
+      const g = (o as { geometry?: { boundingBox?: unknown; computeBoundingBox?: () => void; boundingBox2?: unknown } }).geometry
+      if (!g || typeof g.computeBoundingBox !== 'function') return
+      const geo = g as unknown as { boundingBox: { min: Vector3; max: Vector3 } | null; computeBoundingBox: () => void }
+      if (!geo.boundingBox) geo.computeBoundingBox()
+      if (!geo.boundingBox) return
+      v.copy(geo.boundingBox.min).applyMatrix4(o.matrixWorld)
+      lowest.push({ name: o.name || o.type, y: +v.y.toFixed(3), x: +v.x.toFixed(2), z: +v.z.toFixed(2) })
+    })
+    lowest.sort((a, b) => a.y - b.y)
+
+    return {
+      seaHeightAtBoat: +window.__ftSeaHeight(bx, bz).toFixed(3),
+      rootY: +rig.root.position.y.toFixed(3),
+      heelDeg: +((rig.heel.rotation.z * 180) / Math.PI).toFixed(2),
+      pitchDeg: +((rig.heel.rotation.x * 180) / Math.PI).toFixed(2),
+      simHeelDeg: +((sim.state.heel * 180) / Math.PI).toFixed(2),
+      lowestTenObjects: lowest.slice(0, 10),
+    }
   }
 
   window.__ftCapture = harness

@@ -60,6 +60,9 @@ export const createLoop = (
   // that captured the old table would quietly float the boat on a different sea.
   const seaHeightAt = (x: number, z: number): number =>
     oceanSurfaceHeight(x, z, water.time, water.params)
+  // Dev-only: expose the same sampler the hull floats on so the geometry probe
+  // (scripts/diag.mjs) measures against the exact sea the boat is using.
+  if (import.meta.env.DEV) window.__ftSeaHeight = seaHeightAt
   let raf = 0
   let last = 0
   let running = false

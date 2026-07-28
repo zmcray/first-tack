@@ -175,12 +175,53 @@ const buildCockpit = (): Group => {
   sole.position.set(0, SOLE_Y, COCKPIT_Z)
   g.add(sole)
 
-  // Forward bulkhead of the well. The well SIDES are the seat risers below,
-  // not separate walls — modelling both put two coplanar boxes in the same
-  // place and z-fought a bright seam down the length of the cockpit.
-  const bulkhead = new Mesh(new BoxGeometry(COCKPIT_HALF_W * 2, 0.42, 0.04), gel)
-  bulkhead.position.set(0, SOLE_Y + 0.2, COCKPIT_Z - COCKPIT_LEN / 2)
-  g.add(bulkhead)
+  // The well has to be a CLOSED box, and this is where it previously was not.
+  //
+  // The deck opening runs out to COCKPIT_OPENING_HALF_W (the coaming line), but
+  // the only vertical surfaces were the seat risers at COCKPIT_HALF_W and a
+  // single forward bulkhead. Everything outboard of the risers, and the whole
+  // after end, opened straight into an unmodelled hull interior — so from any
+  // angle across the deck you looked through the boat, and what you saw through
+  // it was the ocean being drawn on the far side. A hole you can see the sea
+  // through does not read as a cockpit; it reads as a swamped boat, and that is
+  // exactly how it was being read.
+  //
+  // Outboard walls sit at the opening half-width and the risers at the well
+  // half-width, so they are 0.38 m apart — nowhere near coplanar, and none of
+  // the z-fighting the original note was avoiding.
+  const wellDepth = 0.42
+  const wellMidY = SOLE_Y + wellDepth / 2 - 0.01
+  for (const side of [-1, 1] as const) {
+    const outboard = new Mesh(
+      new BoxGeometry(0.03, wellDepth, COCKPIT_LEN),
+      gel,
+    )
+    outboard.position.set(side * COCKPIT_OPENING_HALF_W, wellMidY, COCKPIT_Z)
+    g.add(outboard)
+  }
+
+  // Forward and after bulkheads, spanning the FULL opening rather than just the
+  // footwell, so the ends are closed out to the coaming line too.
+  for (const end of [-1, 1] as const) {
+    const bulkhead = new Mesh(
+      new BoxGeometry(COCKPIT_OPENING_HALF_W * 2, wellDepth, 0.04),
+      gel,
+    )
+    bulkhead.position.set(0, wellMidY, COCKPIT_Z + (end * COCKPIT_LEN) / 2)
+    g.add(bulkhead)
+  }
+
+  // Underside of the side benches. The bench is a 55 mm plank spanning the gap
+  // between riser and outboard wall; without this the eye goes under it into
+  // the same void the walls just closed.
+  for (const side of [-1, 1] as const) {
+    const underside = new Mesh(
+      new BoxGeometry(BENCH_DEPTH, 0.02, COCKPIT_LEN - 0.08),
+      gel,
+    )
+    underside.position.set(side * (COCKPIT_HALF_W + BENCH_DEPTH / 2), SOLE_Y + 0.4, COCKPIT_Z + 0.02)
+    g.add(underside)
+  }
 
   // Side benches: teak-topped seats either side, at real sitting height (about
   // 0.42 m above the sole), with a gelcoat riser closing them down to the well.
