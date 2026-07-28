@@ -58,10 +58,15 @@ float foamGrain(sampler2D foamMap, vec2 worldXZ, vec2 drift, float scale) {
   // raft tap stays comparatively coarse on purpose - that one is not bubbles,
   // it is the patchiness of WHERE foam sits, which really is a tens-of-metres
   // phenomenon.
-  float mass  = texture2D(foamMap, worldXZ * (0.52  * scale) + drift).r;
-  float fine  = texture2D(foamMap, worldXZ * (1.90  * scale) + drift * 0.6).r;
-  float raft  = texture2D(foamMap, worldXZ * (0.055 * scale) - drift * 1.6).g;
-  float walls = texture2D(foamMap, worldXZ * (2.10  * scale) + drift * 0.45).b;
+  // Raised again for Biscayne Bay. Foam grain has to scale with the WAVES, not
+  // just be small in absolute terms: crest length here is metres rather than
+  // tens of metres, so a bubble raft sized for an ocean whitecap covers a whole
+  // bay crest and reads as a dropped napkin. The raft tap moves least — where
+  // foam sits is still a larger-scale patchiness than what it is made of.
+  float mass  = texture2D(foamMap, worldXZ * (1.05  * scale) + drift).r;
+  float fine  = texture2D(foamMap, worldXZ * (3.60  * scale) + drift * 0.6).r;
+  float raft  = texture2D(foamMap, worldXZ * (0.085 * scale) - drift * 1.6).g;
+  float walls = texture2D(foamMap, worldXZ * (3.90  * scale) + drift * 0.45).b;
 
   // Mass gated by the raft mask, then the walls added ON TOP OF the mass rather
   // than mixed with it: a rim only exists where there is foam to have a rim, and

@@ -399,7 +399,7 @@ export const RENDER_PARAMS = {
      *  further. The earlier "whipped meringue" reading came from a foam TEXTURE
      *  of long silky filaments, not from the threshold; the cellular grain that
      *  replaced it can carry a live mask without turning the sea into dessert. */
-    foamThreshold: 0.845,
+    foamThreshold: 0.815,
     /** Width of the foam ramp below the threshold. Reaches full foam at 0.65,
      *  just under the field's 1st percentile. */
     foamSoftness: 0.13,
