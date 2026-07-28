@@ -189,36 +189,45 @@ const buildCockpit = (): Group => {
   // Outboard walls sit at the opening half-width and the risers at the well
   // half-width, so they are 0.38 m apart — nowhere near coplanar, and none of
   // the z-fighting the original note was avoiding.
-  const wellDepth = 0.42
-  const wellMidY = SOLE_Y + wellDepth / 2 - 0.01
+  // The well is closed as a DARK interior liner, not as cream mouldings.
+  //
+  // Two goes at this. The first left the well open outboard of the seat risers
+  // and the eye went straight through the deck to the sea beyond — a boat you
+  // can see the water through reads as swamped. The second closed it with
+  // cream gelcoat panels standing exactly on the deck-opening line, and those
+  // caught the light at grazing angles and read as a white slab hanging off the
+  // boat's side, which was worse: a hole is ambiguous, a bright panel where no
+  // panel belongs is not.
+  //
+  // So: pulled INBOARD of the opening rather than flush with it, run UP past
+  // the deck underside so there is no sliver to see between liner and deck, and
+  // finished in the same near-black the companionway uses. Interiors are dark.
+  // If a few centimetres of this is ever visible from outside it reads as
+  // shadow inside the boat, which is exactly what it is.
+  const liner = new MeshPhysicalMaterial({
+    color: new Color(0x14181b),
+    roughness: 0.9,
+    metalness: 0,
+    envMapIntensity: B.hullEnvIntensity * 0.25,
+  })
+  const LINER_HALF_W = COCKPIT_OPENING_HALF_W - 0.09
+  const LINER_TOP = 0.86
+  const linerMidY = (SOLE_Y + LINER_TOP) / 2
+  const linerHeight = LINER_TOP - SOLE_Y
+
   for (const side of [-1, 1] as const) {
-    const outboard = new Mesh(
-      new BoxGeometry(0.03, wellDepth, COCKPIT_LEN),
-      gel,
-    )
-    outboard.position.set(side * COCKPIT_OPENING_HALF_W, wellMidY, COCKPIT_Z)
+    const outboard = new Mesh(new BoxGeometry(0.03, linerHeight, COCKPIT_LEN), liner)
+    outboard.position.set(side * LINER_HALF_W, linerMidY, COCKPIT_Z)
     g.add(outboard)
   }
-
-  // Forward and after bulkheads, spanning the FULL opening rather than just the
-  // footwell, so the ends are closed out to the coaming line too.
   for (const end of [-1, 1] as const) {
-    const bulkhead = new Mesh(
-      new BoxGeometry(COCKPIT_OPENING_HALF_W * 2, wellDepth, 0.04),
-      gel,
-    )
-    bulkhead.position.set(0, wellMidY, COCKPIT_Z + (end * COCKPIT_LEN) / 2)
+    const bulkhead = new Mesh(new BoxGeometry(LINER_HALF_W * 2, linerHeight, 0.04), liner)
+    bulkhead.position.set(0, linerMidY, COCKPIT_Z + (end * COCKPIT_LEN) / 2)
     g.add(bulkhead)
   }
-
-  // Underside of the side benches. The bench is a 55 mm plank spanning the gap
-  // between riser and outboard wall; without this the eye goes under it into
-  // the same void the walls just closed.
+  // Bench undersides, so the eye cannot go under the seat into the same void.
   for (const side of [-1, 1] as const) {
-    const underside = new Mesh(
-      new BoxGeometry(BENCH_DEPTH, 0.02, COCKPIT_LEN - 0.08),
-      gel,
-    )
+    const underside = new Mesh(new BoxGeometry(BENCH_DEPTH, 0.02, COCKPIT_LEN - 0.08), liner)
     underside.position.set(side * (COCKPIT_HALF_W + BENCH_DEPTH / 2), SOLE_Y + 0.4, COCKPIT_Z + 0.02)
     g.add(underside)
   }

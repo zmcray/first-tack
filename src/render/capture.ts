@@ -1,5 +1,5 @@
-import { Vector3 } from 'three'
-import type { PerspectiveCamera } from 'three'
+import { Box3, Vector3 } from 'three'
+import type { Object3D, PerspectiveCamera } from 'three'
 import type { Simulator } from '../sim'
 import { headingToThreeYaw, simPositionToThree } from './frameAdapter'
 import type { RenderLoop } from './loop'
@@ -483,7 +483,7 @@ export const installCaptureHarness = (opts: InstallCaptureOptions): (() => void)
     const rig = handles.boatView.rig
     handles.scene.updateMatrixWorld(true)
 
-    const lowest: { name: string; y: number; x: number; z: number }[] = []
+    const lowest: { name: string; colour: string; sizeM: string; vol: number; y: number; x: number; z: number }[] = []
     const v = new Vector3()
     rig.root.traverse((o) => {
       const g = (o as { geometry?: { boundingBox?: unknown; computeBoundingBox?: () => void; boundingBox2?: unknown } }).geometry
@@ -492,7 +492,17 @@ export const installCaptureHarness = (opts: InstallCaptureOptions): (() => void)
       if (!geo.boundingBox) geo.computeBoundingBox()
       if (!geo.boundingBox) return
       v.copy(geo.boundingBox.min).applyMatrix4(o.matrixWorld)
-      lowest.push({ name: o.name || o.type, y: +v.y.toFixed(3), x: +v.x.toFixed(2), z: +v.z.toFixed(2) })
+      const mat = (o as unknown as { material?: { color?: { getHexString?: () => string } } }).material
+      const size = geo.boundingBox.max.clone().sub(geo.boundingBox.min)
+      lowest.push({
+        name: o.name || o.type,
+        vol: +(size.x * size.y * size.z).toFixed(2),
+        colour: mat?.color?.getHexString ? `#${mat.color.getHexString()}` : '?',
+        sizeM: `${size.x.toFixed(2)}x${size.y.toFixed(2)}x${size.z.toFixed(2)}`,
+        y: +v.y.toFixed(3),
+        x: +v.x.toFixed(2),
+        z: +v.z.toFixed(2),
+      })
     })
     lowest.sort((a, b) => a.y - b.y)
 
@@ -502,7 +512,32 @@ export const installCaptureHarness = (opts: InstallCaptureOptions): (() => void)
       heelDeg: +((rig.heel.rotation.z * 180) / Math.PI).toFixed(2),
       pitchDeg: +((rig.heel.rotation.x * 180) / Math.PI).toFixed(2),
       simHeelDeg: +((sim.state.heel * 180) / Math.PI).toFixed(2),
-      lowestTenObjects: lowest.slice(0, 10),
+      rig: (() => {
+        const box = new Box3()
+        const named: Record<string, unknown> = {}
+        const probe = (label: string, o: Object3D | undefined) => {
+          if (!o) return
+          box.setFromObject(o)
+          named[label] = {
+            minY: +box.min.y.toFixed(3),
+            maxY: +box.max.y.toFixed(3),
+            minX: +box.min.x.toFixed(2),
+            maxX: +box.max.x.toFixed(2),
+          }
+        }
+        probe('boom', rig.boom)
+        probe('mainsail', rig.mainsail)
+        probe('jibSail', rig.jibSail)
+        probe('rudder', rig.rudder)
+        return named
+      })(),
+      lowestTenObjects: lowest.slice(0, 6),
+      biggestSixObjects: [...lowest].sort((a, b) => b.vol - a.vol).slice(0, 4),
+      magenta: lowest.filter((o) => o.colour === '#ff00ff'),
+      farthestOutboard: [...lowest]
+        .map((o) => ({ ...o, out: +Math.abs(o.x - bx).toFixed(2) }))
+        .sort((a, b) => b.out - a.out)
+        .slice(0, 8),
     }
   }
 

@@ -228,13 +228,27 @@ export const buildJibRig = (
   telltaleGeometry: BoxGeometryType,
   telltaleMaterials: TelltaleMaterials,
 ): { readonly jibMount: Group; readonly jib: Group; readonly headsail: Sail } => {
+  // Order matters, and it was wrong. The sheeting node used to sit INSIDE the
+  // forestay rake, so easing the sheet swung the sail about the raked stay --
+  // which carries the clew outboard AND DOWN. On a reach that put the foot of
+  // the headsail under water, where it rendered as a white slab lying on the
+  // sea alongside the boat.
+  //
+  // A real jib sheets about a roughly VERTICAL axis: the sheet leads to a deck
+  // track and the clew swings level, not down. So the rotating node now sits
+  // OUTSIDE the rake and the rake is applied beneath it. Same sail, same tack
+  // on the stemhead, but the swing is horizontal and the foot keeps its
+  // clearance at any sheet angle instead of only when hard in.
   const jibMount = new Group()
   jibMount.position.set(STEMHEAD[0], STEMHEAD[1], STEMHEAD[2])
-  jibMount.rotation.x = FORESTAY_RAKE_RAD
 
   const jib = new Group()
   jib.name = 'jib'
   jibMount.add(jib)
+
+  const jibRake = new Group()
+  jibRake.rotation.x = FORESTAY_RAKE_RAD
+  jib.add(jibRake)
 
   // Heel-space -> pivot-local: undo the mount translation, then the rake.
   const toLocal = (heel: P3): Vector3 => {
@@ -247,16 +261,27 @@ export const buildJibRig = (
     // the halyard sheave and the swivel have somewhere to live.
     tack: toLocal([0, STEMHEAD[1] + 0.18, STEMHEAD[2] + 0.06]),
     head: toLocal([HOUNDS[0], HOUNDS[1] - 0.25, HOUNDS[2] - 0.1]),
-    // The clew of a genoa sweeps aft PAST the mast to overlap the main; it leads
-    // to a track on the side deck at about shoulder height.
-    clew: toLocal([0, 1.55, 0.85]),
+    // Clew brought FORWARD from z = 0.85 (a genoa overlapping the main) to just
+    // abaft the mast — a working jib. The overlap looked right at anchor and was
+    // the other half of the foot-in-the-water problem: it made the foot 4.3 m
+    // long, and foot length IS the lever arm the heel acts on when the sail is
+    // eased. Shortening it to ~3.5 m takes roughly a fifth off the clew's fall.
+    // Clew raised from 1.55 and the foot flattened from 0.22 round, because the
+    // sail rotates RIGIDLY about the forestay: eased for a reach the clew swings
+    // some four metres outboard, and at that lever arm even a modest heel drops
+    // it hard (11 degrees x 4 m is 0.76 m of fall). With the old geometry the
+    // foot went half a metre UNDER the water and the headsail rendered as a
+    // white slab lying on the sea alongside the boat. A real sheet holds the
+    // clew up; this rig has no sheet doing that, so the clearance has to be
+    // built into the sail.
+    clew: toLocal([0, 2.20, 0.05]),
     roach: 0.06, // a headsail leech is nearly straight — it has no battens
-    footRound: 0.22,
+    footRound: 0.10,
     maxCamber: B.jibCamber,
   })
-  jib.add(headsail.mesh)
+  jibRake.add(headsail.mesh)
 
-  jib.add(
+  jibRake.add(
     ...telltalePair(telltaleGeometry, telltaleMaterials, 'jib', 2.2, 0.5, 0.8),
     ...telltalePair(telltaleGeometry, telltaleMaterials, 'jib', 3.9, 0.5, 2.1),
   )
