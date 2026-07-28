@@ -21,6 +21,25 @@ import type { SceneHandles } from './scene'
 export interface RenderLoop {
   start(): void
   stop(): void
+  /**
+   * Advance and render exactly one frame of `dt` seconds, outside rAF.
+   *
+   * This is the same frame body the rAF loop runs, exposed so a deterministic
+   * driver can step the world without wall-clock: the visual-capture harness
+   * (scripts/shot.mjs) stops the loop, steps a fixed number of fixed-size
+   * frames, and screenshots — so a capture is reproducible frame-for-frame
+   * instead of depending on how fast the machine happened to render. Keeping
+   * this as the SAME code path the live loop uses is the point: a capture can
+   * never diverge from what a player sees.
+   *
+   * `render: false` runs the full world update but skips the draw call. Winding
+   * a capture forward 20 s means 1200 frames of world update, and drawing every
+   * one of them costs minutes on a software rasteriser while only the last
+   * frame is ever seen. World state still advances identically — anything that
+   * accumulates (wake history, particle drift, water scroll) is updated in the
+   * update pass, not the draw.
+   */
+  step(dt: number, render?: boolean): void
 }
 
 /** Largest wall delta fed per frame; mirrors the sim's own resume clamp. */
@@ -38,11 +57,11 @@ export const createLoop = (
   let last = 0
   let running = false
 
-  const frame = (now: number): void => {
-    if (!running) return
-    const dt = last === 0 ? 0 : Math.min((now - last) / 1000, MAX_FRAME_DT)
-    last = now
-
+  /**
+   * One frame of world update + render. Split out of `frame` so the rAF driver
+   * and the deterministic capture driver share a single body (see `step`).
+   */
+  const advance = (dt: number, render = true): void => {
     // Fold held keys into the sim BEFORE the step, so this tick's physics
     // consumes the freshest helm + trim (input → setControls → tick).
     controls.update(dt)
@@ -64,12 +83,19 @@ export const createLoop = (
     cameraRig.update(dt, boatPos, yaw)
     camera.position.copy(cameraRig.current.position)
     camera.lookAt(cameraRig.current.lookAt)
-    renderer.render(scene, camera)
+    if (render) renderer.render(scene, camera)
+  }
 
+  const frame = (now: number): void => {
+    if (!running) return
+    const dt = last === 0 ? 0 : Math.min((now - last) / 1000, MAX_FRAME_DT)
+    last = now
+    advance(dt)
     raf = requestAnimationFrame(frame)
   }
 
   return {
+    step: (dt: number, render = true) => advance(Math.min(dt, MAX_FRAME_DT), render),
     start() {
       if (running) return
       running = true

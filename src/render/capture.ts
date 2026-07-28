@@ -1,0 +1,271 @@
+import { Vector3 } from 'three'
+import type { PerspectiveCamera } from 'three'
+import type { Simulator } from '../sim'
+import { headingToThreeYaw, simPositionToThree } from './frameAdapter'
+import type { RenderLoop } from './loop'
+import type { SceneHandles } from './scene'
+import { ALL_WIND_LAYERS, type WindLayer } from './windViz'
+
+/**
+ * Deterministic visual-capture harness (dev/CI only).
+ *
+ * The render layer's quality bar is a *visual* one — "does this read as a real
+ * yacht on real water" — which no unit test can assert. This module is the seam
+ * that makes that bar reviewable: it lets an external driver
+ * (`scripts/shot.mjs`) freeze the rAF loop, wind the world forward by an exact
+ * number of exact-size frames, park the camera on a named preset, and render a
+ * single reproducible frame to screenshot.
+ *
+ * Determinism is the whole point. Two captures of the same preset at the same
+ * `seconds` must be pixel-comparable, or an iteration loop cannot tell a real
+ * improvement from frame-timing noise. So the harness NEVER reads wall time: it
+ * drives `loop.step(FIXED_CAPTURE_DT)` exactly `round(seconds / dt)` times.
+ *
+ * Presets are plain data (no three import at module scope beyond Vector3) and
+ * are unit-tested, because a preset that silently ends up inside the hull or
+ * below the waterline yields a black frame that reads as a *render* bug.
+ */
+
+/**
+ * Capture step size. Matches the sim's 60 Hz fixed step so every capture frame
+ * lands exactly on a physics step (alpha = 0) — no interpolation remainder, so
+ * the same `seconds` always reproduces the same pose.
+ */
+export const FIXED_CAPTURE_DT = 1 / 60
+
+/**
+ * A camera pose expressed in the boat's LOCAL frame (metres), resolved against
+ * the live boat pose at capture time. Local rather than world so a preset keeps
+ * framing the boat no matter where it has sailed to or which way it is heading.
+ *
+ * Axes match the render frame: +x starboard, +y up, -z ahead (three's forward).
+ */
+export interface CapturePreset {
+  readonly id: string
+  /** What this shot is for — surfaced in the shot manifest for reviewers. */
+  readonly intent: string
+  /** Eye position in the boat's local frame. */
+  readonly eye: readonly [number, number, number]
+  /** Look-at target in the boat's local frame. */
+  readonly target: readonly [number, number, number]
+  /** Vertical FOV (deg). Long lenses compress the sea; wide ones sell scale. */
+  readonly fovDeg: number
+  /** Seconds of simulated time to wind forward before rendering. */
+  readonly seconds: number
+  /**
+   * Wind-cue layers to force on for this shot. Everything not listed is forced
+   * OFF — including the layers that are on by default in play.
+   *
+   * These overlays (the magenta no-go wedge, telltales, wind arrows) are
+   * teaching instruments, not scenery: they are deliberately loud, and they
+   * cover a third of the frame. Leaving them on means a critic grading "does
+   * this ocean look real" is actually grading a chart annotation. Judge the
+   * world with the instruments off; judge the instruments separately.
+   */
+  readonly layers?: readonly WindLayer[]
+}
+
+/**
+ * The review set. Each preset exists to expose a specific quality claim, so a
+ * critic looking at the sheet can tell whether the ocean, the cloth, the wake
+ * and the horizon each hold up — a single hero shot hides all the failures that
+ * only appear at a grazing angle or up close.
+ */
+export const CAPTURE_PRESETS: readonly CapturePreset[] = [
+  {
+    id: 'helm',
+    intent:
+      'First-person from the helm: the default player view. Judges cockpit framing, sail shape from below, and horizon line.',
+    eye: [0.8, 1.85, 3.6],
+    target: [-0.2, 2.2, -22],
+    fovDeg: 65,
+    seconds: 14,
+  },
+  {
+    id: 'hero',
+    intent:
+      'Three-quarter chase hero. The marketing frame: hull, rig, heel and wake all legible at once.',
+    eye: [-7.5, 4.2, 9.5],
+    target: [0, 2.6, -2],
+    fovDeg: 48,
+    seconds: 16,
+  },
+  {
+    id: 'water-grazing',
+    intent:
+      'Eye almost on the surface looking to the horizon. The harshest test of ocean displacement, wave silhouette and horizon haze — flat-plane water dies here.',
+    eye: [-3.0, 0.55, 6.0],
+    target: [-1.0, 0.9, -40],
+    fovDeg: 55,
+    seconds: 18,
+  },
+  {
+    id: 'wake',
+    intent:
+      'Looking aft over the transom at the wake and quarter waves. Judges foam, spray and the disturbed-water trail.',
+    eye: [0, 3.4, 8.5],
+    target: [0, 0.4, 26],
+    fovDeg: 58,
+    seconds: 20,
+  },
+  {
+    id: 'bow',
+    intent:
+      'Low and forward of the bow looking aft. Judges bow wave, hull form, waterline wetness and sail curvature against the sky.',
+    eye: [3.6, 1.1, -10.5],
+    target: [0, 3.0, 1.0],
+    fovDeg: 50,
+    seconds: 16,
+  },
+  {
+    id: 'sail-detail',
+    intent:
+      'Close on the mainsail from leeward. Judges cloth texture, panel seams, draft/twist and backlit translucency.',
+    eye: [-4.2, 4.6, -1.2],
+    target: [0.4, 6.2, 1.4],
+    fovDeg: 42,
+    seconds: 15,
+  },
+  {
+    id: 'instruments',
+    intent:
+      'The teaching overlays ON over the finished world. Judges whether the wind cues still read as chart annotations against the richer scene, rather than fighting it.',
+    eye: [-8.0, 5.0, 10.0],
+    target: [0, 2.4, -3],
+    fovDeg: 50,
+    seconds: 16,
+    layers: ['wedge', 'telltales', 'arrows', 'particles'],
+  },
+] as const
+
+export const findPreset = (id: string): CapturePreset | undefined =>
+  CAPTURE_PRESETS.find((p) => p.id === id)
+
+/** What `window.__ftCapture` exposes to the Playwright driver. */
+export interface CaptureHarness {
+  readonly presets: readonly CapturePreset[]
+  /**
+   * Halt the rAF loop so the harness is the only thing advancing the world.
+   * Without this the live loop keeps stepping between our steps and the render,
+   * and two captures of the same preset differ by however many frames the
+   * machine snuck in — the exact non-determinism this harness exists to remove.
+   */
+  pause(): void
+  /** Hand the world back to rAF (used when driving an interactive session). */
+  resume(): void
+  /**
+   * Wind the world to `seconds` of simulated time, park the camera on the
+   * preset, render one frame. Returns the resolved preset id, or throws on an
+   * unknown id so the driver fails loudly rather than screenshotting a stale
+   * frame that silently shows the previous preset.
+   */
+  shoot(presetId: string, overrides?: Partial<CapturePreset>): string
+}
+
+declare global {
+  interface Window {
+    __ftCapture?: CaptureHarness
+  }
+}
+
+/** Reused across captures so the harness allocates nothing per frame. */
+const scratchEye = new Vector3()
+const scratchTarget = new Vector3()
+
+/**
+ * Resolve a boat-local offset to world space given the boat's position and yaw.
+ * Yaw-only (heel and pitch are deliberately excluded) so a preset frames the
+ * same composition whether or not the boat happens to be rolling at that
+ * instant — otherwise every capture would be framed slightly differently and
+ * A/B comparison would be worthless.
+ */
+export const resolveLocalOffset = (
+  local: readonly [number, number, number],
+  boatPos: { x: number; y: number; z: number },
+  yaw: number,
+  out: Vector3,
+): Vector3 => {
+  const [lx, ly, lz] = local
+  const cos = Math.cos(yaw)
+  const sin = Math.sin(yaw)
+  // Standard yaw rotation about +Y for a right-handed, Y-up frame.
+  return out.set(
+    boatPos.x + lx * cos + lz * sin,
+    boatPos.y + ly,
+    boatPos.z + lz * cos - lx * sin,
+  )
+}
+
+export interface InstallCaptureOptions {
+  readonly getHandles: () => SceneHandles
+  readonly getLoop: () => RenderLoop
+  readonly getSim: () => Simulator
+}
+
+/**
+ * Publish the harness on `window`. Called only from the dev/test build path —
+ * `simSurface` guards it behind `import.meta.env.DEV` so a production bundle
+ * never hands a stranger a handle on the renderer.
+ *
+ * Returns a disposer; the surface calls it on teardown so a StrictMode remount
+ * can't leave a harness pointing at a disposed scene.
+ */
+export const installCaptureHarness = (opts: InstallCaptureOptions): (() => void) => {
+  const harness: CaptureHarness = {
+    presets: CAPTURE_PRESETS,
+    pause: () => opts.getLoop().stop(),
+    resume: () => opts.getLoop().start(),
+    shoot(presetId, overrides) {
+      const base = findPreset(presetId)
+      if (!base) {
+        throw new Error(
+          `[capture] unknown preset "${presetId}"; known: ${CAPTURE_PRESETS.map((p) => p.id).join(', ')}`,
+        )
+      }
+      const preset = { ...base, ...overrides }
+      const handles = opts.getHandles()
+      const loop = opts.getLoop()
+      const sim = opts.getSim()
+
+      // Force an explicit, known overlay state — absent `layers`, every cue off.
+      // Explicit rather than "leave whatever the HUD last set" so a capture is
+      // reproducible no matter what state the session was in.
+      const wanted = new Set(preset.layers ?? [])
+      for (const layer of ALL_WIND_LAYERS) handles.windViz.setLayer(layer, wanted.has(layer))
+
+      // Wind the world forward deterministically, update-only. The world must
+      // be *stepped* rather than teleported — water scroll, wake history and
+      // particle drift all accumulate frame over frame — but drawing each of
+      // those frames would cost minutes on the software rasteriser the capture
+      // driver runs on, and only the final frame is ever seen.
+      const frames = Math.max(0, Math.round(preset.seconds / FIXED_CAPTURE_DT))
+      for (let i = 0; i < frames; i++) loop.step(FIXED_CAPTURE_DT, false)
+
+      // Park the camera. Done AFTER stepping so the chase rig's own smoothing
+      // can't drag our preset pose back toward its chase target.
+      const camera = handles.camera as PerspectiveCamera
+      // Read the boat pose through the SAME frame adapter the render loop uses.
+      // Recomputing the sim→render convention by hand here is exactly the
+      // frame-drift bug class this codebase names; there is one converter.
+      const [bx, by, bz] = simPositionToThree(sim.state.pos)
+      const yaw = headingToThreeYaw(sim.state.heading)
+      const boatPos = { x: bx, y: by, z: bz }
+
+      resolveLocalOffset(preset.eye, boatPos, yaw, scratchEye)
+      resolveLocalOffset(preset.target, boatPos, yaw, scratchTarget)
+
+      camera.fov = preset.fovDeg
+      camera.updateProjectionMatrix()
+      camera.position.copy(scratchEye)
+      camera.lookAt(scratchTarget)
+
+      handles.renderer.render(handles.scene, camera)
+      return preset.id
+    },
+  }
+
+  window.__ftCapture = harness
+  return () => {
+    if (window.__ftCapture === harness) delete window.__ftCapture
+  }
+}

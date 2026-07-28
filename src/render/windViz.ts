@@ -61,6 +61,19 @@ export interface WindVizHandles {
  * hero look) ... while the heavier, more explicit overlays (wind arrows, drifting
  * particles) are opt-in via the HUD.
  */
+/**
+ * Every cue name, so callers that must reason about the whole set (the visual
+ * capture harness forcing a known layer state) enumerate it from here rather
+ * than hand-listing the union and silently missing one added later.
+ */
+export const ALL_WIND_LAYERS: readonly WindLayer[] = [
+  'wedge',
+  'arrows',
+  'apparent',
+  'telltales',
+  'particles',
+]
+
 export const DEFAULT_WIND_LAYERS: Record<WindLayer, boolean> = {
   wedge: true,
   telltales: true,
