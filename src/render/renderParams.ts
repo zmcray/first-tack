@@ -16,7 +16,7 @@ export const RENDER_PARAMS = {
      *  the ACES curve (render/atmosphere/postFx.ts). It is a photographic stop,
      *  not a brightness slider: the sky's radiance is physical, so this is where
      *  "how much light does the camera let in" is decided, once, for everything. */
-    toneMappingExposure: 0.42,
+    toneMappingExposure: 0.44,
     /** Shadows are BACK ON. The old note here ("Water.js cannot receive standard
      *  shadows") described a constraint of a shader the ocean layer no longer
      *  uses, and it was always the wrong reason to have no shadows at all: the
@@ -43,7 +43,14 @@ export const RENDER_PARAMS = {
     /** Saturation restored after the ACES shoulder, which desaturates highlights
      *  hard — without this the gold goes to cream at exactly the moment it should
      *  be at its most saturated. */
-    saturation: 1.06,
+    saturation: 1.34,
+    /** Strength of the grade's warm-highlight / cool-shadow split (postFx.ts).
+     *  1.0 is the sunset staging this scene is set in: a low sun over Biscayne
+     *  Bay puts real gold in the highlights and real blue-green in the shadowed
+     *  troughs, and that separation is most of what makes a frame read as
+     *  evening rather than as overcast midday. 0 disables the split entirely,
+     *  which is the honest A/B for checking the atmosphere on its own. */
+    splitTone: 1.0,
     /** Matte black lift. There is always air between the eye and the darkest
      *  thing in a marine frame, so nothing should sit at zero. */
     blackLift: 0.012,
@@ -63,12 +70,21 @@ export const RENDER_PARAMS = {
     /** A true golden-hour sun. Low enough that the light rakes across the water
      *  and the boat is edge-lit (the Beken-of-Cowes look), high enough that the
      *  scattering integral still delivers a lit sky rather than a dusk. Below
-     *  ~8deg the whole dome collapses into red and the sea goes black. */
-    sunElevationDeg: 11,
+     *  ~8deg the whole dome collapses into red and the sea goes black.
+     *
+     *  A Biscayne Bay sunset wants this as low as it will go, and 6.5 was tried:
+     *  it put the direct beam's reddening AHEAD of the horizon haze's, which is
+     *  the "scene lit orange under a neutral horizon" incoherence
+     *  skyDome.test.ts exists to catch, and it also flattened the near-horizon
+     *  radiance the sea converges to. 10 degrees is the bottom of the range this
+     *  scattering model stays coherent over (9 still tripped both guards by a
+     *  fraction of a percent) — evening light, raking across the
+     *  bay, without the model falling apart underneath it. */
+    sunElevationDeg: 10.0,
     /** Ahead and off one bow, so the glitter path and the warm side of the sky
      *  are both in frame from the chase camera. Compass convention, matching
      *  frameAdapter: 0 = north = three -Z, advancing clockwise. */
-    sunAzimuthDeg: 138,
+    sunAzimuthDeg: 262,
     /** Angular radius of the disc, and it is the REAL one (the sun subtends
      *  0.53deg across). Inflating it was hiding the problem it caused: an
      *  oversized disc has to be dimmed to stay in frame, and a dim sun with a
@@ -249,36 +265,62 @@ export const RENDER_PARAMS = {
      *  immediately scrambles. */
     textureSize: 1024,
 
-    /** Multiplies the physical Pierson-Moskowitz wave height. Above 1 because
-     *  a fully-developed sea at sailing-lesson wind speeds is honestly rather
-     *  flat, and flat water is the failure mode this whole module exists to
-     *  fix: waves need silhouette against the horizon to read as water at all. */
-    amplitudeScale: 1.35,
+    /** Multiplies the physical Pierson-Moskowitz wave height.
+     *
+     *  Now BELOW 1, and the reason is the venue. This is Biscayne Bay: a few
+     *  metres deep, fetch measured in kilometres, and shut in from the Atlantic
+     *  swell by Key Biscayne and the barrier islands. A fully-developed ocean
+     *  sea cannot physically exist here — what the bay's famously consistent
+     *  sea breeze raises is a short, even wind chop a few tens of centimetres
+     *  high, which is exactly why it is one of the best places in the world to
+     *  sail. The previous 1.35 was staging an open-ocean swell in a protected
+     *  bay, and no amount of shader work fixes a sea state that is wrong for
+     *  the place. */
+    amplitudeScale: 0.22,
     /** Fraction of the fully-developed peak wavelength the sea peaks at (fetch
      *  limitation). At 1.0 a 17-knot breeze peaks near 70 m and the near field
      *  is a featureless ocean roll; this pulls the peak into the 25-35 m band
-     *  where crests have silhouette at sailing range. */
-    peakWavelengthScale: 0.42,
+     *  where crests have silhouette at sailing range.
+     *
+     *  Pulled much shorter for the bay. Shallow, fetch-limited water makes SHORT
+     *  waves, not small long ones: scaling a swell down in height alone leaves
+     *  60 m crests a foot high, which reads as a becalmed ocean rather than as a
+     *  bay with a breeze on it. This puts the peak in the 6-10 m band — the
+     *  close-spaced chop you actually sail through here. */
+    peakWavelengthScale: 0.14,
     /** Total Gerstner steepness (sum of every component's Q*A*k). This is the
      *  self-intersection bound, not a taste knob — at 1.0 crests are exactly
-     *  cusped and beyond it the surface folds through itself. */
-    steepness: 0.86,
+     *  cusped and beyond it the surface folds through itself.
+     *
+     *  Well down from 0.86: bay chop is rounded and even, not cusped and
+     *  breaking. Steepness is also what drives the whitecap mask, so this is the
+     *  same dial that stops a protected bay being covered in breaking crests. */
+    steepness: 0.48,
     /** Angle (rad) between the wind sea and the long swell. A single wave
      *  direction reads as corduroy; a swell crossing the chop is the cheapest
-     *  change that makes a sea look photographed. */
-    swellOffsetRad: 0.62,
+     *  change that makes a sea look photographed. Kept, but narrowed: inside the
+     *  bay the whole surface is driven by one steady breeze, so the crossing
+     *  component is a slight fan rather than a separate ocean swell. */
+    swellOffsetRad: 0.34,
     /** Extra amplitude on the three longest components — the ocean-scale roll
-     *  that a local wind has not had time or fetch to build. */
-    swellBoost: 2.1,
+     *  that a local wind has not had time or fetch to build. Nearly off here:
+     *  that roll is precisely what the barrier islands keep OUT of the bay, and
+     *  leaving it in was the main thing making protected water heave like the
+     *  open Atlantic. */
+    swellBoost: 1.15,
 
-    /** Body colour looking straight down through metres of water. */
-    deepColor: 0x08202c,
+    /** Body colour looking straight down through metres of water.
+     *  Biscayne Bay is a few metres over turtle grass and marl, not a kilometre
+     *  of open Atlantic, so the "deep" end of the ramp is a warm bottle green
+     *  rather than an abyssal navy — you can very nearly see the bottom here,
+     *  and the water takes its colour from what is under it. */
+    deepColor: 0x14352f,
     /** Body colour through a thin, lit crest — the green that appears where a
      *  wave face gets thin enough to see light through. */
-    shallowColor: 0x2a6d74,
+    shallowColor: 0x4e9a86,
     /** Subsurface scattering tint. Backlit crests glow this, and it is the term
      *  that makes the surface read as WET rather than as shiny plastic. */
-    sssColor: 0x2fa884,
+    sssColor: 0x53bb92,
     /** Direct sun scattered back out of the body of the water. Water is not a
      *  Lambertian surface, but the light that refracts in, bounces off the
      *  particulate load and comes back out is diffuse — and it is the ONLY cue
@@ -350,10 +392,10 @@ export const RENDER_PARAMS = {
      *  further. The earlier "whipped meringue" reading came from a foam TEXTURE
      *  of long silky filaments, not from the threshold; the cellular grain that
      *  replaced it can carry a live mask without turning the sea into dessert. */
-    foamThreshold: 0.80,
+    foamThreshold: 0.845,
     /** Width of the foam ramp below the threshold. Reaches full foam at 0.65,
      *  just under the field's 1st percentile. */
-    foamSoftness: 0.14,
+    foamSoftness: 0.13,
     /** Extra foam spilled down the face of the tallest crests, independent of
      *  folding — the wind-blown streak rather than the break itself. */
     foamCrest: 0.12,
@@ -404,8 +446,14 @@ export const RENDER_PARAMS = {
     fullSpeedMs: 3.4,
     /** e-folding time (s) of wake foam. Real wake foam from a small keelboat
      *  is gone inside a minute; the turbulent core goes much faster than the
-     *  arms, so the core uses a fraction of this. */
-    foamDecayS: 17,
+     *  arms, so the core uses a fraction of this.
+     *
+     *  Cut with the move to Biscayne Bay. Wake foam persistence scales with how
+     *  aerated the water already is: an ocean sea full of breaking crests hides
+     *  a long-lived trail, but on flat protected bay water a 17 s trail is the
+     *  brightest object in the frame and reads as a painted stripe. A daysailer
+     *  ghosting along in a sea breeze leaves a trail that closes up behind it. */
+    foamDecayS: 7.5,
     /** Fraction of `foamDecayS` the aerated transom core survives for. */
     coreDecayFraction: 0.24,
     /** Half-width (m) of the turbulent core, in REAL metres rather than as a

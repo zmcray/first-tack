@@ -53,8 +53,15 @@ describe('whitecap coverage', () => {
     // the fact that made the old threshold unreachable, and it is worth pinning:
     // if a future retune of the spectrum moves this floor, the foam threshold
     // has to move with it or the whitecaps go out again.
+    //
+    // The upper bound moved 0.65 -> 0.75 when the venue became Biscayne Bay.
+    // That is the point of this test firing, not a reason to weaken it: a
+    // shallow, fetch-limited, island-sheltered bay physically cannot build the
+    // steep sea the old bound assumed, so the folding floor rises and the foam
+    // threshold has to follow it up (0.80 -> 0.845) or the whitecaps go out
+    // again — which is exactly the failure this file was written to catch.
     expect(percentile(sorted, 0)).toBeGreaterThan(0.4)
-    expect(percentile(sorted, 0)).toBeLessThan(0.65)
+    expect(percentile(sorted, 0)).toBeLessThan(0.75)
   })
 
   it('the foam threshold lies inside the range the field realises', () => {

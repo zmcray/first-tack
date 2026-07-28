@@ -58,6 +58,7 @@ const gradeShader = {
     uVignette: { value: 0.35 },
     uGrain: { value: 0.012 },
     uSaturation: { value: 1.05 },
+    uSplit: { value: 1.0 },
     uLift: { value: 0 },
     uBlueNoise: { value: null },
   },
@@ -74,6 +75,7 @@ uniform float uExposure;
 uniform float uVignette;
 uniform float uGrain;
 uniform float uSaturation;
+uniform float uSplit;
 uniform float uLift;
 uniform sampler2D uBlueNoise;
 varying vec2 vUv;
@@ -102,8 +104,14 @@ void main() {
   float lum = dot(hdr, vec3(0.2126, 0.7152, 0.0722));
   float hi = smoothstep(0.35, 3.0, lum);
   float lo = 1.0 - smoothstep(0.0, 0.5, lum);
-  hdr *= mix(vec3(1.0), vec3(1.045, 1.005, 0.945), hi);
-  hdr *= mix(vec3(1.0), vec3(0.955, 0.99, 1.06), lo);
+  // Strength is a uniform because the venue decides it. A high sun over open
+  // ocean wants the couple-of-degrees separation this started with; a low
+  // sunset over Biscayne Bay wants the highlights genuinely gold and the
+  // shadowed troughs genuinely blue-green, because that separation IS what a
+  // sunset looks like. Held as a lerp from neutral so uSplit = 0 restores a
+  // clean, ungraded frame for A/B.
+  hdr *= mix(vec3(1.0), vec3(1.14, 1.015, 0.845), hi * uSplit);
+  hdr *= mix(vec3(1.0), vec3(0.93, 0.995, 1.115), lo * uSplit);
 
   vec3 col = acesFilmic(hdr);
 
@@ -192,6 +200,7 @@ export const createPostFx = (
   const blueNoise = createBlueNoiseTexture()
   grade.uniforms.uBlueNoise.value = blueNoise
   grade.uniforms.uExposure.value = params.toneMappingExposure
+  grade.uniforms.uSplit.value = params.splitTone
   grade.uniforms.uVignette.value = params.vignette
   grade.uniforms.uGrain.value = params.grain
   grade.uniforms.uSaturation.value = params.saturation

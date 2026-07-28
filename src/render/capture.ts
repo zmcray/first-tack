@@ -145,8 +145,13 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     // (renderParams sky azimuth/elevation) rotated into the boat frame at the
     // heading this seeded sim settles on — a boat-local preset cannot follow a
     // world-anchored light any other way.
+    // Re-aimed when the venue moved to Biscayne Bay and the sun went west for
+    // sunset (azimuth 138 -> 262). Boat-local presets cannot follow a
+    // world-anchored light, so every sun-facing preset has to be rotated by the
+    // same delta by hand or it frames empty sky -- which is exactly how an
+    // earlier round produced a false "the ocean has no sun path" finding.
     eye: [7, 3.0, 5.0],
-    target: [47.5, 13.5, -30.8],
+    target: [14.0, 9.2, 58.6],
     fovDeg: 40,
     seconds: 16,
   },
@@ -218,7 +223,7 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     // in lockstep with `sun-disc`'s horizontal direction; if the sun moves
     // again, both move together.
     eye: [7, 2.6, 5.0],
-    target: [47.5, 1.0, -30.8],
+    target: [14.0, 2.2, 58.6],
     fovDeg: 60,
     seconds: 26,
   },
@@ -230,7 +235,7 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     // wider, so the crests between eye and sun fill more of the frame — that is
     // where the transmission term has to show, if it shows anywhere.
     eye: [4, 1.5, 3.0],
-    target: [44.5, 0.4, -32.8],
+    target: [11.0, 1.1, 56.6],
     fovDeg: 62,
     seconds: 30,
   },
