@@ -189,6 +189,14 @@ export const RENDER_PARAMS = {
        *  already fill the depth buffer. */
       steps: 64,
       lightSteps: 4,
+      /** Ratio each march step grows over the last. The slab intersection is
+       *  ~2.3 km overhead but the full march distance near the horizon, so a
+       *  uniform division starves exactly the distant clouds that need
+       *  resolution most. At 1.045 over 64 steps the last step is ~17x the
+       *  first: the near field gets ~60 m samples instead of ~340 m, which is
+       *  what removes the flat-topped columns along the horizon. 1.0 restores a
+       *  uniform march for A/B. */
+      stepGrowth: 1.045,
       /** First light-ray step (m); the march grows geometrically from here so
        *  near samples decide the edge lighting and far ones only test occlusion. */
       lightStepM: 90,
@@ -198,7 +206,15 @@ export const RENDER_PARAMS = {
       maxMarchDistanceM: 22000,
       /** Distance (m) over which cloud contrast dissolves into horizon haze.
        *  This is what puts the far banks 40 km away instead of pasted on. */
-      aerialFadeM: 40000,
+      /** Pulled in from 40 km. Two reasons, and the physical one came first: a
+       *  cumulus 20 km away is seen through 20 km of haze and should have lost
+       *  most of its contrast, but at a 40 km scale it was only ~39% faded and
+       *  rendered near-crisp white. It also happens to be where the march is
+       *  most grazing and its steps longest, so the residual flat-topped
+       *  columns live exactly there — dissolving them into haze is the honest
+       *  fix rather than paying for steps to resolve detail the air would have
+       *  eaten anyway. */
+      aerialFadeM: 14000,
       /** Drift. Direction is the wind's FROM azimuth in the sim's compass
        *  convention (sim default: 0 = from north), so the sky moves with the same
        *  breeze the boat is sailing in. Speed is faster than the surface wind

@@ -119,6 +119,7 @@ const float CLOUD_MAX_DIST = ${cl.maxMarchDistanceM.toFixed(1)};
 const float CLOUD_AERIAL = ${(1 / cl.aerialFadeM).toExponential()};
 const float CLOUD_LIGHT_STEP = ${cl.lightStepM.toFixed(2)};
 #define CLOUD_STEPS ${cl.steps}
+const float CLOUD_STEP_GROWTH = ${cl.stepGrowth.toFixed(4)};
 #define CLOUD_LIGHT_STEPS ${cl.lightSteps}
 
 float remap01(float v, float lo, float hi) {
@@ -293,7 +294,30 @@ vec4 marchClouds(vec3 ro, vec3 rd, vec3 sunDir, vec3 skyBehind) {
   if (end <= start) return vec4(0.0, 0.0, 0.0, 1.0);
   end = min(end, start + CLOUD_MAX_DIST);
 
-  float stepLen = (end - start) / float(CLOUD_STEPS);
+  // GEOMETRIC step growth, not a uniform division of the slab.
+  //
+  // A uniform march spends the same step length near and far, and the slab
+  // intersection is wildly view-dependent: overhead it is the ~2.3 km cloud
+  // thickness, but near the horizon the ray runs the full CLOUD_MAX_DIST. At 64
+  // uniform steps over 22 km that is ~340 m per sample — coarser than a cumulus
+  // is wide, so every distant cloud collapsed onto step boundaries and the
+  // horizon grew a picket fence of identical flat-topped columns. Raising the
+  // step count fixes it only by brute force, and pays the cost overhead too
+  // where the march was already dense enough.
+  //
+  // Growing the step geometrically puts the samples where the detail is: the
+  // near field, which subtends most of the screen and carries the billows the
+  // eye actually reads. The sum of the progression still spans the full slab,
+  // so nothing is lost at range — the far samples just get the long steps they
+  // can afford, and the Nyquist detail fade below already knows to drop the
+  // erosion octaves as the step outgrows them.
+  float span = end - start;
+  float gN = pow(CLOUD_STEP_GROWTH, float(CLOUD_STEPS));
+  // s0 * (g^N - 1)/(g - 1) == span. Guarded so a growth of exactly 1 (a uniform
+  // march, useful for A/B) does not divide by zero.
+  float stepLen = CLOUD_STEP_GROWTH > 1.0001
+    ? span * (CLOUD_STEP_GROWTH - 1.0) / (gN - 1.0)
+    : span / float(CLOUD_STEPS);
   // Dither the entry point. A fixed step start draws concentric rings around
   // the view axis — the classic raymarch tell, and instantly reads as CG.
   //
@@ -375,6 +399,7 @@ vec4 marchClouds(vec3 ro, vec3 rd, vec3 sunDir, vec3 skyBehind) {
       transmittance *= sampleT;
     }
     t += stepLen;
+    stepLen *= CLOUD_STEP_GROWTH;
   }
 
   // Aerial perspective on the cloud field itself. Distant banks lose contrast
