@@ -2,7 +2,7 @@ import { clamp, toRad, type BoatState, type Controls, type SimFrame } from '../.
 import { headingToThreeYaw, heelToThreeRoll, simPositionToThree } from '../frameAdapter'
 import { RENDER_PARAMS } from '../renderParams'
 import type { Object3D } from 'three'
-import { createHullFloat, sampleHullFloat, type SeaHeightAt } from './buoyancy'
+import { combineHeel, createHullFloat, sampleHullFloat, type SeaHeightAt } from './buoyancy'
 import type { BoatRig } from './rigContract'
 import type { SailHandle } from './sailShape'
 
@@ -242,9 +242,11 @@ export const createBoatView = (rig: BoatRig): BoatView => {
       rig.root.position.set(x, y + heave, z)
       rig.yaw.rotation.y = yaw
       rig.heel.rotation.x = pitch
-      // Sail-driven heel and wave-driven list are independent and additive: the
-      // boat is heeled by its rig AND listed by whatever is under it.
-      rig.heel.rotation.z = heelToThreeRoll(state.heel) + waveRoll
+      // Sail-driven heel and wave-driven list combine through combineHeel, which
+      // lets the wave term yield as the rig's own heel eats the freeboard. Added
+      // straight together they buried the lee deck and the sea drew across the
+      // cockpit — see the derivation on RAIL_DOWN_RAD.
+      rig.heel.rotation.z = combineHeel(heelToThreeRoll(state.heel), waveRoll)
 
       const mainInstability = Math.max(frame.net.main.luffSeverity, frame.net.main.stallSeverity)
       const jibInstability = Math.max(frame.net.jib.luffSeverity, frame.net.jib.stallSeverity)

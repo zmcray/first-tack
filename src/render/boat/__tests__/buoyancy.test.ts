@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { createHullFloat, sampleHullFloat, type SeaHeightAt } from '../buoyancy'
+import {
+  combineHeel,
+  createHullFloat,
+  RAIL_DOWN_RAD,
+  sampleHullFloat,
+  type SeaHeightAt,
+} from '../buoyancy'
 
 /**
  * The frame convention is the whole risk here. A sign error in pitch or roll
@@ -93,5 +99,50 @@ describe('sampleHullFloat', () => {
   it('reuses the caller-owned scratch rather than allocating', () => {
     const scratch = createHullFloat()
     expect(sampleHullFloat(() => 1, 0, 0, 0, scratch)).toBe(scratch)
+  })
+})
+
+describe('combineHeel', () => {
+  it('never draws the lee rail under', () => {
+    // The frame this guards against: deck awash, sea drawn across the cockpit.
+    for (const sim of [-0.7, -0.5, -0.3, 0, 0.3, 0.5, 0.7]) {
+      for (const wave of [-0.4, -0.2, 0, 0.2, 0.4]) {
+        expect(Math.abs(combineHeel(sim, wave))).toBeLessThan(RAIL_DOWN_RAD)
+      }
+    }
+  })
+
+  it('gives the wave list full authority near upright', () => {
+    expect(combineHeel(0, 0.1)).toBeCloseTo(0.1, 6)
+  })
+
+  it('lets the wave list yield as the rig eats the freeboard', () => {
+    // Same wave, more of the boat's own heel already spent -> less list added.
+    // Both sampled below the render cap, so this measures the yield itself
+    // rather than the clamp on top of it.
+    const nearUpright = combineHeel(0.05, 0.15) - 0.05
+    const pressed = combineHeel(RAIL_DOWN_RAD * 0.6, 0.15) - RAIL_DOWN_RAD * 0.6
+    expect(pressed).toBeLessThan(nearUpright)
+    expect(pressed).toBeGreaterThan(0)
+  })
+
+  it('pulls heel back below the cap even when the sim alone exceeds it', () => {
+    // The sim's own heelMaxRad (35 deg) sits PAST this hull's rail-down angle,
+    // so the render clamp legitimately draws LESS heel than the physics asked
+    // for. That is the whole point: the alternative is a deck underwater.
+    const asked = RAIL_DOWN_RAD * 0.98
+    expect(combineHeel(asked, 0.15)).toBeLessThan(asked)
+  })
+
+  it('still heels the right way', () => {
+    expect(combineHeel(0.2, 0)).toBeGreaterThan(0)
+    expect(combineHeel(-0.2, 0)).toBeLessThan(0)
+  })
+
+  it('derives rail-down from the hull rather than a magic number', () => {
+    // atan(freeboard / half-beam) at the max-beam station.
+    expect(RAIL_DOWN_RAD).toBeCloseTo(Math.atan2(0.699, 1.21), 12)
+    expect(RAIL_DOWN_RAD).toBeGreaterThan(0.5) // ~30 deg
+    expect(RAIL_DOWN_RAD).toBeLessThan(0.55)
   })
 })
