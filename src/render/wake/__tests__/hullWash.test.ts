@@ -37,8 +37,16 @@ describe('washStation', () => {
       expect(station.z).toBeGreaterThan(previous)
       previous = station.z
       expect(station.halfBeam).toBeGreaterThan(0)
-      // No station may be wider than the hull's greatest waterline beam.
-      expect(station.halfBeam).toBeLessThanOrEqual(1.2)
+      // No station may be wider than the hull's greatest KNUCKLE beam (1.30).
+      // This bound used to be the greatest WATERLINE beam (1.2), which is what
+      // the sheet used to be built from — and that was the bug: the topsides
+      // flare outboard of the waterline, so a sheet sized to the waterline
+      // starts inside the hull and paints froth on the planking. The sheet now
+      // starts at the widest section, so the ceiling moves with it. 1.35 rather
+      // than the 1.30 control value: STATIONS is a Catmull-Rom resample of
+      // CONTROL_STATIONS, and the spline overshoots the max-beam knuckle by a
+      // centimetre or so between control points.
+      expect(station.halfBeam).toBeLessThanOrEqual(1.35)
     }
   })
 

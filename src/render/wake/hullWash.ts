@@ -54,15 +54,28 @@ const WASH_COLUMNS = 8
 const AFT_HALF_BEAM_M = 0.45
 
 /**
- * Waterline half-beam at a fore-and-aft position on the sheet.
+ * WIDEST half-beam at a fore-and-aft position on the sheet.
  *
- * Read from the real lines plan (`hullLines.STATIONS`, column 3 is the beam AT
- * the waterline) rather than approximated, because the froth band has to sit ON
- * the topsides: a couple of centimetres of disagreement leaves a lit gap between
- * the hull and its own bow wave at exactly the range the `waterline` capture
- * preset frames. `overhang` is applied at y = 0 so the stem's rake is accounted
- * for — the sheet must start where the stem actually cuts the water, not where
- * the un-sheared station table says it does.
+ * Column 2 (the knuckle, the hull's maximum beam) and NOT column 3 (the beam at
+ * the waterline), which is what this used to read.
+ *
+ * The waterline beam is the intuitive choice — it is where the hull actually
+ * meets the water — and it is wrong, because the topsides FLARE outboard of it.
+ * At the stem the waterline half-beam is 0.13 m while the knuckle is 0.27 m, so
+ * the first 140 mm of the sheet began INSIDE the hull and emerged through the
+ * flare; at max beam the buried strip is 190 mm. The densest froth in the
+ * shader therefore rendered as a band of white speckle painted along the
+ * planking, following the hull's own curve from the bow aft.
+ *
+ * Starting at the widest section guarantees the sheet clears the hull at every
+ * station, under any heel. It leaves a hand's breadth between the sheet and the
+ * hull down at the waterline where the topsides tuck back in, but that gap is
+ * over water lying against the hull and is covered by the inner fade in the
+ * fragment program — which is a far better trade than foam on the paint.
+ *
+ * `overhang` is applied at y = 0 so the stem's rake is accounted for: the sheet
+ * must start where the stem actually cuts the water, not where the un-sheared
+ * station table says it does.
  */
 export const washStation = (s: number, aftM: number): { z: number; halfBeam: number } => {
   const first = STATIONS[0]
@@ -74,7 +87,7 @@ export const washStation = (s: number, aftM: number): { z: number; halfBeam: num
   if (z >= sternZ) {
     // Abaft the transom the sheet is no longer bounded by a hull; taper it in.
     const f = Math.min(1, (z - sternZ) / Math.max(aftM, 1e-3))
-    return { z, halfBeam: last[3] + (AFT_HALF_BEAM_M - last[3]) * f }
+    return { z, halfBeam: last[2] + (AFT_HALF_BEAM_M - last[2]) * f }
   }
   for (let i = 0; i < STATIONS.length - 1; i++) {
     const a = STATIONS[i]
@@ -83,10 +96,10 @@ export const washStation = (s: number, aftM: number): { z: number; halfBeam: num
     const bz = overhang(0, b[0])
     if (z >= az && z <= bz) {
       const f = (z - az) / Math.max(bz - az, 1e-6)
-      return { z, halfBeam: a[3] + (b[3] - a[3]) * f }
+      return { z, halfBeam: a[2] + (b[2] - a[2]) * f }
     }
   }
-  return { z, halfBeam: first[3] }
+  return { z, halfBeam: first[2] }
 }
 
 export interface HullWashInputs {
