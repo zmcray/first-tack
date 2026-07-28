@@ -127,6 +127,37 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     seconds: 15,
   },
   {
+    id: 'sun-disc',
+    intent:
+      'Framed on the sun itself. Judges the disc (limb darkening, hardness of the edge), the aureole bridging disc to sky, and whether the bloom stays a lens artefact instead of veiling the whole frame.',
+    // Aimed straight down the sun ray. The offset is the world sun direction
+    // (renderParams sky azimuth/elevation) rotated into the boat frame at the
+    // heading this seeded sim settles on — a boat-local preset cannot follow a
+    // world-anchored light any other way.
+    eye: [7, 3.0, 5.0],
+    target: [47.5, 13.5, -30.8],
+    fovDeg: 40,
+    seconds: 16,
+  },
+  {
+    id: 'sky-up',
+    intent:
+      'Masthead-height, tilted up and away from the sun. Judges the cloudscape on its own: form, self-shadowing, depth, and whether the field tiles.',
+    eye: [0, 2.2, 2.0],
+    target: [-30, 22, -20],
+    fovDeg: 75,
+    seconds: 12,
+  },
+  {
+    id: 'sky-lit',
+    intent:
+      'Wide and high on the sun side of the sky. Judges the silvered cloud edges and the warm-top/cool-base shading that a shadowless cloud layer cannot fake.',
+    eye: [11, 2.5, 3.0],
+    target: [34, 20, -18],
+    fovDeg: 75,
+    seconds: 12,
+  },
+  {
     id: 'instruments',
     intent:
       'The teaching overlays ON over the finished world. Judges whether the wind cues still read as chart annotations against the richer scene, rather than fighting it.',
@@ -198,6 +229,8 @@ declare global {
 /** Reused across captures so the harness allocates nothing per frame. */
 const scratchEye = new Vector3()
 const scratchTarget = new Vector3()
+/** Boat position handed to `draw` so the shadow frustum centres on the boat. */
+const scratchBoat = new Vector3()
 
 /**
  * Resolve a boat-local offset to world space given the boat's position and yaw.
@@ -286,7 +319,11 @@ export const installCaptureHarness = (opts: InstallCaptureOptions): (() => void)
       camera.position.copy(scratchEye)
       camera.lookAt(scratchTarget)
 
-      handles.renderer.render(handles.scene, camera)
+      // Same draw entry point the live loop uses (SceneHandles.draw), so a
+      // capture cannot silently miss the post-processing chain — the scene is
+      // rendered HDR and un-tone-mapped, so bypassing the composer would
+      // screenshot a raw linear buffer.
+      handles.draw(camera, scratchBoat.set(bx, by, bz))
       return preset.id
     },
   }

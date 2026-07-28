@@ -50,7 +50,7 @@ export const createLoop = (
   handles: SceneHandles,
   controls: ControlsHandle,
 ): RenderLoop => {
-  const { renderer, scene, camera, cameraRig, boatView, water, windViz } = handles
+  const { camera, cameraRig, boatView, water, windViz, sky } = handles
   const boatPos = new Vector3() // reused each frame, no per-frame allocation
   const pose = createBlendedPose() // reused blended render pose (MCR-494)
   let raf = 0
@@ -83,10 +83,16 @@ export const createLoop = (
     // so the water can never be running a different wind from the boat on it.
     water.update(dt, boatPos, sim.conditions.chop, sim.conditions.environment)
     windViz.update(dt, simFrame, sim.env, boatPos)
+    // Cloud drift belongs to the UPDATE pass, not the draw: a capture winds the
+    // world forward with `render: false`, and a sky that only advanced when it
+    // was drawn would arrive at the wrong weather.
+    sky.update(dt)
     cameraRig.update(dt, boatPos, yaw)
     camera.position.copy(cameraRig.current.position)
     camera.lookAt(cameraRig.current.lookAt)
-    if (render) renderer.render(scene, camera)
+    // Through the composer, never renderer.render: the scene is HDR and
+    // un-tone-mapped until the post chain's grade pass (atmosphere/postFx.ts).
+    if (render) handles.draw(camera, boatPos)
   }
 
   const frame = (now: number): void => {

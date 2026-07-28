@@ -1,87 +1,95 @@
-import {
-  Color,
-  DirectionalLight,
-  FogExp2,
-  HemisphereLight,
-  MathUtils,
-  Vector3,
-} from 'three'
-import { Sky } from 'three/addons/objects/Sky.js'
+import { FogExp2, Vector3 } from 'three'
+import type { Color, DirectionalLight, HemisphereLight, Mesh, Object3D } from 'three'
 import { RENDER_PARAMS } from './renderParams'
+import { applyAerialPerspective } from './atmosphere/aerialPerspective'
+import { createLighting } from './atmosphere/lighting'
+import { createSkyDome } from './atmosphere/skyDome'
 
 /**
- * Atmosphere layer: the analytic Preetham sky, the sun direction derived from
- * it, and the two lights that key/fill the scene off that same direction. Sun
- * geometry is computed ONCE here so the sky, the directional key light, and the
- * water glint all agree on where the sun is ... the project's named bug class is
- * a frame-convention drift between three independent recomputations, so this is
- * the single source for `sun`.
+ * Atmosphere assembly. The physics lives in `atmosphere/`; this module is the
+ * seam the scene builds against, and it exists to enforce one rule:
  *
- * World frame (matches frameAdapter.ts / cameraRig.ts): right-handed, Y up. The
- * sun is placed low (elevation 9 deg) for long golden-hour light. Shadows are
- * intentionally OFF ... the Water.js custom shader cannot receive standard
- * shadow maps (RENDER_PARAMS.renderer.shadows = false, eng review 6A), so we
- * never enable shadow casting and keep the lights cheap.
+ *   the sun's position is computed ONCE, and everything that cares about it —
+ *   the sky dome, the key light, the haze, the sea's glint — is handed the same
+ *   vector.
+ *
+ * That rule is the reason this file has survived three rewrites of what is
+ * behind it. The project's named bug class is a frame convention recomputed in
+ * three places and drifting; a scene whose sun is at 138deg for the sky and
+ * 142deg for the water has exactly that bug, and it looks like a rendering
+ * problem rather than an arithmetic one.
+ *
+ * Ordering note: `applyAerialPerspective` patches three's fog shader chunks
+ * globally and must therefore run before any material in the scene compiles.
+ * `createSky` calls it, so building the sky first (as scene.ts does) is not a
+ * stylistic choice.
  */
 
 export interface SkyHandles {
-  /** Caller adds to the scene; already scaled large enough to enclose it. */
-  sky: Sky
+  /** The sky dome mesh. Caller adds it to the scene. */
+  sky: Mesh
   /** Normalized sun direction; feeds the water sunDirection + the key light. */
   sun: Vector3
-  /** Warm key light placed far along `sun`. */
+  /** Warm key light along the sun ray. The only shadow caster in the scene. */
   sunLight: DirectionalLight
-  /** Soft sky/sea fill so shadowed faces never go black. */
+  /** Sky/sea hemisphere fill so shadowed faces never go black. */
   hemiLight: HemisphereLight
+  /** Weak up-raking water bounce, opposite the sun. */
+  bounceLight: DirectionalLight
+  /** The key light's aim point; must be added to the scene for it to aim. */
+  sunTarget: Object3D
+  /** Horizon radiance toward the sun (HDR linear) — the warm side of the haze. */
+  hazeSunward: Color
+  /** Horizon radiance away from the sun (HDR linear) — the cool side. */
+  hazeLeeward: Color
+  /**
+   * Advance wind-driven cloud drift. Called from the render loop's update pass
+   * (never from the draw), so a deterministic capture that steps the world
+   * without drawing still gets the sky it would have had.
+   */
+  update(dt: number): void
+  /** Re-centre the shadow frustum on the boat. */
+  setFocus(point: Vector3): void
+  dispose(): void
 }
 
-/** Box geometry is unit-sized; this puts the sky dome well outside the scene. */
-const SKY_SCALE = 10000
-/** Push the directional light effectively to infinity along the sun ray. */
-const SUN_LIGHT_DISTANCE = 4000
-
 export const createSky = (): SkyHandles => {
-  const params = RENDER_PARAMS.sky
+  // Patch the fog chunks BEFORE anything compiles a material (see the note
+  // above). Returns the same two horizon colours the dome derives, so the seam
+  // between hazed geometry and the sky it fades into is exact rather than close.
+  const haze = applyAerialPerspective()
 
-  const sky = new Sky()
-  sky.scale.setScalar(SKY_SCALE)
+  const dome = createSkyDome()
+  const lights = createLighting(dome)
 
-  const uniforms = sky.material.uniforms
-  uniforms['turbidity'].value = params.turbidity
-  uniforms['rayleigh'].value = params.rayleigh
-  uniforms['mieCoefficient'].value = params.mieCoefficient
-  uniforms['mieDirectionalG'].value = params.mieDirectionalG
-
-  // Canonical three sun placement: spherical coords from elevation + azimuth.
-  // phi is the polar angle from +Y (so 90 - elevation), theta the azimuth.
-  const phi = MathUtils.degToRad(90 - params.sunElevationDeg)
-  const theta = MathUtils.degToRad(params.sunAzimuthDeg)
-  const sun = new Vector3().setFromSphericalCoords(1, phi, theta)
-  uniforms['sunPosition'].value.copy(sun)
-
-  // Warm, low-elevation key light along the sun ray. Intensity tuned in
-  // renderParams alongside exposure and the sky so the golden-hour look is one
-  // coherent set of dials.
-  const sunLight = new DirectionalLight(new Color(RENDER_PARAMS.water.sunColor), params.sunLightIntensity)
-  sunLight.position.copy(sun).multiplyScalar(SUN_LIGHT_DISTANCE)
-  sunLight.castShadow = false
-
-  // Soft fill: warm sky overhead, muted graphite-teal sea bounce from below.
-  const hemiLight = new HemisphereLight(
-    new Color(RENDER_PARAMS.fog.color),
-    new Color(RENDER_PARAMS.water.waterColor),
-    params.hemiIntensity,
-  )
-  hemiLight.position.set(0, 50, 0)
-
-  return { sky, sun, sunLight, hemiLight }
+  return {
+    sky: dome.mesh,
+    sun: dome.sun,
+    sunLight: lights.key,
+    hemiLight: lights.fill,
+    bounceLight: lights.bounce,
+    sunTarget: lights.keyTarget,
+    hazeSunward: haze.towardSun,
+    hazeLeeward: haze.awayFromSun,
+    update: (dt) => dome.update(dt),
+    setFocus: (point) => lights.setFocus(point),
+    dispose() {
+      lights.dispose()
+      dome.dispose()
+    },
+  }
 }
 
 /**
- * Hazy sailcloth horizon. Exponential-squared fog so the 10 km water plane edge
- * dissolves into the sky instead of showing a hard seam. scene.ts assigns this
- * to `scene.fog`. Lives here because the fog color is part of the same
- * golden-hour atmosphere as the sky.
+ * Exponential-squared distance haze so the sea plane's edge dissolves into the
+ * sky instead of showing a hard seam.
+ *
+ * Only the DENSITY is meaningful. The colour on this object is a fallback three
+ * needs to populate its fog uniform; the patched shader chunk computes the haze
+ * colour per fragment from the view direction instead
+ * (atmosphere/aerialPerspective.ts), because air over water is not one colour —
+ * it is hot gold into the sun and cool grey away from it, and averaging those
+ * two into a single fog tint is what makes a CG seascape look like one.
  */
 export const createFog = (): FogExp2 =>
   new FogExp2(RENDER_PARAMS.fog.color, RENDER_PARAMS.fog.density)

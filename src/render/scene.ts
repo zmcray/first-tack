@@ -1,5 +1,6 @@
-import { ACESFilmicToneMapping, Mesh, PMREMGenerator, Scene, Texture, WebGLRenderer } from 'three'
+import { Mesh, PCFSoftShadowMap, PMREMGenerator, Scene, Texture, WebGLRenderer } from 'three'
 import type { Material, PerspectiveCamera, ShaderMaterial, Vector3 } from 'three'
+import { createPostFx, type PostFxHandles } from './atmosphere/postFx'
 import { createBoatView, type BoatView } from './boat/boatView'
 import { createProceduralSloop } from './boat/proceduralSloop'
 import { CameraRig, createPerspectiveCamera } from './cameraRig'
@@ -7,7 +8,7 @@ import { createBuoys } from './buoys'
 import { createIslands } from './islands'
 import { RENDER_PARAMS } from './renderParams'
 import { createOcean, type OceanHandles } from './ocean'
-import { createFog, createSky } from './sky'
+import { createFog, createSky, type SkyHandles } from './sky'
 import { createWindViz, type WindVizHandles } from './windViz'
 
 /**
@@ -27,6 +28,15 @@ export interface SceneHandles {
   readonly boatView: BoatView
   readonly water: OceanHandles
   readonly windViz: WindVizHandles
+  /** Sky, lights and haze. The loop calls `update` in its update pass. */
+  readonly sky: SkyHandles
+  /**
+   * Draw one frame. Goes through the post-processing composer, NOT
+   * `renderer.render` — the scene renders HDR with tone mapping switched off, so
+   * anything that bypassed this would show a raw, unmapped, un-graded image.
+   * Every draw in the app (live loop and capture harness alike) comes here.
+   */
+  draw(camera: PerspectiveCamera, focus?: Vector3): void
   resize(width: number, height: number): void
   dispose(): void
 }
@@ -58,16 +68,24 @@ export const createScene = (
   initialBoatPos: Vector3,
   initialYaw: number,
 ): SceneHandles => {
-  const renderer = new WebGLRenderer({ canvas, antialias: true })
-  renderer.toneMapping = ACESFilmicToneMapping
-  renderer.toneMappingExposure = RENDER_PARAMS.renderer.toneMappingExposure
-  renderer.shadowMap.enabled = RENDER_PARAMS.renderer.shadows // false (eng review 6A)
+  // `antialias` is deliberately off: the scene never draws to the default
+  // framebuffer, so its multisampling would be dead cost. AA comes from the
+  // composer's MSAA render target plus a final FXAA pass (atmosphere/postFx.ts).
+  const renderer = new WebGLRenderer({ canvas, antialias: false })
+  // Tone mapping is NOT set here. The scene renders linear HDR into a half-float
+  // buffer and is tone mapped once, at the end of the post chain, so bloom sees
+  // real radiance instead of already-clipped white. createPostFx owns that state.
+  renderer.shadowMap.enabled = RENDER_PARAMS.renderer.shadows
+  renderer.shadowMap.type = PCFSoftShadowMap
   renderer.setPixelRatio(pixelRatio())
   renderer.setSize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight)
 
   const scene = new Scene()
   scene.fog = createFog()
 
+  // FIRST: createSky patches three's fog shader chunks for directional aerial
+  // perspective, and a material that compiles before that patch keeps the stock
+  // flat fog. Everything else in this function builds materials.
   const sky = createSky()
 
   // Image-based lighting. Bake the analytic sky dome into a prefiltered
@@ -87,9 +105,15 @@ export const createScene = (
   skyBakeScene.add(sky.sky)
   const envTarget = pmrem.fromScene(skyBakeScene, 0, 1, 20000)
   scene.environment = envTarget.texture
+  // The bake is HDR now (the sky's sunward horizon runs past 10), so at full
+  // strength it floods every PBR surface and the boat goes to flat white. This
+  // is the single dial that keeps IBL a fill light rather than a floodlight.
+  scene.environmentIntensity = RENDER_PARAMS.sky.envIntensity
   pmrem.dispose()
 
-  scene.add(sky.sky, sky.sunLight, sky.hemiLight) // moves sky.sky out of skyBakeScene
+  // moves sky.sky out of skyBakeScene. sunTarget must be in the graph or the
+  // directional lights have nothing to aim at.
+  scene.add(sky.sky, sky.sunLight, sky.sunTarget, sky.hemiLight, sky.bounceLight)
 
   const water = createOcean(sky.sun)
   scene.add(water.mesh)
@@ -101,6 +125,20 @@ export const createScene = (
   scene.add(rig.root)
   const boatView = createBoatView(rig)
 
+  // The boat is the only shadow participant. Its own rig casting onto its own
+  // deck, hull and sails is the entire win — the sea is a flat plane that gains
+  // nothing from receiving a shadow, and the islands are far outside the tight
+  // frustum, so including either would only widen the frustum and blur the one
+  // shadow worth having.
+  if (RENDER_PARAMS.renderer.shadows) {
+    rig.root.traverse((obj) => {
+      if (obj instanceof Mesh) {
+        obj.castShadow = true
+        obj.receiveShadow = true
+      }
+    })
+  }
+
   // Wind cues (particles, arrows, telltales, no-go wedge). Self-parent to the
   // scene or the rig; driven each frame from the sim by the render loop.
   const windViz = createWindViz(scene, rig)
@@ -108,6 +146,10 @@ export const createScene = (
   const aspect = (canvas.clientWidth || window.innerWidth) / (canvas.clientHeight || window.innerHeight)
   const camera = createPerspectiveCamera(aspect)
   const cameraRig = new CameraRig(initialBoatPos, initialYaw)
+
+  // Built last: RenderPass captures the finished scene graph, and createPostFx
+  // takes ownership of the renderer's tone-mapping state.
+  const post: PostFxHandles = createPostFx(renderer, scene, camera)
 
   return {
     renderer,
@@ -117,11 +159,20 @@ export const createScene = (
     boatView,
     water,
     windViz,
+    sky,
+    draw(activeCamera, focus) {
+      // Re-centre the shadow frustum before drawing, not during the update pass:
+      // it is a property of where the camera is looking, and a capture that
+      // stepped the world without drawing must still get it right.
+      sky.setFocus(focus ?? activeCamera.position)
+      post.render(activeCamera)
+    },
     resize(width, height) {
       camera.aspect = width / height
       camera.updateProjectionMatrix()
       renderer.setPixelRatio(pixelRatio())
       renderer.setSize(width, height)
+      post.setSize(width, height)
     },
     dispose() {
       // Free the wind layer FIRST: a Points particle system is not an instanceof
@@ -135,6 +186,11 @@ export const createScene = (
       // Mesh to hang off — leaked, it costs several MB of GPU memory on every
       // StrictMode remount and context-restore rebuild.
       water.dispose()
+      // Same story for the composer's half-float targets and bloom mip chain,
+      // and for the sky's 3D noise volume: several MB apiece, none of it
+      // reachable as a Mesh.
+      post.dispose()
+      sky.dispose()
       // Release every geometry/material in the graph, then the renderer's GPU
       // resources. Deliberately NOT forceContextLoss(): React StrictMode (and
       // the context-restore rebuild) reuse the SAME <canvas>, and force-losing

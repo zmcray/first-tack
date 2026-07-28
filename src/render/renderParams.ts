@@ -12,55 +12,176 @@ export const RENDER_PARAMS = {
   renderer: {
     /** Cap devicePixelRatio: retina past 2x is wasted fill on this content. */
     maxPixelRatio: 2,
-    /** ACESFilmic exposure. Lifted to 0.84 once the sky recipe below (low rayleigh
-     *  + spread Mie haze) stopped clipping near-sun highlights to white: at this
-     *  level the warm hazy dome and the gold water sheen sit bright-and-luminous
-     *  like the freesail mockup, while the ACES shoulder keeps the sun side gold
-     *  rather than blown. Pulled too low and the whole frame fell into a dim dusk. */
-    toneMappingExposure: 0.84,
-    /** Water.js custom shader cannot receive standard shadows (eng review 6A). */
-    shadows: false,
+    /** Exposure applied at the START of the grade pass, in linear light, before
+     *  the ACES curve (render/atmosphere/postFx.ts). It is a photographic stop,
+     *  not a brightness slider: the sky's radiance is physical, so this is where
+     *  "how much light does the camera let in" is decided, once, for everything. */
+    toneMappingExposure: 0.50,
+    /** Shadows are BACK ON. The old note here ("Water.js cannot receive standard
+     *  shadows") described a constraint of a shader the ocean layer no longer
+     *  uses, and it was always the wrong reason to have no shadows at all: the
+     *  shadow that matters on a boat is the rig's onto its own deck, hull and
+     *  sails, which needs nothing from the sea. The frustum is a few boat lengths
+     *  wide and follows the boat, so this costs one small depth pass. */
+    shadows: true,
+    /** MSAA samples on the HDR scene target. 4x is what keeps 3 cm rigging wire
+     *  against a bright sky from breaking into dashes; no post-process AA can
+     *  reconstruct a line that was point-sampled away. */
+    msaaSamples: 4,
+    /** Bloom operates on HDR radiance, so the threshold is in real light units:
+     *  1.6 sits above the brightest sail and below the sun disc and the specular
+     *  glitter path, which is exactly the set of things that should bloom. */
+    bloomThreshold: 10.0,
+    bloomStrength: 0.55,
+    bloomRadius: 0.85,
+    /** Cosine-fourth lens falloff. Enough to seat the eye in the middle of the
+     *  frame; past ~0.5 it stops reading as a lens and starts reading as a filter. */
+    vignette: 0.34,
+    /** Fixed-pattern grain amplitude. Small enough that it reads as film stock
+     *  at 100% and disappears in a thumbnail. */
+    grain: 0.011,
+    /** Saturation restored after the ACES shoulder, which desaturates highlights
+     *  hard — without this the gold goes to cream at exactly the moment it should
+     *  be at its most saturated. */
+    saturation: 1.06,
+    /** Matte black lift. There is always air between the eye and the darkest
+     *  thing in a marine frame, so nothing should sit at zero. */
+    blackLift: 0.012,
   },
 
+  /**
+   * Sky, sun and the lights derived from them.
+   *
+   * The Preetham dials that used to live here (turbidity / rayleigh /
+   * mieCoefficient / mieDirectionalG) are gone: the sky is now a real scattering
+   * integral whose physical constants live in
+   * render/atmosphere/atmosphereModel.ts, where the CPU and the shader read the
+   * same numbers. What is left here is the *staging* — where the sun is, how hot
+   * it is, and how hard each light pushes.
+   */
   sky: {
-    /** Higher turbidity = hazier, warmer light. 18 lifts the whole sky vault
-     *  (including the zenith the foreground water reflects) into the soft hazy
-     *  blue-grey glow of the freesail mockup, rather than a deep clear blue over
-     *  dark water. */
-    /** Hazy, not murky. Turbidity 8 keeps the dome luminous; pushed to ~20 it
-     *  over-attenuated into a near-black navy zenith (a cool dusk). This is the
-     *  "humid golden evening" haze of the freesail mockup. */
-    turbidity: 8,
-    /** Low rayleigh keeps the cool-blue scatter from crushing into a dead navy
-     *  zenith under the ACES toe. 0.17 trims the last of the blue mid-band (and its
-     *  cool reflection in the water) toward the mockup's all-warm gold; the spread
-     *  Mie haze still keeps the dome bright, so it warms without going dark. */
-    rayleigh: 0.17,
-    /** Raised far above the clear-sky 0.005: heavy Mie (aerosol) scatter floods
-     *  the dome with warm forward-scattered light, lifting the anti-solar sky into
-     *  the luminous golden haze of the freesail mockup. This, not exposure, is what
-     *  makes the frame read bright-and-hazy rather than a clear dim dusk. */
-    mieCoefficient: 0.045,
-    /** Deliberately NOT a tight forward peak: at 0.84 the warm Mie glow hugged the
-     *  sun and left the zenith starved/navy. 0.62 spreads the haze across the whole
-     *  dome so the upper sky lifts to the mockup's warm medium blue-grey. */
-    mieDirectionalG: 0.62,
-    /** Low warm sun, ahead and to one side: keeps the golden sky + a glitter
-     *  path on the water in frame. The boat is back/side-lit (Beken-of-Cowes
-     *  golden-hour look); its near side is carried by the warm hemisphere fill.
-     *  Dropped to 7deg for longer, more golden raking light across the water. */
-    /** A touch higher than a hard golden-hour sun: at 13deg the zenith fell into
-     *  the ACES toe and went dark; 18deg lights the whole dome more evenly into the
-     *  bright warm haze of the mockup while still raking the water with warm light. */
-    sunElevationDeg: 18,
+    /** A true golden-hour sun. Low enough that the light rakes across the water
+     *  and the boat is edge-lit (the Beken-of-Cowes look), high enough that the
+     *  scattering integral still delivers a lit sky rather than a dusk. Below
+     *  ~8deg the whole dome collapses into red and the sea goes black. */
+    sunElevationDeg: 11,
+    /** Ahead and off one bow, so the glitter path and the warm side of the sky
+     *  are both in frame from the chase camera. Compass convention, matching
+     *  frameAdapter: 0 = north = three -Z, advancing clockwise. */
     sunAzimuthDeg: 138,
-    /** Warm directional key light along the sun ray (the rim/glitter source). */
-    sunLightIntensity: 3.2,
-    /** Strong WARM hemisphere fill (sky tone = warm sailcloth). Only lights the
-     *  boat meshes (the water + sky are their own shaders), so this is the clean
-     *  lever to lift the sloop's sun-shadowed near side toward warm cream without
-     *  touching the water/sky grade. */
-    hemiIntensity: 2.6,
+    /** Angular radius of the disc. The real sun is 0.27deg; a touch larger reads
+     *  better once bloom has had it, and keeps the disc from aliasing to a dot. */
+    sunAngularRadiusDeg: 0.42,
+    /** Disc radiance, HDR. Far above anything else in frame — that gap is what
+     *  makes the bloom threshold able to isolate the sun, and what makes it feel
+     *  hot rather than merely bright. */
+    sunDiscIntensity: 260,
+    /** The aureole: the tight bloom of forward-scattered light around a low sun
+     *  over water, beyond what a 12-step integral can resolve. */
+    sunAureoleIntensity: 3.0,
+    /** Scales solar transmittance into the key light's colour. The HUE is
+     *  physical (it is the surviving fraction of the beam per channel); this is
+     *  only how bright that colour is authored. */
+    sunlightScale: 1.0,
+    /** Strength of the baked sky environment map on every PBR surface
+     *  (scene.environmentIntensity). The sky is now physically bright, so the
+     *  raw bake floods the boat: this is the one dial that keeps image-based
+     *  lighting a fill rather than a floodlight, and it is deliberately here
+     *  next to the other light intensities rather than in `boat`, because it is
+     *  a property of the sky, not of the hull. */
+    envIntensity: 0.85,
+    /** Key light. The rim on the mast, the highlight down the leech, the glitter. */
+    sunLightIntensity: 5.6,
+    /** Hemisphere fill, sky above / sea below. Much lower than the old 2.6: with
+     *  a real bounce light and a physically-bright sky env map doing the work,
+     *  a heavy hemisphere just flattens everything back into cardboard. */
+    hemiIntensity: 2.2,
+    /** How bright the zenith reads as the fill's sky colour. */
+    skyFillScale: 1.0,
+    /** How bright the sea reads as bounce. Water is a dim, slightly cool
+     *  reflector at grazing angles — but it is never black. */
+    seaBounceScale: 0.55,
+    /** Weak up-raking bounce off the water, opposite the sun. Lights the boom's
+     *  underside and the foot of the sails, which the key can never reach. */
+    bounceIntensity: 1.1,
+    /** Shadow ortho half-extent (m). Two boat lengths: enough for the rig and its
+     *  shadow, small enough that 2048 texels give ~2 cm resolution. */
+    shadowExtentM: 22,
+    shadowMapSize: 2048,
+    /** normalBias in metres of surface offset; the lever that works on thin
+     *  cylinders (shrouds, stanchions) where a depth bias does not. */
+    shadowNormalBias: 0.035,
+    shadowBias: -0.0004,
+    /** Quantize the shadow frustum's origin to this grid (m) so the texel lattice
+     *  stays world-locked; tracking the boat continuously makes every shadow edge
+     *  crawl by a sub-texel each frame. */
+    shadowSnapM: 0.5,
+
+    /**
+     * The cloud layer. An empty sky is the single loudest "tech demo" signal a
+     * seascape can send, so this is where most of the sky budget goes.
+     */
+    clouds: {
+      /** Cloud base / top (m). A fair-weather cumulus field over water: bases
+       *  around 900 m, tops climbing to 3 km. The 2.3 km thickness is what gives
+       *  the layer real vertical form instead of a painted ceiling. */
+      baseM: 900,
+      topM: 3200,
+      /** How much of the sky the weather map allows to be cloud. Tuned for
+       *  scattered-to-broken: real holes of blue, real solid banks. Solid
+       *  overcast kills the sun and with it the entire golden-hour premise. */
+      coverage: 0.60,
+      /** Density multiplier feeding the extinction. */
+      density: 1.4,
+      /** Extinction per metre at unit density. At 1/125 m a full-density 300 m
+       *  cloud is optically thick enough to have a genuinely dark base while the
+       *  edges stay translucent and silvered. */
+      extinction: 0.008,
+      /** World size (m) of one repeat of the 3D shape volume. Small on purpose:
+       *  the shape is only ever seen through the coverage mask, so it can repeat
+       *  hard without reading as a tile. */
+      shapeScaleM: 5200,
+      /** World size (m) of one repeat of the 2D weather map. THIS is the one the
+       *  eye can catch repeating, so it is deliberately far larger than the
+       *  visible cloud field, and the shader samples it twice at incommensurate
+       *  scales on top of that. */
+      weatherScaleM: 8000,
+      /** View-ray samples through the slab, and light-ray samples per hit. The
+       *  cost knob: 40/4 holds 60 fps at 1600x900 while still resolving the
+       *  billows, because the sky pass only runs where the sea and boat did not
+       *  already fill the depth buffer. */
+      steps: 56,
+      lightSteps: 4,
+      /** First light-ray step (m); the march grows geometrically from here so
+       *  near samples decide the edge lighting and far ones only test occlusion. */
+      lightStepM: 55,
+      /** Cap on how far along the ray to march (m). Near the horizon the slab
+       *  intersection runs for hundreds of km; past this the aerial fade has
+       *  taken over anyway. */
+      maxMarchDistanceM: 45000,
+      /** Distance (m) over which cloud contrast dissolves into horizon haze.
+       *  This is what puts the far banks 40 km away instead of pasted on. */
+      aerialFadeM: 40000,
+      /** Drift. Direction is the wind's FROM azimuth in the sim's compass
+       *  convention (sim default: 0 = from north), so the sky moves with the same
+       *  breeze the boat is sailing in. Speed is faster than the surface wind
+       *  because it is a cloud-base wind, and because visible motion at 3 km
+       *  needs help. */
+      driftFromDeg: 0,
+      driftSpeedMs: 14,
+      /** Cloud ambient: the underside sees the whole horizon ring, the top sees
+       *  the zenith. Scales on those two sky samples. */
+      ambientLowScale: 0.12,
+      /** How far the underside ambient is pulled from the blazing sunward
+       *  horizon toward the cool anti-solar one. Mostly cool, because most of
+       *  the ring is — but not entirely, or the bases go cold slate under a
+       *  golden sky. */
+      ambientWarmMix: 0.85,
+      ambientHighScale: 0.55,
+      /** Solar irradiance reaching the cloud tops, scaling the sun's
+       *  transmittance colour. */
+      sunlightScale: 2.4,
+    },
   },
 
   /** The displaced Gerstner ocean (src/render/ocean). Everything here is a dial
@@ -165,15 +286,33 @@ export const RENDER_PARAMS = {
     driftSpeed: 0.055,
   },
 
+  /**
+   * Distance haze. The COLOUR is no longer authored here: it is sampled from the
+   * same scattering integral the sky dome runs, separately toward and away from
+   * the sun, and interpolated per fragment (render/atmosphere/aerialPerspective.ts).
+   * That is what makes the horizon glow on the sun side and go cool astern
+   * within one frame — a single fog colour cannot do it, and the flat grey
+   * compromise it forces is the classic CG-seascape tell.
+   *
+   * `color` survives only as the LDR fallback three needs to build its fog
+   * uniform; the patched shader never reads it. Density is the real dial.
+   */
   fog: {
-    /** Warm golden horizon haze that blends the plane edge into the sky ...
-     *  pushed from sand toward amber-gold so the sun side reads warm, not white. */
     color: 0xf4d79c,
-    /** Thicker atmospheric haze toward the freesail mockup ... the soft
-     *  luminous look where the water and sky melt together at the horizon comes
-     *  from this warm haze, not from raw exposure. Lifted to melt the cool blue
-     *  mid-distance band into warm haze, the way the mockup horizon glows. */
-    density: 0.00048,
+    /** How fast distance dissolves into air. Tuned so a 5 km horizon is fully
+     *  hazed (dissolving the sea plane's edge into the sky) while a mark 200 m
+     *  off is only just softened. */
+    density: 0.00042,
+    /** Strength of the tight forward-scatter lobe added around the sun
+     *  direction, on top of the broad warm/cool split. This is the "you cannot
+     *  see anything into the sun" term. */
+    sunGlowStrength: 0.55,
+    /** Anisotropy of that lobe. High = a tight blowout close to the sun. */
+    sunGlowAnisotropy: 0.72,
+    /** Haze is a ground-hugging layer, so looking up there is less of it: this
+     *  is the per-unit-of-upward-view thinning. Keeps a masthead and an island
+     *  summit clearer than their waterlines. */
+    upwardThinning: 1.6,
   },
 
   camera: {
