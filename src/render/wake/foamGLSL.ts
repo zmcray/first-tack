@@ -49,10 +49,19 @@ float foamGrain(sampler2D foamMap, vec2 worldXZ, vec2 drift, float scale) {
   // taps are an octave and a half apart so a clump has grain INSIDE it — one
   // scale alone gives white paper cut-outs, which is the failure mode a purely
   // cellular basis falls into if you stop at one octave.
-  float mass  = texture2D(foamMap, worldXZ * (0.13  * scale) + drift).r;
-  float fine  = texture2D(foamMap, worldXZ * (0.47  * scale) + drift * 0.6).r;
-  float raft  = texture2D(foamMap, worldXZ * (0.021 * scale) - drift * 1.6).g;
-  float walls = texture2D(foamMap, worldXZ * (0.52  * scale) + drift * 0.45).b;
+  // Frequencies raised ~4x from a first pass that sampled the mass tap at a
+  // 7.7 m period. Cellular noise at that scale does not read as foam: each cell
+  // is wider than a wave is tall, so a breaking crest came out as a scatter of
+  // metre-wide white chunks that read as ice floes or popcorn on the water.
+  // Real whitecap structure is decimetre-scale bubble rafts, so the mass tap
+  // belongs near a 2 m period and the fine tap well under a metre. The long
+  // raft tap stays comparatively coarse on purpose - that one is not bubbles,
+  // it is the patchiness of WHERE foam sits, which really is a tens-of-metres
+  // phenomenon.
+  float mass  = texture2D(foamMap, worldXZ * (0.52  * scale) + drift).r;
+  float fine  = texture2D(foamMap, worldXZ * (1.90  * scale) + drift * 0.6).r;
+  float raft  = texture2D(foamMap, worldXZ * (0.055 * scale) - drift * 1.6).g;
+  float walls = texture2D(foamMap, worldXZ * (2.10  * scale) + drift * 0.45).b;
 
   // Mass gated by the raft mask, then the walls added ON TOP OF the mass rather
   // than mixed with it: a rim only exists where there is foam to have a rim, and
