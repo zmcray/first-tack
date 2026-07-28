@@ -323,19 +323,29 @@ export const RENDER_PARAMS = {
      *  is flat water, 0 is a cusp — so this is "how close to breaking before
      *  foam appears".
      *
-     *  Pulled in from 0.17/0.22 after a critic pass read the sea as "whipped
-     *  meringue": the ramp started at Jacobian 0.39 and put whitecaps on the
-     *  gentle BACKS of waves, not just where a crest actually folds. Real
-     *  whitecap coverage at this sea state is single-digit percent and strictly
-     *  at the breaking crest, so both the threshold and the ramp width come
-     *  down together — narrowing the ramp alone would have made a hard-edged
-     *  decal instead of a patch. */
-    foamThreshold: 0.10,
-    /** Width of the foam ramp below the threshold. */
-    foamSoftness: 0.10,
+     *  MEASURED, not guessed. The realised field never gets near a cusp: with
+     *  the steepness budget spread across twenty components pointing in
+     *  different directions, the Jacobian bottoms out around 0.52 and its 1st /
+     *  5th percentiles sit at 0.66 / 0.75 (see foamCoverage.test.ts, which pins
+     *  those numbers). The old 0.10 was therefore BELOW THE FLOOR: the fold mask
+     *  evaluated to exactly zero at every point of the sea, every frame, and the
+     *  only white left on the water was the top percentile of the foam texture
+     *  leaking through the no-foam end of its own dissolve. That is why the sea
+     *  read as having whitecap-coloured noise rather than whitecaps.
+     *
+     *  Set at the 5th percentile so foam starts on the steepest few percent of
+     *  the surface and is full-strength below the 1st — real whitecap coverage
+     *  at this wind is a few percent, and the texture's dissolve trims it
+     *  further. The earlier "whipped meringue" reading came from a foam TEXTURE
+     *  of long silky filaments, not from the threshold; the cellular grain that
+     *  replaced it can carry a live mask without turning the sea into dessert. */
+    foamThreshold: 0.80,
+    /** Width of the foam ramp below the threshold. Reaches full foam at 0.65,
+     *  just under the field's 1st percentile. */
+    foamSoftness: 0.14,
     /** Extra foam spilled down the face of the tallest crests, independent of
      *  folding — the wind-blown streak rather than the break itself. */
-    foamCrest: 0.0,
+    foamCrest: 0.12,
 
     /** Strength of the sub-geometric ripple normals (below ~2 m wavelength,
      *  which the mesh cannot carry). */
@@ -345,6 +355,109 @@ export const RENDER_PARAMS = {
     detailScalesM: [11.3, 3.1, 0.87],
     /** Downwind drift of the ripple octaves, in tile-widths per second. */
     driftSpeed: 0.055,
+  },
+
+  /**
+   * The boat's disturbance of the water (src/render/wake): Kelvin wake, bow
+   * wave, transom wash, waterline froth and spray.
+   *
+   * These are the numbers that decide whether the hull reads as having MASS.
+   * A boat with a correct wake is one you can estimate a speed and a course
+   * from without seeing the boat move; a boat without one is a decal sliding
+   * over a photograph, which is what this whole module exists to fix.
+   *
+   * Where a value is physically derived it says so and the dial only scales it
+   * — the Kelvin half-angle in particular is a constant of deep-water gravity
+   * waves and is not a taste knob, so it lives in `wakeTrail.ts` next to its
+   * derivation rather than here.
+   */
+  wake: {
+    /** Seconds of track the wake ribbon remembers. At 3 m/s that is ~120 m of
+     *  visible wake, which is about where a real one has spread and dissolved
+     *  into the sea state anyway. */
+    trailSeconds: 42,
+    /** Interval (s) between recorded track samples. 0.28 s is ~1.4 m at hull
+     *  speed: fine enough that a tack reads as a curve rather than a chamfer,
+     *  coarse enough that 150 samples still span the full trail length. */
+    sampleIntervalS: 0.28,
+    /** Cross-ribbon vertex columns. The wedge is widest astern, where each
+     *  column is metres apart, so this is really "how smoothly do the arms
+     *  curve", not "how much detail". */
+    lateralSegments: 14,
+    /** Hard ceiling (m) on the half-width of the wedge. The Kelvin envelope
+     *  grows without bound; the foam in it does not survive that far. */
+    maxHalfWidthM: 22,
+    /** Speed (m/s) at which the wake is at full strength. Below it everything
+     *  fades together — a drifting boat leaves no wake, and a wake that
+     *  persists at zero knots is the loudest possible tell. */
+    fullSpeedMs: 3.4,
+    /** e-folding time (s) of wake foam. Real wake foam from a small keelboat
+     *  is gone inside a minute; the turbulent core goes much faster than the
+     *  arms, so the core uses a fraction of this. */
+    foamDecayS: 17,
+    /** Fraction of `foamDecayS` the aerated transom core survives for. */
+    coreDecayFraction: 0.24,
+    /** Half-width (m) of the turbulent core, in REAL metres rather than as a
+     *  fraction of the wedge. The water the keel churned up stays where it was
+     *  left and only widens slowly; it is the WAVE system that spreads. About a
+     *  hull beam, which is what a small keelboat actually drags behind it. */
+    coreHalfBeamM: 0.85,
+    /** Width (m) of the foaming band inboard of each cusp line. Physical, and
+     *  constant all the way astern: the divergent crests piling against the
+     *  envelope are the same size at ten metres and at a hundred. */
+    armWidthM: 1.35,
+    /** Peak height (m) of the transverse (quarter) waves inside the wedge at
+     *  full speed. They are drawn only where they rise ABOVE the sea surface,
+     *  so the ribbon can never punch through the ocean it sits on. */
+    transverseHeightM: 0.16,
+    /** Height (m) the ribbon floats above the ocean surface, plus the per-metre
+     *  growth that keeps it clear of depth-buffer quantisation at range. */
+    liftM: 0.035,
+    liftPerMetre: 0.0006,
+
+    /** Bow wave crest height (m) at `fullSpeedMs`. Scales with speed SQUARED
+     *  below that — wave-making resistance goes as roughly V^4 and the crest
+     *  it throws goes as V^2, so a boat at half speed makes a quarter of the
+     *  bow wave, which is why ghosting along in light air looks so different
+     *  from driving in a breeze. */
+    bowCrestM: 0.42,
+    /** How far outboard (m) of the hull side the bow wave crest stands at full
+     *  speed, and how far aft of the stem it peaks (fraction of the wash run). */
+    bowCrestOutM: 0.85,
+    bowCrestPeak: 0.14,
+    /** Fraction the leeward bow's wave grows (and the windward's shrinks) per
+     *  radian of heel. The buried leeward bow throwing the bigger wave is the
+     *  single detail that makes a heeled boat look pressed rather than posed. */
+    heelAsymmetry: 1.1,
+    /** Outboard extent (m) of the hull wash sheet at full speed: bow wave,
+     *  waterline froth and quarter wave all live on this one sheet. */
+    washWidthM: 1.7,
+    /** How far aft of the transom (m) the sheet runs before handing off to the
+     *  world-anchored ribbon. */
+    washAftM: 2.6,
+
+    /** Spray droplet pool. One Points system, one draw call, zero per-frame
+     *  allocation — the windViz particle contract. */
+    sprayCount: 1100,
+    /** Droplets released per bow impact burst, and the submergence (m) of the
+     *  hull's forward probe below the local surface that counts as an impact. */
+    sprayBurst: 55,
+    sprayImpactM: 0.12,
+    /** Droplets per second thrown continuously off the bow wave at full speed.
+     *  Impacts are not the only source: a bow driving hard sheets water off the
+     *  crest it is making the whole time, and a system that only fires on
+     *  discrete slams leaves the boat bone dry between waves — which reads as an
+     *  effect that is switched on and off rather than as water. */
+    sprayStreamRate: 46,
+    /** Droplet lifetime (s) and world size (m). Short: spray is over fast. */
+    sprayLifeS: 1.5,
+    spraySizeM: 0.2,
+    /** Wind speed (m/s) at which crests start blowing off as spindrift, and
+     *  the droplets per second the whole field emits at double that wind. */
+    spindriftWindMs: 8.5,
+    spindriftRate: 55,
+    /** Fraction of the wind speed that blown spray is carried downwind at. */
+    spindriftDriftScale: 0.75,
   },
 
   /**

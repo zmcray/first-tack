@@ -234,6 +234,42 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     fovDeg: 62,
     seconds: 30,
   },
+  {
+    id: 'wake-aerial',
+    intent:
+      'High and astern, looking down the track. The only angle that can actually grade a wake: the 19.5deg Kelvin wedge, the feathered arms, the transverse arcs inside them, and whether the trail is left behind in the world when the boat turns or swings around with the bow. From sea level the wave field hides all four.',
+    eye: [2, 26, 34],
+    target: [0, 0, 2],
+    fovDeg: 48,
+    seconds: 34,
+  },
+  {
+    id: 'wake-quarter',
+    intent:
+      'Low off the quarter, close in. Grades the transom wash and the near wake where they hand off to each other — the join between the boat-anchored bow-and-quarter wave sheet and the world-anchored ribbon is the seam most likely to show.',
+    eye: [6.5, 2.0, 9.0],
+    target: [-1.0, 0.2, 1.5],
+    fovDeg: 52,
+    seconds: 24,
+  },
+  {
+    id: 'bow-close',
+    intent:
+      'Tight on the leeward bow from ahead and low. Grades the bow wave alone: whether the crest leaves the stem and diverges, whether it breaks, and whether the buried leeward bow throws more water than the windward one.',
+    eye: [5.0, 1.2, -6.0],
+    target: [0.4, 0.2, -2.2],
+    fovDeg: 46,
+    seconds: 20,
+  },
+  {
+    id: 'spray',
+    intent:
+      'Broadside from to leeward, framed on the bow and the air above it. Grades spray TIMING, which is the only thing that matters about it: droplets must appear when the stem is actually buried in a wave and be gone a second and a half later, not puff at a steady rate like a smoke machine. Deliberately shot at a different simulated instant from the other bow presets so a burst is a separate sample rather than the same one.',
+    eye: [9.5, 2.2, -3.0],
+    target: [0, 1.4, -3.0],
+    fovDeg: 44,
+    seconds: 41,
+  },
 ] as const
 
 export const findPreset = (id: string): CapturePreset | undefined =>
