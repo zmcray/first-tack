@@ -340,9 +340,14 @@ export const buildCrew = (): Group => {
   // camera's eye point and off to one side: a body in the middle of the
   // first-person view is worse than no crew at all, and a crude face at close
   // range reads far more artificial than a silhouette at four metres.
+  // Moved forward from z=0.15 once the helm preset was re-aimed at the horizon:
+  // the old spot was chosen against a camera that looked DOWN at the sole, and
+  // the corrected view put this figure two metres off the eye and dead in the
+  // sight line, where a crude body is the weakest thing in the frame. Four-odd
+  // metres out is the distance it was designed to read at.
   const railCrew = figure()
-  const rRail = railAtZ(0.15)
-  railCrew.position.set(-(rRail.hb - 0.3), rRail.y + 0.16, 0.15)
+  const rRail = railAtZ(-2.6)
+  railCrew.position.set(-(rRail.hb - 0.3), rRail.y + 0.16, -2.6)
   railCrew.rotation.y = -Math.PI / 2
   g.add(railCrew)
 

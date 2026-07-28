@@ -79,9 +79,13 @@ export const CAPTURE_PRESETS: readonly CapturePreset[] = [
     // Seated at the weather side of the cockpit: eye 0.75 m above the bench
     // top, forward of the transom, not hovering over it. z = 3.6 put the camera
     // a metre astern of the boat looking at the back of its own pushpit.
-    eye: [0.42, 1.34, 2.15],
-    target: [-0.05, 0.62, -3.6],
-    fovDeg: 70,
+    // Seated at the weather side of the cockpit, looking FORWARD along the deck
+    // to the horizon. The target used to sit below the eye, which aimed the
+    // shot at the cockpit sole: the frame filled with coachroof and the horizon
+    // — the thing a helmsman actually steers to — was squeezed out of it.
+    eye: [0.62, 1.46, 2.15],
+    target: [-0.15, 1.30, -20],
+    fovDeg: 68,
     seconds: 14,
   },
   {
