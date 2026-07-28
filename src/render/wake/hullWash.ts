@@ -274,6 +274,20 @@ void main() {
   float stem = (1.0 - smoothstep(0.0, 0.22, s)) * uSpeedNorm * (1.0 - smoothstep(0.0, 0.7, t));
 
   float mask = clamp(max(band, max(breaking, stem * 1.25)), 0.0, 1.0);
+  // Fade IN off the hull, not just out at the far edge.
+  //
+  // Every term above peaks at t = 0, which is the one place this sheet must not
+  // paint: its inner edge is authored in an UNHEELED frame (the mesh takes yaw
+  // only) while the hull it hugs is heeled, so the leaned topsides swing out
+  // across it and the densest froth in the shader gets drawn up the planking as
+  // a hard-edged slab. At 12 degrees on this hull that is about 15 cm of
+  // overlap, which is exactly the scale of the artefact.
+  //
+  // Fading the first ~14% of the reach costs nothing real — foam belongs
+  // ALONGSIDE a hull, and the join itself is the wet band the hull's own
+  // material already draws — and it makes the sheet robust to heel instead of
+  // correct only when upright.
+  mask *= smoothstep(0.0, 0.14, t);
   // Fade the outer edge to nothing so the sheet never ends on a visible contour.
   mask *= 1.0 - smoothstep(0.34, 0.92, t);
   if (mask <= 0.002) discard;
