@@ -1,6 +1,12 @@
 import { Color, DoubleSide, Matrix4, ShaderMaterial, UniformsLib, UniformsUtils, Vector2, Vector3 } from 'three'
 import type { Texture } from 'three'
 import { RENDER_PARAMS } from '../renderParams'
+import {
+  FOAM_GRAIN_GLSL,
+  FOAM_HISTORY_GLSL,
+  FOAM_TRAIL_DECAY_A,
+  FOAM_TRAIL_DECAY_B,
+} from '../wake/foamGLSL'
 import { OCEAN_WAVE_COUNT, OCEAN_WAVE_STRIDE } from './waveField'
 import type { OceanWaveTable } from './waveField'
 import { OCEAN_WAVE_FUNCTIONS_GLSL, OCEAN_WAVE_UNIFORMS_GLSL } from './waveGLSL'
@@ -48,11 +54,14 @@ varying vec3 vWaveNormal;
 varying float vJacobian;
 varying float vHeight;
 varying vec4 vReflectUv;
+/** Folding a moment ago, at two lags — the foam trail. See foamGLSL.ts. */
+varying vec2 vFoldPast;
 
 #include <common>
 #include <fog_pars_vertex>
 
 ${OCEAN_WAVE_FUNCTIONS_GLSL}
+${FOAM_HISTORY_GLSL}
 
 void main() {
   // Rest position in WORLD space. The mesh is translated under the camera each
@@ -74,6 +83,10 @@ void main() {
   vWaveNormal = waveNormal;
   vJacobian = jacobian;
   vHeight = height;
+  // Foam is aerated water and stays with the WATER, not with the wave that
+  // aerated it. Asking the field what this same column was doing a moment ago
+  // is what lets the fragment shader leave foam behind a passing crest.
+  vFoldPast = oceanFoldHistory(rest.xz, lodDistance);
   vReflectUv = uReflectionMatrix * vec4(displaced, 1.0);
 
   vec4 mvPosition = viewMatrix * vec4(displaced, 1.0);
@@ -115,12 +128,15 @@ varying vec3 vWaveNormal;
 varying float vJacobian;
 varying float vHeight;
 varying vec4 vReflectUv;
+varying vec2 vFoldPast;
 
 #include <common>
 #include <fog_pars_fragment>
 // No tonemapping_pars / colorspace_pars include here: the renderer already
 // prepends both to every non-raw ShaderMaterial's fragment prefix, and
 // including them again redefines their functions and fails to link.
+
+${FOAM_GRAIN_GLSL}
 
 /**
  * One octave of sub-geometric ripple. Sampled in WORLD metres (not UV) so the
@@ -285,28 +301,51 @@ void main() {
   // why the foam lands on crest faces and streaks down their leeward side
   // instead of dusting the sea at random.
   float fold = smoothstep(uFoamThreshold, uFoamThreshold - uFoamSoftness, vJacobian);
+  // ...and by where it WAS folding, a moment ago. Foam is aerated water: the
+  // crest moves on at the phase speed and the bubbles stay put, so a whitecap is
+  // always a trail behind a break, never a decal locked to it. Two lags, each
+  // entering at a lower weight and through a slightly wider threshold, so an old
+  // patch is fainter AND has spread — which is what a dissipating raft does.
+  float foldA = smoothstep(uFoamThreshold + 0.02, uFoamThreshold - uFoamSoftness, vFoldPast.x);
+  float foldB = smoothstep(uFoamThreshold + 0.05, uFoamThreshold - uFoamSoftness, vFoldPast.y);
   float spill = smoothstep(0.72, 1.15, heightNorm) * uFoamCrest;
-  float foamMask = clamp(fold + spill, 0.0, 1.0);
+  float foamMask = clamp(
+    max(fold, max(foldA * ${FOAM_TRAIL_DECAY_A.toFixed(2)}, foldB * ${FOAM_TRAIL_DECAY_B.toFixed(2)})) + spill,
+    0.0,
+    1.0
+  );
 
-  vec2 drift = uWindDir * uTime * 0.05;
-  vec2 fw = vWorldPos.xz;
-  // Three world scales on decorrelated channels, combined multiplicatively: no
-  // two of the three repeats coincide, so the tile never announces itself.
-  float f0 = texture2D(uFoamMap, fw * 0.035 + drift).r;
-  float f1 = texture2D(uFoamMap, fw * 0.14 - drift * 1.7).g;
-  float f2 = texture2D(uFoamMap, fw * 0.55 + drift * 0.4).b;
-  float foamTex = f0 * (0.45 + 0.85 * f1) * (0.5 + 0.8 * f2);
+  // Drift is slow and downwind: bubble rafts are pushed by the wind across the
+  // water they are floating on, which is a metre a minute, not a wave speed.
+  vec2 drift = uWindDir * uTime * 0.012;
+  // Grain scale 1.6, not 1.0. At unity the clumps come out around 0.7 m, which
+  // looks right from a metre above the water and reads as cotton wool from a
+  // masthead — and the masthead is where a wake is actually judged. Real
+  // whitecap bubble rafts have structure down to a few centimetres, so erring
+  // fine costs nothing (the mip chain takes it away at distance) while erring
+  // coarse cannot be recovered at any range.
+  float foamTex = foamGrain(uFoamMap, vWorldPos.xz, drift, 1.6);
   // A dissolve, not a blend: the folding mask lowers the level at which the
-  // texture punches through, so foam GROWS out of the torn filaments as the
-  // wave steepens. Cross-fading toward a flat foam colour instead would give
-  // the airbrushed blobs that read as CG on sight.
-  float cut = mix(0.98, 0.10, foamMask);
-  float foam = smoothstep(cut, cut + 0.2, foamTex);
+  // texture punches through, so foam GROWS out of the bubble clumps as the wave
+  // steepens. Cross-fading toward a flat foam colour instead would give the
+  // airbrushed blobs that read as CG on sight.
+  //
+  // The no-foam end of the ramp sits ABOVE the grain's ceiling on purpose. At
+  // 0.92 the brightest few percent of the noise punched through everywhere the
+  // mask was zero, and open water between the crests picked up a dusting of
+  // white confetti — foam where nothing was breaking at all.
+  float cut = mix(1.04, 0.02, pow(foamMask, 0.55));
+  float foam = smoothstep(cut, cut + 0.16, foamTex);
   foam *= 1.0 - smoothstep(700.0, 2200.0, dist);
 
   float sunLit = 0.45 + 0.55 * max(dot(geoNormal, L), 0.0);
-  vec3 foamShade = uFoamColor * (0.55 + 0.45 * sunLit) + uSunColor * 0.12 * sunLit;
-  color = mix(color, foamShade, foam);
+  // Modulated by the grain, not flat. A constant foam colour is what turns a
+  // raft into a paper cut-out: real foam is a depth of bubbles, so the thick
+  // middle of a clump is near-white while its thin edges still show the water
+  // through them.
+  vec3 foamShade = (uFoamColor * (0.55 + 0.45 * sunLit) + uSunColor * 0.12 * sunLit)
+    * (0.66 + 0.5 * foamTex);
+  color = mix(color, foamShade, foam * 0.94);
 
   // Seen from below, water is a dark ceiling with the sky punched through the
   // Snell window. Not a full underwater model — this exists so a dunked camera

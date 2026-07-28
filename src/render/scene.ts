@@ -9,6 +9,7 @@ import { createIslands } from './islands'
 import { RENDER_PARAMS } from './renderParams'
 import { createOcean, type OceanHandles } from './ocean'
 import { createFog, createSky, type SkyHandles } from './sky'
+import { createWake, type WakeHandles } from './wake'
 import { createWindViz, type WindVizHandles } from './windViz'
 
 /**
@@ -27,6 +28,8 @@ export interface SceneHandles {
   readonly cameraRig: CameraRig
   readonly boatView: BoatView
   readonly water: OceanHandles
+  /** Wake, bow wave, transom wash and spray. Driven from the loop's update pass. */
+  readonly wake: WakeHandles
   readonly windViz: WindVizHandles
   /** Sky, lights and haze. The loop calls `update` in its update pass. */
   readonly sky: SkyHandles
@@ -118,6 +121,12 @@ export const createScene = (
   const water = createOcean(sky.sun)
   scene.add(water.mesh)
 
+  // The boat's disturbance of that water. Built from the ocean rather than
+  // beside it: it shares the wave table, the foam tile and the sun direction by
+  // reference, so it can never end up drawing a wake for a different sea.
+  const wake = createWake({ ocean: water })
+  scene.add(wake.group)
+
   scene.add(createBuoys())
   scene.add(createIslands())
 
@@ -158,6 +167,7 @@ export const createScene = (
     cameraRig,
     boatView,
     water,
+    wake,
     windViz,
     sky,
     draw(activeCamera, focus) {
@@ -180,6 +190,10 @@ export const createScene = (
       // leak it on every StrictMode remount / context-restore. windViz owns the
       // explicit free.
       windViz.dispose()
+      // Same argument for the wake: its spray is a Points system, and its ribbon
+      // and hull-wash materials hold the ocean's foam texture by reference — the
+      // traverse below would free the meshes but the Points would leak.
+      wake.dispose()
       // Free the ocean explicitly too. The traverse below reaches its geometry
       // and its uniform textures, but the reflection pass's render target (its
       // framebuffer and depth attachment) is owned by the reflector and has no

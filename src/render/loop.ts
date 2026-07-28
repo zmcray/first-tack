@@ -51,7 +51,7 @@ export const createLoop = (
   handles: SceneHandles,
   controls: ControlsHandle,
 ): RenderLoop => {
-  const { camera, cameraRig, boatView, water, windViz, sky } = handles
+  const { camera, cameraRig, boatView, water, wake, windViz, sky } = handles
   const boatPos = new Vector3() // reused each frame, no per-frame allocation
   const pose = createBlendedPose() // reused blended render pose (MCR-494)
   // Bound once, not per frame, but reads `water.time`/`water.params` on every
@@ -96,6 +96,25 @@ export const createLoop = (
     // height, wave direction and chop all come out of this tick's conditions,
     // so the water can never be running a different wind from the boat on it.
     water.update(dt, boatPos, sim.conditions.chop, sim.conditions.environment)
+    // The boat's disturbance of that water, AFTER the sea has been advanced —
+    // the wake samples the surface, so a wake updated first would lay itself on
+    // last frame's sea. `seaHeightAt` is the same closure the hull floats on, so
+    // the bow wave's waterline and the hull's waterline are one number.
+    const env = sim.conditions.environment
+    wake.update(dt, {
+      x: boatPos.x,
+      z: boatPos.z,
+      yawRad: yaw,
+      surgeMs: pose.u,
+      swayMs: pose.v,
+      heelRad: pose.heel,
+      windSpeedMs: env.windSpeedMs,
+      // Wind blows TOWARD the reciprocal of where it comes from, decoded with
+      // the same -Z-is-north convention the wave field uses.
+      downwindX: Math.sin(env.windFromRad + Math.PI),
+      downwindZ: 0 - Math.cos(env.windFromRad + Math.PI),
+      seaHeightAt,
+    })
     windViz.update(dt, simFrame, sim.env, boatPos)
     // Cloud drift belongs to the UPDATE pass, not the draw: a capture winds the
     // world forward with `render: false`, and a sky that only advanced when it
