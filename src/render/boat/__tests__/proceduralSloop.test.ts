@@ -54,9 +54,13 @@ describe('createProceduralSloop', () => {
 
   it('positions pivots so the geometry reads correctly (aft/forward/above)', () => {
     const rig = createProceduralSloop()
+    rig.root.updateMatrixWorld(true)
     // Rudder is at the stern (+Z), jib is forward (-Z), gooseneck above deck.
+    // The jib pivot hangs off a mount raked onto the forestay, so its own
+    // position is the origin of that mount — the claim is about where it ends
+    // up in the boat, which is what the world transform answers.
     expect(rig.rudder.position.z).toBeGreaterThan(0)
-    expect(rig.jib.position.z).toBeLessThan(0)
+    expect(rig.jib.getWorldPosition(new Vector3()).z).toBeLessThan(0)
     expect(rig.boom.position.y).toBeGreaterThan(0)
   })
 
@@ -99,20 +103,52 @@ describe('createProceduralSloop', () => {
     expect(isDescendantOf(rig.jibSail!, rig.jib)).toBe(true)
   })
 
-  it('bakes the sail frame (luff/leech/foot) on the centerplane so a scale.x flip mirrors only the camber', () => {
+  it('builds each sail as ONE indexed grid, so the cloth shades smooth instead of faceted', () => {
     const rig = createProceduralSloop()
-    // The draft is the lone +X offset; tack/head/clew sit at X=0. So the widest
-    // vertex (the belly) is +X, and mirroring scale.x throws it cleanly to port.
     for (const sail of [rig.mainsail!, rig.jibSail!] as Mesh[]) {
-      const pos = sail.geometry.getAttribute('position')
-      let minX = Infinity
-      let maxX = -Infinity
-      for (let i = 0; i < pos.count; i++) {
-        minX = Math.min(minX, pos.getX(i))
-        maxX = Math.max(maxX, pos.getX(i))
+      const geo = sail.geometry
+      // Indexed is the whole point: a non-indexed grid gives every triangle its
+      // own flat normal, which is what made the old sails band and facet.
+      expect(geo.getIndex()).not.toBeNull()
+      const pos = geo.getAttribute('position')
+      // Every vertex is shared by up to six triangles, so there must be far
+      // fewer of them than the index count.
+      expect(pos.count).toBeLessThan(geo.getIndex()!.count / 2)
+      // Enough resolution that a cambered, twisted surface reads as a curve.
+      expect(pos.count).toBeGreaterThan(1500)
+    }
+  })
+
+  it('maps sail UVs into (chord, height) parameter space, spanning the full sail', () => {
+    const rig = createProceduralSloop()
+    // The cloth maps (seams, corner patches, batten pockets) are drawn in this
+    // space, so a seam at v = k has to land on the same panel line on any sail.
+    for (const sail of [rig.mainsail!, rig.jibSail!] as Mesh[]) {
+      const uv = sail.geometry.getAttribute('uv')
+      let minU = Infinity
+      let maxU = -Infinity
+      let minV = Infinity
+      let maxV = -Infinity
+      for (let i = 0; i < uv.count; i++) {
+        minU = Math.min(minU, uv.getX(i))
+        maxU = Math.max(maxU, uv.getX(i))
+        minV = Math.min(minV, uv.getY(i))
+        maxV = Math.max(maxV, uv.getY(i))
       }
-      expect(minX).toBeCloseTo(0, 6) // luff/leech/foot ride the centerplane
-      expect(maxX).toBeGreaterThan(0) // camber bulges to +X
+      expect(minU).toBeCloseTo(0, 6)
+      expect(maxU).toBeCloseTo(1, 6)
+      expect(minV).toBeCloseTo(0, 6)
+      expect(maxV).toBeCloseTo(1, 6)
+    }
+  })
+
+  it('exposes live sail-shape handles, since twist cannot be baked into a mesh', () => {
+    const rig = createProceduralSloop()
+    expect(rig.sails).toBeDefined()
+    for (const handle of [rig.sails!.main, rig.sails!.jib]) {
+      handle.setShape({ fill: -0.8, twistRad: 0.31, draftPos: 0.5, flutter: 0.25, time: 4 })
+      expect(handle.shape.fill).toBeCloseTo(-0.8, 12)
+      expect(handle.shape.twistRad).toBeCloseTo(0.31, 12)
     }
   })
 })

@@ -398,9 +398,20 @@ export const RENDER_PARAMS = {
     /** Cream boot stripe at the waterline (classic on a bright-finished hull). */
     bootCream: 0xe7dfca,
     /** Pale varnished spar for the wood mast + boom. */
-    woodSpar: 0xc39a5e,
+    woodSpar: 0xd7c19c,
     /** Coral wind-cue accent: sail telltales (matches the HUD annotations). */
     telltale: 0xea7a86,
+    /** The color light takes on passing THROUGH sailcloth. Warmer and slightly
+     *  pinker than the cloth itself: Dacron is a resin-filled woven polyester,
+     *  and what comes out the far side has been scattered by the weave, so a
+     *  backlit sail glows honey rather than staying neutral white. */
+    sailGlow: 0xffe6bd,
+    /** Crisp dark boot stripe at the waterline. The eye reads this line as
+     *  "the boat sits IN the water"; a pale one washes the hull out into the sea. */
+    bootDark: 0x1b2a33,
+    /** Wet gelcoat just above the waterline — the same hull, darkened and
+     *  saturated the way any surface is when it is soaked. */
+    wetHull: 0x6f6b60,
   },
 
   /** Image-based-lighting strength on the boat's PBR materials. The sky is
@@ -414,6 +425,25 @@ export const RENDER_PARAMS = {
      *  canvas real form-shading — a lit windward face fading to a soft shadowed
      *  leeward belly — the way the mockup's curved sails read. */
     sailEnvIntensity: 0.48,
+    /** How much of a light source's energy passes through the cloth and lights
+     *  the face we ARE looking at. Real Dacron transmits a lot: hold a sail up
+     *  to the sun and you can read the seams through it. Too low and a backlit
+     *  sail falls into its own shadow as a grey slab, which is the single most
+     *  reliable "this is CG" tell on a sailing render. */
+    sailTransmit: 1.15,
+    /** Falloff of the transmitted lobe. Low numbers spread the glow over the
+     *  whole back-facing hemisphere (waxy); high numbers confine it to a tight
+     *  halo around the sun direction. ~3 keeps it broad but still directional. */
+    sailTransmitSharpness: 2.6,
+    /** Draft depth as a fraction of chord at full power. Real mainsails run
+     *  11-15% and headsails a touch flatter; this is the mainsail figure. */
+    mainCamber: 0.145,
+    jibCamber: 0.115,
+    /** Twist (deg) between the foot's chord and the head's on a well-trimmed
+     *  sail, and the extra the head opens up by when the sheet is eased right
+     *  out. Twist is the strongest single "real sail" cue in a still frame. */
+    trimmedTwistDeg: 13,
+    easedTwistDeg: 27,
   },
 
   /** Boat controls (MCR-170). Input *feel* rates only ... the physical rudder

@@ -1,4 +1,5 @@
 import type { Group, Object3D } from 'three'
+import type { SailHandle } from './sailShape'
 
 /**
  * The boat-rig contract. Both the procedural sloop (now) and a future GLTF
@@ -61,19 +62,29 @@ export interface BoatRig {
   jib: Object3D
   /** Rudder pivot (descendant of heel, at the stern); rotation.y steers. */
   rudder: Object3D
-  /**
-   * The mainsail / jib canvas meshes, camber baked to local +X (starboard
-   * belly). Optional so a model that bakes its own two-sided camber can omit
-   * them (the renderer simply skips the belly animation).
-   */
+  /** The mainsail / jib canvas meshes. */
   mainsail?: Object3D
   jibSail?: Object3D
   /**
-   * Port-belly twins (camber baked to −X). When present the renderer swaps
-   * visibility between the pair and only ever applies POSITIVE scale.x —
-   * mirroring one mesh with scale.x = −1 renders it inside-out (inverted
-   * winding + normals), which turned the sails black on port tack. When
-   * absent the renderer falls back to the legacy signed-scale mirror.
+   * Live sail-shape handles. When present the renderer drives camber, draft
+   * position, twist and flutter through them, and the cloth deforms on the GPU
+   * from the sail's own parametric surface — the only way to get real twist,
+   * which no rigid mesh can express.
+   *
+   * Optional because the contract must still admit a model that cannot reshape
+   * its cloth (an imported GLTF with baked sails); such a rig falls back to the
+   * legacy camber-twin path below.
+   */
+  sails?: {
+    readonly main: SailHandle
+    readonly jib: SailHandle
+  }
+  /**
+   * Legacy port-belly twins (camber baked to −X), for a rig with no `sails`
+   * handles. The renderer swaps visibility between the pair and only ever
+   * applies POSITIVE scale.x — mirroring one mesh with scale.x = −1 renders it
+   * inside-out (inverted winding + normals), which turned the sails black on
+   * port tack.
    */
   mainsailPort?: Object3D
   jibSailPort?: Object3D
