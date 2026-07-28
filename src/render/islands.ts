@@ -1,6 +1,7 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  Color,
   CylinderGeometry,
   DoubleSide,
   Group,
@@ -32,10 +33,29 @@ const mulberry32 = (seed: number): (() => number) => {
 
 const SAND = 0xdcc69a
 const WET_SAND = 0xb79e73
-const VEGETATION = 0x4f7a52
-const FROND = 0x3f8a4f
+const VEGETATION = 0x5d7358
+const FROND = 0x53805a
 const TRUNK = 0x8a6a42
-const RADIAL_SEGMENTS = 28
+/**
+ * Radial resolution of the terrain surfaces.
+ *
+ * Raised from 28 for one specific artefact: the beach shelf crosses the water
+ * plane between two rings, so the waterline IS the silhouette of that band, and
+ * at 28 segments it read as a hard-edged olive polygon sitting on the sea rather
+ * than a shore. Tripling the segments plus the extra rings around y=0 below
+ * turns that polygon back into a curve. It is still one draw call per surface.
+ */
+const RADIAL_SEGMENTS = 72
+/**
+ * Height (m) over which the terrain's vertex colour ramps from dry to soaked,
+ * and then from soaked into the water's own colour at and below the waterline.
+ * Without it the shore changes value in a single hard step at y = 0.
+ */
+const WET_BAND_M = 0.9
+/** What a submerged shelf looks like through a metre of this sea — the colour
+ *  the shore has to arrive at by the time it goes under, or the intersection
+ *  reads as a decal laid over the surface. */
+const SUBMERGED = 0x2f5a55
 
 interface IslandSpec {
   readonly x: number
@@ -87,19 +107,48 @@ interface SurfaceRing {
   readonly height: number
 }
 
+const WET = new Color(WET_SAND)
+const DEEP = new Color(SUBMERGED)
+const scratchColor = new Color()
+
+/**
+ * Vertex tint for a terrain vertex at world height `y`.
+ *
+ * Dry above the wet band, soaked at the waterline, and the sea's own colour
+ * below it. This is what removes the hard edge at the shore: the geometry still
+ * crosses y = 0, but by the time it does its colour already matches the water,
+ * so the intersection has nothing to draw a line with.
+ */
+const shoreTint = (base: Color, y: number, out: Color): Color => {
+  if (y >= WET_BAND_M) return out.copy(base)
+  const wetness = 1 - Math.max(0, y) / WET_BAND_M
+  out.copy(base).lerp(WET, wetness * 0.85)
+  if (y < 0) out.lerp(DEEP, Math.min(1, -y / 0.45))
+  return out
+}
+
 /** Build a filled radial surface with shared vertices and fair facet normals. */
 const radialSurface = (
   radius: number,
   outline: readonly number[],
   centerHeight: number,
   rings: readonly SurfaceRing[],
+  tint?: Color,
 ): BufferGeometry => {
   const positions: number[] = [0, centerHeight, 0]
+  const colors: number[] = []
+  const pushColor = (y: number): void => {
+    if (!tint) return
+    shoreTint(tint, y, scratchColor)
+    colors.push(scratchColor.r, scratchColor.g, scratchColor.b)
+  }
+  pushColor(centerHeight)
   for (const ring of rings) {
     for (let i = 0; i < RADIAL_SEGMENTS; i++) {
       const angle = (i / RADIAL_SEGMENTS) * Math.PI * 2
       const r = radius * ring.scale * outline[i]
       positions.push(Math.cos(angle) * r, ring.height, Math.sin(angle) * r)
+      pushColor(ring.height)
     }
   }
 
@@ -118,6 +167,7 @@ const radialSurface = (
 
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+  if (tint) geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3))
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
   geometry.computeBoundingSphere()
@@ -130,13 +180,19 @@ const radialAnnulus = (
   outline: readonly number[],
   inner: SurfaceRing,
   outer: SurfaceRing,
+  tint?: Color,
 ): BufferGeometry => {
   const positions: number[] = []
+  const colors: number[] = []
   for (const ring of [inner, outer]) {
     for (let i = 0; i < RADIAL_SEGMENTS; i++) {
       const angle = (i / RADIAL_SEGMENTS) * Math.PI * 2
       const r = radius * ring.scale * outline[i]
       positions.push(Math.cos(angle) * r, ring.height, Math.sin(angle) * r)
+      if (tint) {
+        shoreTint(tint, ring.height, scratchColor)
+        colors.push(scratchColor.r, scratchColor.g, scratchColor.b)
+      }
     }
   }
   const indices: number[] = []
@@ -146,6 +202,7 @@ const radialAnnulus = (
   }
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+  if (tint) geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3))
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
   geometry.computeBoundingSphere()
@@ -242,12 +299,23 @@ const makeIsland = (
     vegetationHeight: spec.radius * (0.07 + rand() * 0.045),
   }
 
+  // Extra rings bracket the waterline. The beach used to shelve from +0.28 of
+  // the beach height straight to -0.62 in one band, so the y = 0 crossing was a
+  // single chord per segment and the shore silhouette was a visible polygon.
   const sand = new Mesh(
-    radialSurface(spec.radius, profile.outline, profile.beachHeight, [
-      { scale: 0.34, height: profile.beachHeight * 0.84 },
-      { scale: 0.72, height: profile.beachHeight * 0.28 },
-      { scale: 1, height: -0.62 },
-    ]),
+    radialSurface(
+      spec.radius,
+      profile.outline,
+      profile.beachHeight,
+      [
+        { scale: 0.34, height: profile.beachHeight * 0.84 },
+        { scale: 0.72, height: profile.beachHeight * 0.28 },
+        { scale: 0.93, height: 0.34 },
+        { scale: 0.985, height: 0.02 },
+        { scale: 1, height: -0.62 },
+      ],
+      new Color(SAND),
+    ),
     mats.sand,
   )
   sand.name = 'terrain-sand'
@@ -259,6 +327,7 @@ const makeIsland = (
       profile.outline,
       { scale: 0.88, height: -0.05 },
       { scale: 1.035, height: -0.68 },
+      new Color(WET_SAND),
     ),
     mats.wetSand,
   )
@@ -267,10 +336,16 @@ const makeIsland = (
 
   const vegetationBase = profile.beachHeight * 0.47
   const vegetation = new Mesh(
-    radialSurface(spec.radius, profile.outline, vegetationBase + profile.vegetationHeight, [
-      { scale: profile.vegetationScale * 0.48, height: vegetationBase + profile.vegetationHeight * 0.72 },
-      { scale: profile.vegetationScale, height: vegetationBase + 0.03 },
-    ]),
+    radialSurface(
+      spec.radius,
+      profile.outline,
+      vegetationBase + profile.vegetationHeight,
+      [
+        { scale: profile.vegetationScale * 0.48, height: vegetationBase + profile.vegetationHeight * 0.72 },
+        { scale: profile.vegetationScale, height: vegetationBase + 0.03 },
+      ],
+      new Color(VEGETATION),
+    ),
     mats.veg,
   )
   vegetation.name = 'terrain-vegetation'
@@ -302,10 +377,21 @@ const makeIsland = (
 export const createIslands = (): Group => {
   const group = new Group()
   group.name = 'islands'
+  // vertexColors on the terrain surfaces: the shore ramp is baked into the mesh
+  // (see shoreTint), so the material colour is white and the geometry carries
+  // the wet band. Every one of these is fogged — deliberately not opted out —
+  // because the distance haze is what has to dissolve a cay before it dissolves
+  // the water in front of it, and the render order otherwise puts the sharpest
+  // thing in frame at the farthest point in it.
   const mats = {
-    sand: new MeshStandardMaterial({ color: SAND, roughness: 0.96, flatShading: true }),
-    wetSand: new MeshStandardMaterial({ color: WET_SAND, roughness: 0.78, metalness: 0.04, flatShading: true }),
-    veg: new MeshStandardMaterial({ color: VEGETATION, roughness: 0.92, flatShading: true }),
+    sand: new MeshStandardMaterial({ vertexColors: true, roughness: 0.96, flatShading: true }),
+    wetSand: new MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.78,
+      metalness: 0.04,
+      flatShading: true,
+    }),
+    veg: new MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true }),
     trunk: new MeshStandardMaterial({ color: TRUNK, roughness: 0.88, flatShading: true }),
     frond: new MeshStandardMaterial({ color: FROND, roughness: 0.82, side: DoubleSide, flatShading: true }),
   }

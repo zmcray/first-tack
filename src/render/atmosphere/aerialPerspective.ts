@@ -12,10 +12,19 @@ import { skyRadiance, sunDirection } from './atmosphereModel'
  * card pasted over the distance — the single most common tell in a CG seascape.
  *
  * So this module replaces three's fog shader chunks globally with a version that
- * evaluates the haze colour per fragment from the view direction. The colours it
- * interpolates between are not invented: they are `skyRadiance` sampled at the
- * horizon toward and away from the sun, the SAME integral the dome runs, so the
- * sea's haze and the sky above it are by construction the same air.
+ * evaluates the haze colour per fragment from the view direction.
+ *
+ * That colour is a LOOKUP, not a fit. `skyRadiance` — the same integral the dome
+ * runs — is evaluated at the horizon at `AZIMUTH_SAMPLES` compass bearings and
+ * baked into the chunk as a constant table; the shader interpolates it on the
+ * fragment's own bearing. The obvious cheaper thing (two endpoint colours and a
+ * smoothstep on the angle to the sun) is what this replaces, and it was the
+ * cause of the horizon band: a smoothstep from the anti-solar colour to the
+ * sunward one over 70deg of arc paints ~90% of the sunward horizon's radiance
+ * across a direction 48deg off the sun, where the true sky is five times dimmer.
+ * The distant sea therefore converged on a colour the sky never took, and the
+ * two met at the waterline as a hard cream stripe. A table cannot disagree with
+ * the sky, because it IS the sky.
  *
  * Why a global chunk patch rather than per-material uniforms: fog has to reach
  * every material in the scene — the boat's standard materials, the islands, and
@@ -29,14 +38,19 @@ import { skyRadiance, sunDirection } from './atmosphereModel'
  * Idempotent: calling it twice re-derives the same source rather than nesting.
  */
 
+/**
+ * Compass bearings in the baked horizon table. 64 is 5.6deg of arc, which
+ * resolves everything in the horizon's angular structure except the last few
+ * degrees around the sun — and those are handled by the analytic aureole below,
+ * where they belong.
+ */
+const AZIMUTH_SAMPLES = 64
+
 /** Guards against re-patching an already-patched chunk on a StrictMode remount. */
 let installed = false
 
 /** Stock chunk sources, kept so tests and teardown can restore three's defaults. */
 const STOCK: Record<string, string> = {}
-
-const glslVec3 = (c: Color): string =>
-  `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)})`
 
 export interface AerialPerspectiveColors {
   /** Horizon radiance toward the sun (HDR linear). */
@@ -57,15 +71,24 @@ export const applyAerialPerspective = (): AerialPerspectiveColors => {
   const fog = RENDER_PARAMS.fog
   const sun = sunDirection(params.sunElevationDeg, params.sunAzimuthDeg)
 
-  // Sample the horizon just above the waterline in both directions. Slightly
-  // above zero rather than exactly at it: a ray at exactly y=0 grazes the planet
-  // and the truncated integral goes dark.
-  const horizY = 0.03
+  // The table. Sampled at EXACTLY the horizon (y = 0), because that is where a
+  // fully-hazed fragment sits: the far sea, the base of a distant island, the
+  // waterline of anything on it. A horizontal ray from eye height is tangent to
+  // the planet and never hits it, so the integral is the full atmospheric path
+  // with nothing truncated — the same value the dome resolves as its ray flattens
+  // to y = 0. Matching there is the whole job; if these two disagree by so much
+  // as a stop, the disagreement draws a line across the frame.
+  const table: [number, number, number][] = []
+  for (let i = 0; i < AZIMUTH_SAMPLES; i++) {
+    const az = (i / AZIMUTH_SAMPLES) * Math.PI * 2
+    table.push(skyRadiance([Math.sin(az), 0, -Math.cos(az)], sun))
+  }
+
   const len = Math.hypot(sun[0], sun[2]) || 1
   const hx = sun[0] / len
   const hz = sun[2] / len
-  const towardSun = skyRadiance([hx, horizY, hz], sun)
-  const awayFromSun = skyRadiance([-hx, horizY, -hz], sun)
+  const towardSun = skyRadiance([hx, 0, hz], sun)
+  const awayFromSun = skyRadiance([-hx, 0, -hz], sun)
 
   const warm = new Color().setRGB(towardSun[0], towardSun[1], towardSun[2])
   const cool = new Color().setRGB(awayFromSun[0], awayFromSun[1], awayFromSun[2])
@@ -115,24 +138,34 @@ export const applyAerialPerspective = (): AerialPerspectiveColors => {
   #endif
 
   const vec3 AERIAL_SUN_DIR = vec3(${sun.map((v) => v.toFixed(6)).join(', ')});
-  const vec3 AERIAL_WARM = ${glslVec3(warm)};
-  const vec3 AERIAL_COOL = ${glslVec3(cool)};
   const float AERIAL_GLOW = ${fog.sunGlowStrength.toFixed(4)};
   const float AERIAL_GLOW_G = ${fog.sunGlowAnisotropy.toFixed(4)};
   const float AERIAL_LIFT = ${fog.upwardThinning.toFixed(4)};
 
+  #define AERIAL_N ${AZIMUTH_SAMPLES}
+  // The horizon, bearing by bearing, straight out of the scattering integral.
+  const vec3 AERIAL_LUT[AERIAL_N] = vec3[AERIAL_N](
+${table.map((c) => `    vec3(${c.map((v) => v.toFixed(5)).join(', ')})`).join(',\n')}
+  );
+
   /**
-   * Haze colour for a view direction: a broad warm/cool split plus a tight
-   * forward-scatter lobe so the few degrees around the sun genuinely blow out
-   * the horizon the way they do over water at low sun.
+   * Haze colour for a view direction: the baked horizon radiance on this
+   * bearing, plus a tight forward-scatter lobe.
+   *
+   * The lobe is DIRECTIONAL and uses the full 3D angle to the sun, not the
+   * bearing — it is the aureole, the few degrees where looking into a low sun
+   * over water genuinely blows the horizon out, and it is the one part of the
+   * angular structure a 5.6deg table cannot carry.
    */
   vec3 aerialHaze(vec3 dir) {
+    float turn = fract(atan(dir.x, -dir.z) * 0.15915494 + 1.0) * float(AERIAL_N);
+    int i0 = int(turn);
+    vec3 base = mix(AERIAL_LUT[i0], AERIAL_LUT[(i0 + 1) % AERIAL_N], fract(turn));
+
     float mu = dot(dir, AERIAL_SUN_DIR);
-    float warmth = smoothstep(-0.35, 0.85, mu);
-    vec3 base = mix(AERIAL_COOL, AERIAL_WARM, warmth);
     float gg = AERIAL_GLOW_G * AERIAL_GLOW_G;
     float hg = (1.0 - gg) / (12.566370614 * pow(max(1.0 + gg - 2.0 * AERIAL_GLOW_G * mu, 1e-4), 1.5));
-    return base + AERIAL_WARM * hg * AERIAL_GLOW;
+    return base * (1.0 + hg * AERIAL_GLOW);
   }
 #endif
 `

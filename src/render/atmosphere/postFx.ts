@@ -11,6 +11,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { RENDER_PARAMS } from '../renderParams'
+import { createBlueNoiseTexture } from './cloudNoise'
 
 /**
  * The post chain, and — more importantly — where tone mapping happens.
@@ -58,6 +59,7 @@ const gradeShader = {
     uGrain: { value: 0.012 },
     uSaturation: { value: 1.05 },
     uLift: { value: 0 },
+    uBlueNoise: { value: null },
   },
   vertexShader: /* glsl */ `
 varying vec2 vUv;
@@ -73,6 +75,7 @@ uniform float uVignette;
 uniform float uGrain;
 uniform float uSaturation;
 uniform float uLift;
+uniform sampler2D uBlueNoise;
 varying vec2 vUv;
 
 /**
@@ -122,13 +125,27 @@ void main() {
   // Fixed-pattern grain, keyed to screen position only. Deliberately static:
   // animated grain would make every capture of the same preset differ, and the
   // whole visual-review loop depends on two identical frames being identical.
-  float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+  //
+  // Blue noise rather than a sin-hash: on the near-flat gradient of the upper
+  // sky a white-noise grain is visible as speckle at the amplitude needed to
+  // break banding, and invisible-but-useless below it.
+  float n = texelFetch(uBlueNoise, ivec2(gl_FragCoord.xy) & 63, 0).r;
   col += (n - 0.5) * uGrain;
 
   // Linear -> sRGB. Done here because nothing downstream will do it: the pass
   // materials are ShaderMaterials, which three does not colour-manage.
   col = clamp(col, 0.0, 1.0);
   vec3 srgb = mix(col * 12.92, 1.055 * pow(max(col, 1e-5), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, col));
+
+  // Output dither, in DISPLAY space, which is the only place it can work: the
+  // 8-bit quantisation happens here, and a dither applied in linear light (as
+  // the grain above is) is worth a different number of codes at every
+  // brightness — too much in the shadows, not enough in a pale sky, which is
+  // exactly where the banding was visible. Triangular PDF from two decorrelated
+  // taps of the same tile, +/-1 LSB peak, mean zero.
+  float d1 = texelFetch(uBlueNoise, ivec2(gl_FragCoord.xy) & 63, 0).r;
+  float d2 = texelFetch(uBlueNoise, ivec2(gl_FragCoord.yx + 37.0) & 63, 0).r;
+  srgb += (d1 - d2) * (1.0 / 255.0);
 
   gl_FragColor = vec4(srgb, 1.0);
 }
@@ -172,6 +189,8 @@ export const createPostFx = (
   composer.addPass(bloom)
 
   const grade = new ShaderPass(gradeShader)
+  const blueNoise = createBlueNoiseTexture()
+  grade.uniforms.uBlueNoise.value = blueNoise
   grade.uniforms.uExposure.value = params.toneMappingExposure
   grade.uniforms.uVignette.value = params.vignette
   grade.uniforms.uGrain.value = params.grain
@@ -197,6 +216,7 @@ export const createPostFx = (
     dispose() {
       composer.dispose()
       target.dispose()
+      blueNoise.dispose()
     },
   }
 }

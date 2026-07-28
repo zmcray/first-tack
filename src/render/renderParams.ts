@@ -16,7 +16,7 @@ export const RENDER_PARAMS = {
      *  the ACES curve (render/atmosphere/postFx.ts). It is a photographic stop,
      *  not a brightness slider: the sky's radiance is physical, so this is where
      *  "how much light does the camera let in" is decided, once, for everything. */
-    toneMappingExposure: 0.50,
+    toneMappingExposure: 0.42,
     /** Shadows are BACK ON. The old note here ("Water.js cannot receive standard
      *  shadows") described a constraint of a shader the ocean layer no longer
      *  uses, and it was always the wrong reason to have no shadows at all: the
@@ -31,9 +31,9 @@ export const RENDER_PARAMS = {
     /** Bloom operates on HDR radiance, so the threshold is in real light units:
      *  1.6 sits above the brightest sail and below the sun disc and the specular
      *  glitter path, which is exactly the set of things that should bloom. */
-    bloomThreshold: 10.0,
-    bloomStrength: 0.55,
-    bloomRadius: 0.85,
+    bloomThreshold: 22.0,
+    bloomStrength: 0.75,
+    bloomRadius: 0.40,
     /** Cosine-fourth lens falloff. Enough to seat the eye in the middle of the
      *  frame; past ~0.5 it stops reading as a lens and starts reading as a filter. */
     vignette: 0.34,
@@ -69,16 +69,42 @@ export const RENDER_PARAMS = {
      *  are both in frame from the chase camera. Compass convention, matching
      *  frameAdapter: 0 = north = three -Z, advancing clockwise. */
     sunAzimuthDeg: 138,
-    /** Angular radius of the disc. The real sun is 0.27deg; a touch larger reads
-     *  better once bloom has had it, and keeps the disc from aliasing to a dot. */
-    sunAngularRadiusDeg: 0.42,
-    /** Disc radiance, HDR. Far above anything else in frame — that gap is what
-     *  makes the bloom threshold able to isolate the sun, and what makes it feel
-     *  hot rather than merely bright. */
-    sunDiscIntensity: 260,
-    /** The aureole: the tight bloom of forward-scattered light around a low sun
-     *  over water, beyond what a 12-step integral can resolve. */
-    sunAureoleIntensity: 3.0,
+    /** Angular radius of the disc, and it is the REAL one (the sun subtends
+     *  0.53deg across). Inflating it was hiding the problem it caused: an
+     *  oversized disc has to be dimmed to stay in frame, and a dim sun with a
+     *  soft edge is a gaussian dot. At true size the limb can be hard and the
+     *  radiance can be absurd, which is what makes it read as hot. */
+    sunAngularRadiusDeg: 0.265,
+    /** Disc radiance, HDR. Two orders of magnitude above anything else in
+     *  frame — that gap is what lets the bloom threshold isolate the sun, and
+     *  what makes it clip through the tonemapper instead of shading. */
+    sunDiscIntensity: 3200,
+    /** Peak radiance of the forward-scatter aureole at the sun's centre. */
+    sunAureoleIntensity: 0.55,
+    /** 1/e width (deg) of the broad aureole lobe. Real: the halo around a low
+     *  sun over water is tens of degrees wide, not a 2deg glow. This is where
+     *  the energy cut out of the atmosphere's isotropic Mie term went. */
+    sunAureoleWidthDeg: 11,
+
+    /**
+     * A high cirrus deck, composited analytically above the cumulus march.
+     *
+     * A single cumulus slab cannot fill a sky: at 60deg elevation the eye
+     * crosses three kilometres of a 900 m deck, at 5deg it crosses forty, so
+     * every cloud crowds the horizon and the vault above is bare gradient. One
+     * ray-plane intersection and two texture fetches put weather overhead.
+     */
+    cirrus: {
+      altitudeM: 6500,
+      /** World size (m) of one repeat, before the streak stretch. */
+      scaleM: 22000,
+      /** Higher = more sky covered. Threshold on the weather field, so small
+       *  changes move a lot of area. */
+      coverage: 0.62,
+      /** Peak opacity of the deck. Cirrus is ice and thin; past ~0.5 it stops
+       *  reading as high cloud and starts reading as a second cumulus layer. */
+      opacity: 0.42,
+    },
     /** Scales solar transmittance into the key light's colour. The HUE is
      *  physical (it is the surviving fraction of the beam per channel); this is
      *  only how bright that colour is authored. */
@@ -89,7 +115,7 @@ export const RENDER_PARAMS = {
      *  lighting a fill rather than a floodlight, and it is deliberately here
      *  next to the other light intensities rather than in `boat`, because it is
      *  a property of the sky, not of the hull. */
-    envIntensity: 0.85,
+    envIntensity: 1.15,
     /** Key light. The rim on the mast, the highlight down the leech, the glitter. */
     sunLightIntensity: 5.6,
     /** Hemisphere fill, sky above / sea below. Much lower than the old 2.6: with
@@ -130,35 +156,46 @@ export const RENDER_PARAMS = {
       /** How much of the sky the weather map allows to be cloud. Tuned for
        *  scattered-to-broken: real holes of blue, real solid banks. Solid
        *  overcast kills the sun and with it the entire golden-hour premise. */
-      coverage: 0.60,
+      coverage: 0.55,
       /** Density multiplier feeding the extinction. */
-      density: 1.4,
+      density: 1.15,
+      /** How deep the high-frequency octaves cut into the silhouette. This is
+       *  the single dial between "cauliflower" and "cotton wool": at 0 a cloud
+       *  boundary is one smooth ~100 px ramp with no structure at any scale,
+       *  which is exactly what a critic reads as a gaussian blur. */
+      erosion: 0.74,
+      /** Occlusion of the sky's ambient light inside the cloud, per unit of
+       *  (depth below the top x coverage). What makes a cumulus base flat and
+       *  dark rather than the same value as its top — the light march cannot
+       *  find it, because at an 11deg sun that march is horizontal and the
+       *  burial is vertical. */
+      interiorOcclusion: 1.4,
       /** Extinction per metre at unit density. At 1/125 m a full-density 300 m
        *  cloud is optically thick enough to have a genuinely dark base while the
        *  edges stay translucent and silvered. */
-      extinction: 0.008,
+      extinction: 0.015,
       /** World size (m) of one repeat of the 3D shape volume. Small on purpose:
        *  the shape is only ever seen through the coverage mask, so it can repeat
        *  hard without reading as a tile. */
-      shapeScaleM: 5200,
+      shapeScaleM: 9000,
       /** World size (m) of one repeat of the 2D weather map. THIS is the one the
        *  eye can catch repeating, so it is deliberately far larger than the
        *  visible cloud field, and the shader samples it twice at incommensurate
        *  scales on top of that. */
-      weatherScaleM: 8000,
+      weatherScaleM: 7000,
       /** View-ray samples through the slab, and light-ray samples per hit. The
        *  cost knob: 40/4 holds 60 fps at 1600x900 while still resolving the
        *  billows, because the sky pass only runs where the sea and boat did not
        *  already fill the depth buffer. */
-      steps: 56,
+      steps: 64,
       lightSteps: 4,
       /** First light-ray step (m); the march grows geometrically from here so
        *  near samples decide the edge lighting and far ones only test occlusion. */
-      lightStepM: 55,
+      lightStepM: 90,
       /** Cap on how far along the ray to march (m). Near the horizon the slab
        *  intersection runs for hundreds of km; past this the aerial fade has
        *  taken over anyway. */
-      maxMarchDistanceM: 45000,
+      maxMarchDistanceM: 22000,
       /** Distance (m) over which cloud contrast dissolves into horizon haze.
        *  This is what puts the far banks 40 km away instead of pasted on. */
       aerialFadeM: 40000,
@@ -171,16 +208,16 @@ export const RENDER_PARAMS = {
       driftSpeedMs: 14,
       /** Cloud ambient: the underside sees the whole horizon ring, the top sees
        *  the zenith. Scales on those two sky samples. */
-      ambientLowScale: 0.12,
+      ambientLowScale: 0.10,
       /** How far the underside ambient is pulled from the blazing sunward
        *  horizon toward the cool anti-solar one. Mostly cool, because most of
        *  the ring is — but not entirely, or the bases go cold slate under a
        *  golden sky. */
       ambientWarmMix: 0.85,
-      ambientHighScale: 0.55,
+      ambientHighScale: 0.45,
       /** Solar irradiance reaching the cloud tops, scaling the sun's
        *  transmittance colour. */
-      sunlightScale: 2.4,
+      sunlightScale: 3.2,
     },
   },
 
@@ -310,11 +347,11 @@ export const RENDER_PARAMS = {
     /** How fast distance dissolves into air. Tuned so a 5 km horizon is fully
      *  hazed (dissolving the sea plane's edge into the sky) while a mark 200 m
      *  off is only just softened. */
-    density: 0.00042,
+    density: 0.00064,
     /** Strength of the tight forward-scatter lobe added around the sun
      *  direction, on top of the broad warm/cool split. This is the "you cannot
      *  see anything into the sun" term. */
-    sunGlowStrength: 0.55,
+    sunGlowStrength: 0.10,
     /** Anisotropy of that lobe. High = a tight blowout close to the sun. */
     sunGlowAnisotropy: 0.72,
     /** Haze is a ground-hugging layer, so looking up there is less of it: this

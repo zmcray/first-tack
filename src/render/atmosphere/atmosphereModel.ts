@@ -49,46 +49,81 @@ export interface AtmosphereConstants {
   /** Light-ray sample count per view sample. */
   readonly lightSteps: number
   /**
-   * Isotropic multiple-scattering lift, added to both phase functions.
+   * Exponent of the sample-distribution warp along every ray (1 = uniform).
+   *
+   * This is not a quality knob, it is a correctness one. Both integrands are
+   * exponentials in altitude, and on a grazing ray the path to the top of the
+   * atmosphere is several hundred kilometres — so a uniform 12-step march puts
+   * its FIRST sample ~20 km out and hands that one sample 40 km of sea-level
+   * air. The result is a horizon that integrates to a quarter of its true
+   * radiance and collapses further as the ray flattens, which is what produced
+   * the hard band where the sky met the (correctly-integrated) distance haze.
+   * Distributing samples as t = L*u^warp puts most of them in the first few
+   * kilometres, where all the density is: at warp 3 the 12/4 march tracks a
+   * 512/64 reference to within a few percent at every elevation.
+   */
+  readonly sampleWarp: number
+  /**
+   * Isotropic multiple-scattering lift, added to the Rayleigh phase.
    *
    * Single scattering is a real physical under-estimate: it counts only the
    * light that bounced once on its way to the eye, and at low sun that is a
    * minority of what a real sky delivers. The shortfall is worst exactly where
    * the phase functions are weakest — the zenith and the anti-solar sky — so
    * without this the frame comes out with a plausible sun side and a dead navy
-   * everywhere else, and the only way to rescue it is an exposure that blows
-   * the sun side out. Adding an isotropic term compresses the dynamic range the
-   * way the missing physics would.
+   * everywhere else.
    */
-  readonly multiScatter: number
+  readonly multiScatterRayleigh: number
+  /**
+   * The same lift for the Mie phase, and it has to be MUCH smaller.
+   *
+   * Aerosol multiple scattering is real, but an isotropic Mie term is spectrally
+   * flat and rides on the largest path integral in the model, so it goes
+   * straight into every pixel as neutral grey. At the value this replaces it was
+   * 1.6x the true Mie phase at 90deg from the sun — a milky veil over the whole
+   * vault that killed the zenith blue and turned every cloud into a ghost. The
+   * energy belongs in the directional aureole around the sun, not spread evenly
+   * over the sky.
+   */
+  readonly multiScatterMie: number
 }
 
 /**
  * Coastal golden-hour air. Two dials do most of the work and are worth naming:
  *
- * `mieCoeff` is the haze. At the clear-sky textbook 21e-6 the sky reads as high
- * desert — clean, hard, and nothing like air over water. Salt haze over a sea is
- * several times that, and lifting it is what gives the horizon its milk and the
- * sun its aureole. Push it much past 6e-5 and the whole dome greys out.
+ * `mieCoeff` is the haze, and it is a two-sided dial. At the clear-sky textbook
+ * 21e-6 the sky reads as high desert — clean, hard, and nothing like air over
+ * water; but Mie is spectrally grey and rides the biggest path integral in the
+ * model, so every unit of it also drains colour out of the whole vault. This
+ * sits just under the textbook figure and lets the DIRECTIONAL terms (the Mie
+ * forward lobe, the aureole in skyDome) carry the golden-hour warmth instead.
  *
  * `mieG` is where that haze sits. High values (0.9) collapse the glow into a
- * tight halo and starve the rest of the sky; 0.76 keeps a broad forward lobe so
+ * tight halo and starve the rest of the sky; this keeps a broad forward lobe so
  * the sun side of the sky stays warm well away from the disc, which is what a
  * low-sun photograph actually shows.
+ *
+ * `sunIntensity` is a free scale traded against the grade's exposure, so what
+ * matters is the RATIO it produces across the dome. It was set where the sky's
+ * zenith, its anti-solar horizon and its sunward horizon land roughly a stop
+ * apart from a real one: with the integral corrected, the old value put the
+ * whole horizon ring past the ACES shoulder and every frame came back white.
  */
 export const ATMOSPHERE: AtmosphereConstants = {
   planetRadiusM: 6371e3,
   atmosphereRadiusM: 6471e3,
   rayleighCoeff: [5.8e-6, 13.5e-6, 22.4e-6],
-  mieCoeff: 2.8e-5,
+  mieCoeff: 1.6e-5,
   rayleighScaleHeightM: 8e3,
   mieScaleHeightM: 1.2e3,
   mieG: 0.68,
-  sunIntensity: 45,
+  sunIntensity: 30,
   viewHeightM: 20,
   viewSteps: 12,
   lightSteps: 4,
-  multiScatter: 0.06,
+  sampleWarp: 3,
+  multiScatterRayleigh: 0.045,
+  multiScatterMie: 0.02,
 }
 
 const TWO_PI = Math.PI * 2
@@ -129,6 +164,11 @@ const miePhase = (mu: number, g: number): number => {
 /**
  * Optical depth of the two media along a ray, integrated to the top of the
  * atmosphere. Shared by the light-ray inner loop and by `sunTransmittance`.
+ *
+ * Warped sampling (see `sampleWarp`): segment `i` spans u^warp of the path, and
+ * the sample sits at its midpoint. The segment lengths still sum to the full
+ * path, so the quadrature stays unbiased — it just spends its samples where the
+ * air is.
  */
 const opticalDepth = (
   ox: number,
@@ -142,18 +182,21 @@ const opticalDepth = (
 ): [number, number] => {
   const hit = raySphere(ox, oy, oz, dx, dy, dz, a.atmosphereRadiusM)
   if (hit[0] > hit[1]) return [0, 0]
-  const stepSize = hit[1] / steps
-  let t = stepSize * 0.5
+  const length = hit[1]
   let odR = 0
   let odM = 0
+  let t0 = 0
   for (let i = 0; i < steps; i++) {
+    const t1 = length * Math.pow((i + 1) / steps, a.sampleWarp)
+    const ds = t1 - t0
+    const t = (t0 + t1) * 0.5
+    t0 = t1
     const px = ox + dx * t
     const py = oy + dy * t
     const pz = oz + dz * t
     const h = Math.sqrt(px * px + py * py + pz * pz) - a.planetRadiusM
-    odR += Math.exp(-h / a.rayleighScaleHeightM) * stepSize
-    odM += Math.exp(-h / a.mieScaleHeightM) * stepSize
-    t += stepSize
+    odR += Math.exp(-h / a.rayleighScaleHeightM) * ds
+    odM += Math.exp(-h / a.mieScaleHeightM) * ds
   }
   return [odR, odM]
 }
@@ -182,8 +225,8 @@ export const skyRadiance = (
   const tMin = Math.max(view[0], 0)
   const tMax = ground[0] > 0 ? Math.min(view[1], ground[0]) : view[1]
 
-  const stepSize = (tMax - tMin) / a.viewSteps
-  let t = tMin + stepSize * 0.5
+  const length = tMax - tMin
+  let t0 = tMin
   let odR = 0
   let odM = 0
   const totalR: [number, number, number] = [0, 0, 0]
@@ -197,19 +240,29 @@ export const skyRadiance = (
   const km = a.mieCoeff
 
   for (let i = 0; i < a.viewSteps; i++) {
+    const t1 = tMin + length * Math.pow((i + 1) / a.viewSteps, a.sampleWarp)
+    const ds = t1 - t0
+    const t = (t0 + t1) * 0.5
+    t0 = t1
     const px = dx * t
     const py = oy + dy * t
     const pz = dz * t
     const h = Math.sqrt(px * px + py * py + pz * pz) - a.planetRadiusM
-    const stepR = Math.exp(-h / a.rayleighScaleHeightM) * stepSize
-    const stepM = Math.exp(-h / a.mieScaleHeightM) * stepSize
+    const stepR = Math.exp(-h / a.rayleighScaleHeightM) * ds
+    const stepM = Math.exp(-h / a.mieScaleHeightM) * ds
+    // Attenuate by the depth to the MIDDLE of this segment, not its far end.
+    // With warped sampling the last segments are tens of kilometres long, and
+    // charging a sample the whole of its own extinction biases the far field to
+    // zero — the other half of why the old horizon integrated dark.
+    const midR = odR + stepR * 0.5
+    const midM = odM + stepM * 0.5
     odR += stepR
     odM += stepM
 
     const [lR, lM] = opticalDepth(px, py, pz, sun[0], sun[1], sun[2], a.lightSteps, a)
-    const ar = Math.exp(-(kr * (odR + lR) + km * (odM + lM)))
-    const ag = Math.exp(-(kg * (odR + lR) + km * (odM + lM)))
-    const ab = Math.exp(-(kb * (odR + lR) + km * (odM + lM)))
+    const ar = Math.exp(-(kr * (midR + lR) + km * (midM + lM)))
+    const ag = Math.exp(-(kg * (midR + lR) + km * (midM + lM)))
+    const ab = Math.exp(-(kb * (midR + lR) + km * (midM + lM)))
 
     totalR[0] += stepR * ar
     totalR[1] += stepR * ag
@@ -217,12 +270,11 @@ export const skyRadiance = (
     totalM[0] += stepM * ar
     totalM[1] += stepM * ag
     totalM[2] += stepM * ab
-    t += stepSize
   }
 
   const mu = dx * sun[0] + dy * sun[1] + dz * sun[2]
-  const pr = rayleighPhase(mu) + a.multiScatter
-  const pm = miePhase(mu, a.mieG) + a.multiScatter * 0.4
+  const pr = rayleighPhase(mu) + a.multiScatterRayleigh
+  const pm = miePhase(mu, a.mieG) + a.multiScatterMie
   const s = a.sunIntensity
   return [
     s * (pr * kr * totalR[0] + pm * km * totalM[0]),
@@ -283,7 +335,9 @@ const float ATM_K_MIE = ${a.mieCoeff.toExponential()};
 const float ATM_SH_RLH = ${a.rayleighScaleHeightM.toExponential()};
 const float ATM_SH_MIE = ${a.mieScaleHeightM.toExponential()};
 const float ATM_MIE_G = ${a.mieG.toFixed(4)};
-const float ATM_MS = ${a.multiScatter.toFixed(5)};
+const float ATM_MS_RLH = ${a.multiScatterRayleigh.toFixed(5)};
+const float ATM_MS_MIE = ${a.multiScatterMie.toFixed(5)};
+const float ATM_WARP = ${a.sampleWarp.toFixed(3)};
 const float ATM_SUN_I = ${a.sunIntensity.toFixed(4)};
 const float ATM_EYE_H = ${a.viewHeightM.toFixed(2)};
 #define ATM_VIEW_STEPS ${a.viewSteps}
@@ -304,17 +358,24 @@ vec2 atmRaySphere(vec3 ro, vec3 rd, float r) {
   return vec2(-b - d, -b + d);
 }
 
-/** Optical depth (rayleigh, mie) from "ro" to the top of the atmosphere. */
+/**
+ * Optical depth (rayleigh, mie) from "ro" to the top of the atmosphere.
+ * Samples are warped toward the near end of the ray (see sampleWarp): on a
+ * grazing path a uniform march spends every sample in air that is already
+ * exhausted and misses the dense first kilometre entirely.
+ */
 vec2 atmOpticalDepth(vec3 ro, vec3 rd) {
   vec2 hit = atmRaySphere(ro, rd, ATM_TOP_R);
   if (hit.x > hit.y) return vec2(0.0);
-  float stepSize = hit.y / float(ATM_LIGHT_STEPS);
-  float t = stepSize * 0.5;
   vec2 od = vec2(0.0);
+  float t0 = 0.0;
   for (int i = 0; i < ATM_LIGHT_STEPS; i++) {
+    float t1 = hit.y * pow(float(i + 1) / float(ATM_LIGHT_STEPS), ATM_WARP);
+    float ds = t1 - t0;
+    float t = (t0 + t1) * 0.5;
+    t0 = t1;
     float h = length(ro + rd * t) - ATM_PLANET_R;
-    od += vec2(exp(-h / ATM_SH_RLH), exp(-h / ATM_SH_MIE)) * stepSize;
-    t += stepSize;
+    od += vec2(exp(-h / ATM_SH_RLH), exp(-h / ATM_SH_MIE)) * ds;
   }
   return od;
 }
@@ -332,8 +393,8 @@ vec3 atmSkyRadiance(vec3 ro, vec3 rd, vec3 sunDir) {
   float tMin = max(view.x, 0.0);
   float tMax = ground.x > 0.0 ? min(view.y, ground.x) : view.y;
 
-  float stepSize = (tMax - tMin) / float(ATM_VIEW_STEPS);
-  float t = tMin + stepSize * 0.5;
+  float len = tMax - tMin;
+  float t0 = tMin;
   vec2 od = vec2(0.0);
   vec3 totalRlh = vec3(0.0);
   // Per-channel, not scalar: Mie scatters greyly, but the light arriving at
@@ -341,23 +402,29 @@ vec3 atmSkyRadiance(vec3 ro, vec3 rd, vec3 sunDir) {
   vec3 totalMie = vec3(0.0);
 
   for (int i = 0; i < ATM_VIEW_STEPS; i++) {
+    float t1 = tMin + len * pow(float(i + 1) / float(ATM_VIEW_STEPS), ATM_WARP);
+    float ds = t1 - t0;
+    float t = (t0 + t1) * 0.5;
+    t0 = t1;
     vec3 p = ro + rd * t;
     float h = length(p) - ATM_PLANET_R;
-    vec2 stepOd = vec2(exp(-h / ATM_SH_RLH), exp(-h / ATM_SH_MIE)) * stepSize;
+    vec2 stepOd = vec2(exp(-h / ATM_SH_RLH), exp(-h / ATM_SH_MIE)) * ds;
+    // Midpoint depth: a warped segment can be tens of km long, and charging a
+    // sample its own full extinction drives the far field to zero.
+    vec2 mid = od + stepOd * 0.5;
     od += stepOd;
     vec2 lightOd = atmOpticalDepth(p, sunDir);
-    vec3 attn = exp(-(ATM_K_RLH * (od.x + lightOd.x) + ATM_K_MIE * (od.y + lightOd.y)));
+    vec3 attn = exp(-(ATM_K_RLH * (mid.x + lightOd.x) + ATM_K_MIE * (mid.y + lightOd.y)));
     totalRlh += stepOd.x * attn;
     totalMie += stepOd.y * attn;
-    t += stepSize;
   }
 
   float mu = dot(rd, sunDir);
   float mumu = mu * mu;
   float gg = ATM_MIE_G * ATM_MIE_G;
-  float pRlh = 0.0596831 * (1.0 + mumu) + ATM_MS;
+  float pRlh = 0.0596831 * (1.0 + mumu) + ATM_MS_RLH;
   float pMie = 0.1193662 * ((1.0 - gg) * (mumu + 1.0)) /
-               (pow(1.0 + gg - 2.0 * mu * ATM_MIE_G, 1.5) * (2.0 + gg)) + ATM_MS * 0.4;
+               (pow(1.0 + gg - 2.0 * mu * ATM_MIE_G, 1.5) * (2.0 + gg)) + ATM_MS_MIE;
 
   return ATM_SUN_I * (pRlh * ATM_K_RLH * totalRlh + pMie * ATM_K_MIE * totalMie);
 }

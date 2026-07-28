@@ -1,10 +1,19 @@
-import { Data3DTexture, DataTexture, LinearFilter, RGBAFormat, RepeatWrapping, UnsignedByteType } from 'three'
+import {
+  Data3DTexture,
+  DataTexture,
+  LinearFilter,
+  NearestFilter,
+  RedFormat,
+  RGBAFormat,
+  RepeatWrapping,
+  UnsignedByteType,
+} from 'three'
 
 /**
  * The cloud layer's noise, generated on the CPU at scene build.
  *
- * Two textures, and the split between them is the whole trick to clouds that do
- * not tile: a small TILEABLE 3D volume carries the *shape* (billows, wisps,
+ * Three textures. Two of them are the cloud field itself, and the split between
+ * them is the whole trick to clouds that do not tile: a small TILEABLE 3D volume carries the *shape* (billows, wisps,
  * erosion) and is repeated aggressively — at 3 km per tile nobody can see the
  * repeat because the shape only ever appears through a coverage mask — while a
  * separate, much larger 2D *weather* map decides where clouds exist at all. The
@@ -15,9 +24,14 @@ import { Data3DTexture, DataTexture, LinearFilter, RGBAFormat, RepeatWrapping, U
  * is no seam at the tile boundary — a seam in the sky is a straight line across
  * the frame and is the single most CG-looking artefact this layer can produce.
  *
- * Cost: roughly 60 ms for the pair on a laptop, once, at scene creation. It sits
- * alongside the existing PMREM bake in the same synchronous build, so it does
- * not add a second hitch.
+ * The third, `createBlueNoiseTexture`, has nothing to do with clouds as such: it
+ * is the per-pixel offset the raymarch and the grade pass both dither with, and
+ * it lives here because it is the same kind of thing — a small periodic mask
+ * generated once at build.
+ *
+ * Cost: roughly 60 ms for the cloud pair on a laptop plus ~50 ms for the mask,
+ * once, at scene creation. It sits alongside the existing PMREM bake in the same
+ * synchronous build, so it does not add a second hitch.
  */
 
 /** Volume resolution. 48^3 is enough once the detail octaves do the erosion. */
@@ -241,6 +255,141 @@ export const createWeatherTexture = (): DataTexture => {
   const texture = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType)
   texture.minFilter = LinearFilter
   texture.magFilter = LinearFilter
+  texture.wrapS = RepeatWrapping
+  texture.wrapT = RepeatWrapping
+  texture.needsUpdate = true
+  return texture
+}
+
+/** Tile edge of the blue-noise mask. 64 is the usual sweet spot: big enough that
+ *  the repeat is invisible at 1 px per texel, small enough to bake in ~50 ms. */
+const BLUE_NOISE_SIZE = 64
+/** Gaussian sigma of the void-and-cluster energy kernel, in texels. */
+const BLUE_SIGMA = 1.5
+/** Kernel support. Past ~3 sigma the weight is under 1% and buys nothing. */
+const BLUE_RADIUS = 5
+
+/**
+ * A void-and-cluster blue-noise mask, tileable, generated at scene build.
+ *
+ * This exists because of what it REPLACES. Any raymarch has to offset its entry
+ * point per pixel or it draws concentric rings around the view axis, and the
+ * usual offsets both fail visibly here: a sin-hash is white noise and shows as
+ * salt-and-pepper on every cloud edge, while interleaved gradient noise — which
+ * is what was here — is a *regular* pattern, and on a slow alpha ramp it reads
+ * at 100% zoom as a crosshatch weave across the whole sky. Blue noise is the
+ * only offset that is both evenly distributed (so neighbouring samples cover the
+ * step) and free of low-frequency structure (so nothing in it forms a pattern
+ * the eye can lock onto).
+ *
+ * Void-and-cluster, in two loops:
+ *
+ *   Phase I  — starting from a relaxed binary pattern, repeatedly pull out the
+ *              texel sitting in the TIGHTEST cluster and give it the next rank
+ *              down. The most crowded point is the least useful, so it goes last.
+ *   Phase II — then repeatedly fill the LARGEST VOID and give it the next rank
+ *              up. This also covers the classic phase III: the tightest cluster
+ *              of zeros is by definition the minimum of the ones' energy field
+ *              (the two fields sum to a constant on a torus), so the same rule
+ *              carries all the way to a full tile.
+ */
+export const createBlueNoiseTexture = (): DataTexture => {
+  const size = BLUE_NOISE_SIZE
+  const n = size * size
+  const energy = new Float64Array(n)
+  const ones = new Uint8Array(n)
+  const rank = new Int32Array(n).fill(-1)
+
+  // Precomputed kernel over the (2R+1)^2 neighbourhood, applied toroidally.
+  const span = BLUE_RADIUS * 2 + 1
+  const kernel = new Float64Array(span * span)
+  for (let dy = -BLUE_RADIUS; dy <= BLUE_RADIUS; dy++) {
+    for (let dx = -BLUE_RADIUS; dx <= BLUE_RADIUS; dx++) {
+      kernel[(dy + BLUE_RADIUS) * span + dx + BLUE_RADIUS] = Math.exp(
+        -(dx * dx + dy * dy) / (2 * BLUE_SIGMA * BLUE_SIGMA),
+      )
+    }
+  }
+
+  const splat = (index: number, sign: number): void => {
+    const x = index % size
+    const y = (index / size) | 0
+    for (let dy = -BLUE_RADIUS; dy <= BLUE_RADIUS; dy++) {
+      const row = ((y + dy + size) % size) * size
+      const krow = (dy + BLUE_RADIUS) * span + BLUE_RADIUS
+      for (let dx = -BLUE_RADIUS; dx <= BLUE_RADIUS; dx++) {
+        energy[row + ((x + dx + size) % size)] += sign * kernel[krow + dx]
+      }
+    }
+  }
+
+  /** Index of the extreme energy among texels whose `ones` flag is `want`. */
+  const extreme = (want: number, wantMax: boolean): number => {
+    let best = -1
+    let bestE = wantMax ? -Infinity : Infinity
+    for (let i = 0; i < n; i++) {
+      if (ones[i] !== want) continue
+      const e = energy[i]
+      if (wantMax ? e > bestE : e < bestE) {
+        bestE = e
+        best = i
+      }
+    }
+    return best
+  }
+
+  // Seed with a tenth of the texels, then relax: move the worst-placed point
+  // into the emptiest hole until doing so is a no-op. Deterministic hash rather
+  // than Math.random so two captures of the same preset are identical.
+  let placed = 0
+  const target = Math.max(1, Math.round(n / 10))
+  for (let i = 0; i < n && placed < target; i++) {
+    if (hash1(i * 2654435761) < 0.1) {
+      ones[i] = 1
+      splat(i, 1)
+      placed++
+    }
+  }
+  for (let iter = 0; iter < n; iter++) {
+    const cluster = extreme(1, true)
+    ones[cluster] = 0
+    splat(cluster, -1)
+    const gap = extreme(0, false)
+    if (gap === cluster) {
+      ones[cluster] = 1
+      splat(cluster, 1)
+      break
+    }
+    ones[gap] = 1
+    splat(gap, 1)
+  }
+
+  const initial = ones.slice()
+  for (let r = placed - 1; r >= 0; r--) {
+    const cluster = extreme(1, true)
+    ones[cluster] = 0
+    splat(cluster, -1)
+    rank[cluster] = r
+  }
+
+  ones.set(initial)
+  energy.fill(0)
+  for (let i = 0; i < n; i++) if (ones[i]) splat(i, 1)
+  for (let r = placed; r < n; r++) {
+    const gap = extreme(0, false)
+    ones[gap] = 1
+    splat(gap, 1)
+    rank[gap] = r
+  }
+
+  const data = new Uint8Array(n)
+  for (let i = 0; i < n; i++) data[i] = Math.min(255, Math.floor(((rank[i] + 0.5) / n) * 256))
+
+  const texture = new DataTexture(data, size, size, RedFormat, UnsignedByteType)
+  // NEAREST and REPEAT: this is a per-pixel mask, not an image. Filtering it
+  // would blur exactly the high frequencies that make it blue.
+  texture.minFilter = NearestFilter
+  texture.magFilter = NearestFilter
   texture.wrapS = RepeatWrapping
   texture.wrapT = RepeatWrapping
   texture.needsUpdate = true
