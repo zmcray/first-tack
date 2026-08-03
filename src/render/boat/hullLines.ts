@@ -179,8 +179,11 @@ export const loftBand = (top: RailFn, bot: RailFn, uScale = 0.55, inflate = 0): 
   pushRow(bot, -1, 0)
 
   const idx: number[] = []
+  // Wound so the front face points OUTBOARD on both sides (the port call below
+  // passes its corners pre-mirrored). Inward-facing fronts get back-face culled
+  // and the hull reads as a hollow shell you can see straight through.
   const quad = (t0: number, t1: number, b0: number, b1: number): void => {
-    idx.push(t0, b0, t1, t1, b0, b1)
+    idx.push(t0, t1, b0, t1, b1, b0)
   }
   for (let i = 0; i < N - 1; i++) {
     quad(i, i + 1, N + i, N + i + 1) // starboard
@@ -227,9 +230,9 @@ export const loftSurface = (rails: readonly RailFn[], uScale = 0.55): BufferGeom
   for (let r = 0; r < rows - 1; r++) {
     for (let i = 0; i < N - 1; i++) {
       const a = r * N + i
-      idx.push(a, a + N, a + 1, a + 1, a + N, a + N + 1) // starboard
+      idx.push(a + 1, a + N, a, a + N + 1, a + N, a + 1) // starboard, front faces +X
       const b = half + a
-      idx.push(b + 1, b + N, b, b + N + 1, b + N, b + 1) // port, reversed winding
+      idx.push(b, b + N, b + 1, b + 1, b + N, b + N + 1) // port, front faces -X
     }
   }
   const geo = new BufferGeometry()
@@ -325,7 +328,9 @@ export const transomPanels = (): { readonly upper: BufferGeometry; readonly bott
     for (let r = 0; r < rows - 1; r++) {
       for (let j = 0; j < cols - 1; j++) {
         const a = r * cols + j
-        idx.push(a, a + 1, a + cols, a + 1, a + cols + 1, a + cols)
+        // Rows run sheer -> keel, so this order faces the panel AFT (+Z), the
+        // side a transom is actually seen from.
+        idx.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1)
       }
     }
     const geo = new BufferGeometry()
