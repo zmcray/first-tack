@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import type { Simulator } from '../sim'
+import { installCaptureHarness } from './capture'
 import { KEY_BINDINGS, shouldIgnoreKey, type ControlsHandle } from './controls'
 import { headingToThreeYaw, simPositionToThree } from './frameAdapter'
 import { createLoop, type RenderLoop } from './loop'
@@ -106,6 +107,17 @@ export const createSimSurface = (opts: SimSurfaceOptions): SimSurface => {
 
   build()
 
+  // Dev-only visual-capture seam (scripts/shot.mjs). Installed once, reading
+  // `handles`/`loop` through getters so it survives a rebuild; guarded by DEV so
+  // a production bundle never publishes a handle on the renderer.
+  const disposeCapture = import.meta.env.DEV
+    ? installCaptureHarness({
+        getHandles: () => handles,
+        getLoop: () => loop,
+        getSim,
+      })
+    : undefined
+
   const onResize = (): void => handles.resize(window.innerWidth, window.innerHeight)
   const onContextLost = (e: Event): void => {
     e.preventDefault() // required, or the context never fires `restored`
@@ -183,6 +195,7 @@ export const createSimSurface = (opts: SimSurfaceOptions): SimSurface => {
     },
     rebuild,
     dispose() {
+      disposeCapture?.()
       getControls().clear() // drop any held keys so a teardown can't leave one stuck
       window.removeEventListener('resize', onResize)
       window.removeEventListener('keydown', onKeyDown)

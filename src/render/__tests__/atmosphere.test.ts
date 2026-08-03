@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
 import { createSky, createFog } from '../sky'
-import { createWater } from '../water'
+import { createOcean, oceanWaveTable } from '../ocean'
 import { createBuoys } from '../buoys'
 import { RENDER_PARAMS } from '../renderParams'
 
@@ -57,28 +57,44 @@ describe('createSky', () => {
   })
 })
 
-describe('createWater', () => {
-  it('exposes the shader material uniforms and updates without throwing', () => {
-    const sun = new Vector3(0, 0.15, -1).normalize()
-    const handles = createWater(sun)
-    expect(handles.material.uniforms['time']).toBeDefined()
-    expect(handles.material.uniforms['sunDirection']).toBeDefined()
-    // Plane laid flat onto the y=0 water plane.
-    expect(handles.water.rotation.x).toBeCloseTo(-Math.PI / 2, 6)
+describe('createOcean', () => {
+  const sun = (): Vector3 => new Vector3(0, 0.15, -1).normalize()
 
-    const before = handles.material.uniforms['time'].value as number
-    expect(() => handles.update(1 / 60, new Vector3(0, 0, 0))).not.toThrow()
-    const after = handles.material.uniforms['time'].value as number
-    expect(after).toBeGreaterThan(before)
+  it('exposes the shader uniforms and advances wave time on update', () => {
+    const ocean = createOcean(sun())
+    expect(ocean.material.uniforms['uWaves']).toBeDefined()
+    expect(ocean.material.uniforms['uSunDirection']).toBeDefined()
+    // The disc is authored directly in the XZ plane; a rotation would silently
+    // reinterpret the wave field's world-space directions.
+    expect(ocean.mesh.rotation.x).toBe(0)
+
+    expect(() => ocean.update(1 / 60, new Vector3(0, 0, 0))).not.toThrow()
+    expect(ocean.material.uniforms['uWaveTime'].value).toBeCloseTo(1 / 60, 8)
+    ocean.dispose()
   })
 
-  it('quantizes the recenter to the world grid', () => {
-    const sun = new Vector3(0, 0.15, -1).normalize()
-    const handles = createWater(sun)
-    // Boat at (240, 0, -130) snaps to the nearest 200 m grid node: (200, 0, -200).
-    handles.update(1 / 60, new Vector3(240, 0, -130))
-    expect(handles.water.position.x).toBe(200)
-    expect(handles.water.position.z).toBe(-200)
-    expect(handles.water.position.y).toBe(0)
+  it('drives the wave field from the sim environment it is handed', () => {
+    const ocean = createOcean(sun())
+    ocean.update(1 / 60, new Vector3(), 0.4, { windSpeedMs: 14, windFromRad: 1.2 })
+    expect(ocean.params.windSpeedMs).toBe(14)
+    // Waves travel downwind: the heading is the reciprocal of the wind bearing.
+    expect(ocean.params.waveHeadingRad).toBeCloseTo(1.2 + Math.PI, 10)
+    expect(ocean.params.chop).toBe(0.4)
+    ocean.dispose()
+  })
+
+  it('uploads the CPU wave table to the GPU uniform without repacking it', () => {
+    const ocean = createOcean(sun())
+    ocean.update(1 / 60, new Vector3(), 0, { windSpeedMs: 11, windFromRad: 0.3 })
+    const uploaded = ocean.material.uniforms['uWaves'].value as Float32Array
+    // Identity, not equality: the shader reads the very buffer the CPU sums.
+    expect(uploaded).toBe(oceanWaveTable(ocean.params).data)
+    ocean.dispose()
+  })
+
+  it('never lets an infinite sea be frustum-culled out of the frame', () => {
+    const ocean = createOcean(sun())
+    expect(ocean.mesh.frustumCulled).toBe(false)
+    ocean.dispose()
   })
 })

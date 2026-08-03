@@ -1,7 +1,10 @@
-import { clamp, type BoatState, type Controls, type SimFrame } from '../../sim'
+import { clamp, toRad, type BoatState, type Controls, type SimFrame } from '../../sim'
 import { headingToThreeYaw, heelToThreeRoll, simPositionToThree } from '../frameAdapter'
+import { RENDER_PARAMS } from '../renderParams'
 import type { Object3D } from 'three'
+import { combineHeel, createHullFloat, sampleHullFloat, type SeaHeightAt } from './buoyancy'
 import type { BoatRig } from './rigContract'
+import type { SailHandle } from './sailShape'
 
 /**
  * Binds a BoatRig to the sim each frame: the one place physics becomes visible
@@ -36,7 +39,21 @@ import type { BoatRig } from './rigContract'
 export interface BoatView {
   readonly rig: BoatRig
   /** Drive every animated node from one sim frame. */
-  update(state: BoatState, frame: SimFrame, controls: Controls, maxRudderRad: number, chop?: number): void
+  update(
+    state: BoatState,
+    frame: SimFrame,
+    controls: Controls,
+    maxRudderRad: number,
+    chop?: number,
+    /**
+     * Height of the sea surface at a world (x, z). Supplied, the hull rides the
+     * real wave field (see `buoyancy.ts`); omitted, it falls back to the older
+     * synthetic chop motion. Optional rather than required because the drill and
+     * lesson surfaces construct a BoatView without an ocean, and a boat that
+     * throws when there is no sea is worse than one that bobs gently.
+     */
+    seaHeightAt?: SeaHeightAt,
+  ): void
 }
 
 /**
@@ -139,17 +156,97 @@ const applyFill = (starboard: Object3D | undefined, port: Object3D | undefined, 
   active.scale.x = Math.abs(fill)
 }
 
+const TRIMMED_TWIST_RAD = toRad(RENDER_PARAMS.boat.trimmedTwistDeg)
+const EASED_TWIST_RAD = toRad(RENDER_PARAMS.boat.easedTwistDeg)
+
+/**
+ * Twist: how far the head's chord opens to leeward of the foot's.
+ *
+ * Three things open a leech, and all three are in the sim already. Easing the
+ * sheet lets the boom rise and the top of the sail fall away — that is the
+ * dominant term. Losing pressure does the same thing without touching the
+ * sheet: an unloaded leech simply falls off, which is why a luffing sail looks
+ * so much more open than a drawing one. And more apparent wind bends the mast
+ * and stretches the cloth, opening the head a little further still.
+ */
+const sailTwist = (sheet: number, instability: number, apparentSpeed: number): number => {
+  const trim = clamp(sheet, 0, 1)
+  const base = EASED_TWIST_RAD + (TRIMMED_TWIST_RAD - EASED_TWIST_RAD) * trim
+  const unloaded = EASED_TWIST_RAD * 0.55 * clamp(instability, 0, 1)
+  const breeze = TRIMMED_TWIST_RAD * 0.3 * clamp(apparentSpeed / 12, 0, 1)
+  return base + unloaded + breeze
+}
+
+/**
+ * Draft position along the chord. Cloth stretches under load, so the belly
+ * migrates aft as the breeze builds; sheet (and, on a real boat, halyard and
+ * cunningham) tension drags it forward again. The window is the one a real sail
+ * lives in — outside roughly 30-58% no trimmer would leave it.
+ */
+const sailDraftPos = (sheet: number, apparentSpeed: number): number =>
+  clamp(0.44 + 0.11 * clamp(apparentSpeed / 11, 0, 1) - 0.09 * clamp(sheet, 0, 1), 0.3, 0.58)
+
+/**
+ * Breathing: a powered-up sail is never quite still. The belly pulses a couple
+ * of percent as the boat works in the seaway, which is small enough to read as
+ * life rather than as an animation.
+ */
+const breathe = (tSec: number, seed: number): number => 1 + 0.045 * Math.sin(2 * Math.PI * 0.27 * tSec + seed)
+
+/** Drive one shader sail from the fill the flow model produced. */
+const applyShape = (
+  handle: SailHandle,
+  fill: number,
+  sheet: number,
+  instability: number,
+  apparentSpeed: number,
+  tSec: number,
+  seed: number,
+): void => {
+  handle.setShape({
+    fill: fill * breathe(tSec, seed),
+    twistRad: sailTwist(sheet, instability, apparentSpeed),
+    draftPos: sailDraftPos(sheet, apparentSpeed),
+    flutter: clamp(instability, 0, 1) * waveWindScale(apparentSpeed),
+    time: tSec,
+  })
+}
+
 export const createBoatView = (rig: BoatRig): BoatView => {
   const motionScratch: SeaMotion = { heave: 0, pitch: 0 }
+  const floatScratch = createHullFloat()
   return {
     rig,
-    update(state, frame, controls, maxRudderRad, chop = 0) {
+    update(state, frame, controls, maxRudderRad, chop = 0, seaHeightAt) {
       const [x, y, z] = simPositionToThree(state.pos)
-      const motion = seaMotion(state, chop, motionScratch)
-      rig.root.position.set(x, y + motion.heave, z)
-      rig.yaw.rotation.y = headingToThreeYaw(state.heading)
-      rig.heel.rotation.x = motion.pitch
-      rig.heel.rotation.z = heelToThreeRoll(state.heel)
+      const yaw = headingToThreeYaw(state.heading)
+
+      // Ride the real surface when there is one. The wave field's own heave and
+      // slope replace the synthetic chop motion entirely rather than adding to
+      // it — running both would double-count the sea and make the boat bob
+      // against waves it is already following.
+      let heave: number
+      let pitch: number
+      let waveRoll = 0
+      if (seaHeightAt) {
+        const float = sampleHullFloat(seaHeightAt, x, z, yaw, floatScratch)
+        heave = float.heave
+        pitch = float.pitchRad
+        waveRoll = float.rollRad
+      } else {
+        const motion = seaMotion(state, chop, motionScratch)
+        heave = motion.heave
+        pitch = motion.pitch
+      }
+
+      rig.root.position.set(x, y + heave, z)
+      rig.yaw.rotation.y = yaw
+      rig.heel.rotation.x = pitch
+      // Sail-driven heel and wave-driven list combine through combineHeel, which
+      // lets the wave term yield as the rig's own heel eats the freeboard. Added
+      // straight together they buried the lee deck and the sea drew across the
+      // cockpit — see the derivation on RAIL_DOWN_RAD.
+      rig.heel.rotation.z = combineHeel(heelToThreeRoll(state.heel), waveRoll)
 
       const mainInstability = Math.max(frame.net.main.luffSeverity, frame.net.main.stallSeverity)
       const jibInstability = Math.max(frame.net.jib.luffSeverity, frame.net.jib.stallSeverity)
@@ -164,16 +261,17 @@ export const createBoatView = (rig: BoatRig): BoatView => {
         (jibInstability > 0
           ? BOOM_SHAKE_RAD * jibInstability * windShake * Math.sin(2 * Math.PI * 10.3 * state.t + 0.9)
           : 0)
-      applyFill(
-        rig.mainsail,
-        rig.mainsailPort,
-        sailFill(frame.net.main, frame.rig.mainBoomRad, frame.apparent.speed, state.t, 0),
-      )
-      applyFill(
-        rig.jibSail,
-        rig.jibSailPort,
-        sailFill(frame.net.jib, frame.rig.jibBoomRad, frame.apparent.speed, state.t, 1.3),
-      )
+      const mainFill = sailFill(frame.net.main, frame.rig.mainBoomRad, frame.apparent.speed, state.t, 0)
+      const jibFill = sailFill(frame.net.jib, frame.rig.jibBoomRad, frame.apparent.speed, state.t, 1.3)
+      if (rig.sails) {
+        applyShape(rig.sails.main, mainFill, controls.mainSheet, mainInstability, frame.apparent.speed, state.t, 0)
+        applyShape(rig.sails.jib, jibFill, controls.jibSheet, jibInstability, frame.apparent.speed, state.t, 1.9)
+      } else {
+        // A rig with baked cloth (an imported model) cannot twist; the best it
+        // can do is swap camber twins and scale the belly.
+        applyFill(rig.mainsail, rig.mainsailPort, mainFill)
+        applyFill(rig.jibSail, rig.jibSailPort, jibFill)
+      }
       rig.rudder.rotation.y = controls.rudder * maxRudderRad
     },
   }
