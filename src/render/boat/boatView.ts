@@ -102,10 +102,14 @@ const sailFill = (
   // Attached lift pressurizes upwind sails; on a deep run the separated flow
   // still fills the cloth as a drag surface. Fade that drag-pressure back in
   // only beyond ~45° alpha so an ordinary over-trimmed reach still goes soft.
-  const dragPressure = clamp((Math.abs(result.alpha) - Math.PI / 4) / (Math.PI * 0.2), 0, 1)
+  const dragPressure = result.dragPressure
   const pressure = clamp(Math.max(result.attachment, dragPressure), 0, 1)
-  const instability = Math.max(result.luffSeverity, result.stallSeverity)
-  const softening = instability * (1 - dragPressure)
+  // Separated flow is not the same as flogging cloth: a run has zero attached
+  // flow and a rock-solid sail. Both the draft softening AND the flutter have
+  // to fade out as drag pressure builds, or a correctly-eased downwind sail
+  // shakes exactly like a luffing one and the sailor has no way to "fix" it.
+  const instability = Math.max(result.luffSeverity, result.stallSeverity) * (1 - dragPressure)
+  const softening = instability
   const windScale = waveWindScale(apparentSpeed)
   // Flow state is continuous even when the UI-level `luffing` flag crosses
   // its classifier threshold. Keep cloth pressure continuous too: both a

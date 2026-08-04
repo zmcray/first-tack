@@ -143,6 +143,32 @@ describe('sail telltales', () => {
     },
   )
 
+  it('settles on a deep broad reach, where no trim could ever quiet them', () => {
+    // Dogfood regression: free sail, heading 149 into a northerly, sails eased
+    // right out. The physics says NOT luffing at any sheet setting, but the
+    // leeward telltales used to flail at full lift forever off raw stall
+    // severity — telling the sailor they were wrong with no way to be right.
+    const rig = createProceduralSloop()
+    const cue = createSailTelltalesCue(rig)
+    const env = { windFromRad: 0, windSpeedMs: 9 }
+    const sim = createSimulator({
+      initial: { heading: toRad(149) },
+      env,
+      controls: { rudder: 0, mainSheet: 0, jibSheet: 0 },
+    })
+    sim.stepN(8 * 60)
+    const frame = sim.frame()
+    expect(frame.luffing).toBe(false) // precondition: the sim agrees nothing is wrong
+
+    for (let i = 0; i < 120; i++) cue.update(1 / 60, frame, env, new Vector3())
+
+    const maxLift = toRad(RENDER_PARAMS.windViz.telltale.luffLiftDeg)
+    for (const t of collectTelltales(rig)) {
+      expect(Math.abs(t.rotation.x)).toBeLessThan(maxLift * 0.25)
+    }
+    cue.dispose()
+  })
+
   it('toggles visibility and disposes without freeing the rig-owned meshes', () => {
     const rig = createProceduralSloop()
     const cue = createSailTelltalesCue(rig)

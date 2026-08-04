@@ -232,10 +232,26 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-.hud-readouts {
+/* The right rail: instruments above, wind-cue toggles below, in ONE column.
+ * They used to be two independently anchored panels (readouts top-%, toggles
+ * bottom-%) with nothing keeping them apart, so on a short viewport the toggle
+ * stack grew up through the speed numeral. A single flex column cannot overlap
+ * itself at any size. The rail itself is inert; the toggles opt back into
+ * pointer events on their own. */
+.hud-right-rail {
   position: absolute;
   right: clamp(22px, 3vw, 44px);
   top: 43%;
+  bottom: clamp(18px, 3vh, 30px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  pointer-events: none;
+}
+
+.hud-readouts {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -598,9 +614,6 @@ body,
  * (opposite Logbook). Opts back into pointer events over the click-through HUD.
  * The active state is a filled Sailcloth dot — status, not the orange accent. */
 .hud-wind-toggles {
-  position: absolute;
-  right: clamp(20px, 3vw, 40px);
-  bottom: clamp(18px, 3vh, 30px);
   pointer-events: auto;
   display: flex;
   flex-direction: column;
@@ -670,8 +683,9 @@ body,
     display: none;
   }
 
-  .hud-readouts {
-    top: 36%;
+  /* Give the rail more vertical room before its contents get tight. */
+  .hud-right-rail {
+    top: 30%;
   }
 }
 
@@ -681,7 +695,10 @@ body,
     display: none;
   }
 
-  .hud-wind-toggles {
+  /* Lift the whole rail clear of the bottom-left controls, which wrap wider
+     here — the toggles used to be raised on their own, which is exactly what
+     drove them up into the readouts. */
+  .hud-right-rail {
     bottom: calc(clamp(18px, 3vh, 30px) + 68px);
   }
 }

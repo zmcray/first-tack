@@ -83,6 +83,30 @@ export const boomRender = (apparent: RelativeWind, sheet: number, sail: SailPara
   return -Math.sign(apparent.angleRad) * mag
 }
 
+/** Apparent wind angle where the rig starts working as a drag surface (a beam reach). */
+const DRAG_PRESSURE_ONSET_RAD = toRad(90)
+/** ...and where it is purely one (a broad reach and deeper). */
+const DRAG_PRESSURE_FULL_RAD = toRad(120)
+
+/**
+ * How much the rig is working as a drag surface rather than a wing (0..1),
+ * keyed on the POINT OF SAIL — not on alpha. Upwind it is 0, so an over-trimmed
+ * close-hauled sail still stalls visibly (that is the teaching cue). Past a beam
+ * reach it ramps to 1, because there the flow is separated by definition and the
+ * cloth is pressed solid however you trim it.
+ *
+ * Keying this on alpha does not work: at the screenshot's 133deg apparent, a
+ * FULLY EASED main sits at only ~47deg alpha — the least-stalled trim available
+ * — so an alpha threshold flags the correct trim as the worst one.
+ */
+export const dragSurfacePressure = (apparentAngleRad: number): number =>
+  clamp(
+    (Math.abs(apparentAngleRad) - DRAG_PRESSURE_ONSET_RAD) /
+      (DRAG_PRESSURE_FULL_RAD - DRAG_PRESSURE_ONSET_RAD),
+    0,
+    1,
+  )
+
 /**
  * Sail force in body frame. The sheet maps to a boom angle limit; effective
  * angle of attack is the apparent wind angle minus the boom angle. Easing
@@ -101,7 +125,15 @@ export const sailForce = (
   const luffing = alpha <= LUFF_ALPHA_RAD
   if (apparent.speed < MIN_FLOW_MS) {
     // No flow over the sail at all: nothing to drive AND nothing to luff against.
-    return { force: ZERO, alpha, luffing: false, luffSeverity: 0, stallSeverity: 0, attachment: 0 }
+    return {
+      force: ZERO,
+      alpha,
+      luffing: false,
+      luffSeverity: 0,
+      stallSeverity: 0,
+      attachment: 0,
+      dragPressure: 0,
+    }
   }
   const luffSeverity = 1 - smoothstep(LUFF_ALPHA_RAD, CAMBER_FADE_RAD, Math.max(alpha, 0))
   const stallSeverity = smoothstep(
@@ -126,6 +158,7 @@ export const sailForce = (
       luffSeverity: 1,
       stallSeverity: 0,
       attachment: 0,
+      dragPressure: 0, // genuinely flogging: nothing is holding this cloth
     }
   }
   const fade = Math.min(alpha / CAMBER_FADE_RAD, 1) ** 2
@@ -138,6 +171,7 @@ export const sailForce = (
     luffSeverity,
     stallSeverity,
     attachment,
+    dragPressure: dragSurfacePressure(apparent.angleRad),
   }
 }
 

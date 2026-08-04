@@ -147,6 +147,7 @@ uniform float uFoamDecayS;
 uniform float uCoreDecay;
 uniform float uCoreHalfBeam;
 uniform float uArmWidth;
+uniform float uHeadFadeM;
 
 varying vec3 vWorldPos;
 varying vec4 vWake;
@@ -270,6 +271,15 @@ void main() {
   // never has, and it announces the mesh instantly.
   alpha *= 1.0 - smoothstep(0.88, 1.0, absSide);
 
+  // ...and the same argument applies to the strip's HEAD, which had no fade at
+  // all. The newest row sits at the transom with every term at its maximum, so
+  // the ribbon began as a full-brightness line straight across the track. Worse,
+  // that line only moves when a new row is recorded, so it jumped forward a whole
+  // sample interval at a time: a hard edge popping astern of the hull in steps.
+  // Fading the first couple of metres in hands the near field to the boat-anchored
+  // hull wash, which is already drawing that water, and leaves no edge to see.
+  alpha *= smoothstep(0.0, uHeadFadeM, speed * ageS);
+
   gl_FragColor = vec4(shade, alpha);
 
   #include <tonemapping_fragment>
@@ -304,6 +314,7 @@ export const createWakeMaterial = (inputs: WakeMaterialInputsFull): ShaderMateri
       uCoreDecay: { value: w.coreDecayFraction },
       uCoreHalfBeam: { value: w.coreHalfBeamM },
       uArmWidth: { value: w.armWidthM },
+      uHeadFadeM: { value: w.headFadeM },
       uTransverseHeight: { value: w.transverseHeightM },
       uLift: { value: w.liftM },
       uLiftPerMetre: { value: w.liftPerMetre },

@@ -138,6 +138,20 @@ export interface SailForceResult {
    * near the rig's geometric center, close to the CLR, and steers nothing.
    */
   readonly attachment: number
+  /**
+   * 0..1 how much the SEPARATED flow is still pressing the cloth as a drag
+   * surface. Fades in past ~45deg alpha, so it is 0 on any upwind trim and 1 on
+   * a deep reach or run, where the sail stops being a wing and becomes a
+   * parachute. Distinct from `attachment`: a run has zero attached flow yet a
+   * rock-solid, fully-pressed sail.
+   *
+   * This exists because stall severity alone cannot tell the renderer whether a
+   * separated sail is FLOGGING or DRAWING. Without it, cloth flutter and the
+   * leeward telltale read "you are luffing" permanently downwind, where no trim
+   * setting can change them (a boom capped at 85deg cannot chase a 133deg
+   * apparent wind) — the sailor is told they are wrong with no way to be right.
+   */
+  readonly dragPressure: number
 }
 
 /**
