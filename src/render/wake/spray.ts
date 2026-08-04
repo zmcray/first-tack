@@ -74,6 +74,21 @@ const GRAVITY = 9.81
  *  well past the ballistic regime; without it they arc like cannonballs. */
 const DRAG_PER_S = 1.35
 
+/**
+ * The hull footprint used to keep spray off the deck, measured aft from the
+ * stem. Deliberately a crude tapered box rather than the real hull: this only
+ * has to answer "is this droplet over the boat", and a per-droplet query against
+ * real geometry would cost more than the whole spray system.
+ */
+const HULL_LENGTH_M = 7.4
+const HULL_HALF_BEAM_M = 1.35
+/** Metres of half-beam gained per metre aft of the stem — the bow's entry
+ *  angle. Zero width at the stem itself, so spray leaving the bow survives. */
+const HULL_ENTRY_TAPER = 0.5
+/** Height above the stem waterline that counts as "on deck" rather than
+ *  "alongside". Below this a droplet is still out over the water. */
+const RAIL_HEIGHT_M = 0.55
+
 const vertexShader = /* glsl */ `
 attribute float aLife;
 attribute float aSize;
@@ -239,10 +254,40 @@ export const createSpray = (): SprayHandles => {
       const drag = Math.max(0, 1 - DRAG_PER_S * step)
       const windPushX = input.downwindX * input.windSpeedMs * w.spindriftDriftScale
       const windPushZ = input.downwindZ * input.windSpeedMs * w.spindriftDriftScale
+      // Boat-local axes for the on-deck cull below. Right-hand normal to the
+      // direction of travel, same convention the ribbon uses.
+      const rightX = -input.forwardZ
+      const rightZ = input.forwardX
+
       let alive = 0
       for (let i = 0; i < count; i++) {
         if (life[i] <= 0) continue
         life[i] -= step
+
+        // --- No water on deck ------------------------------------------------
+        // Droplets are thrown from the stem with real upward velocity, and the
+        // hull then runs forward underneath them — so a good fraction of every
+        // burst came down inboard and sat on the deck as floating grey blobs.
+        // Water does land on a real foredeck, but it lands as sheeting film, not
+        // as suspended billboarded droplets, and those read as a bug.
+        //
+        // Kill anything above the rail INSIDE the hull's footprint. The footprint
+        // tapers from nothing at the stem so spray leaving the bow (which spawns
+        // within a metre of it) is untouched — only droplets that have drifted
+        // back over the boat are removed.
+        if (life[i] > 0) {
+          const dx = positions[i * 3] - input.bowX
+          const dz = positions[i * 3 + 2] - input.bowZ
+          const aft = -(dx * input.forwardX + dz * input.forwardZ)
+          if (aft > 0 && aft < HULL_LENGTH_M) {
+            const lateral = Math.abs(dx * rightX + dz * rightZ)
+            const halfBeam = Math.min(HULL_HALF_BEAM_M, aft * HULL_ENTRY_TAPER)
+            if (lateral < halfBeam && positions[i * 3 + 1] > input.bowY + RAIL_HEIGHT_M) {
+              life[i] = 0
+            }
+          }
+        }
+
         if (life[i] <= 0) {
           life[i] = 0
           // Park it out of frame rather than leaving a stale position: the

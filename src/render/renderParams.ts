@@ -436,10 +436,18 @@ export const RENDER_PARAMS = {
      *  visible wake, which is about where a real one has spread and dissolved
      *  into the sea state anyway. */
     trailSeconds: 42,
-    /** Interval (s) between recorded track samples. 0.28 s is ~1.4 m at hull
-     *  speed: fine enough that a tack reads as a curve rather than a chamfer,
-     *  coarse enough that 150 samples still span the full trail length. */
-    sampleIntervalS: 0.28,
+    /** Interval (s) between recorded track samples. 0.16 s is ~0.8 m at hull
+     *  speed. Halved from 0.28: the ribbon's head advances one WHOLE interval at
+     *  a time, so a coarse interval made the near wake visibly step astern in
+     *  chunks. The head fade below hides the edge; a finer interval keeps the
+     *  quads themselves from reading as blocks close to the camera, where they
+     *  are largest on screen. ~260 rows still span the full trail. */
+    sampleIntervalS: 0.16,
+    /** Metres astern over which the ribbon fades IN. Its head sits at the
+     *  transom with every term maxed, so without this it began as a hard bright
+     *  line across the track. Roughly `washAftM`, so the boat-anchored hull wash
+     *  is still covering this water as the ribbon takes over. */
+    headFadeM: 2.6,
     /** Cross-ribbon vertex columns. The wedge is widest astern, where each
      *  column is metres apart, so this is really "how smoothly do the arms
      *  curve", not "how much detail". */

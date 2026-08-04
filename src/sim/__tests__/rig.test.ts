@@ -63,6 +63,29 @@ describe('continuous sail-flow feedback', () => {
     expect(calm.stallSeverity).toBe(0)
   })
 
+  it('separates a DRAWING stalled sail from a flogging one via drag pressure', () => {
+    // The distinction the renderer needs, keyed on point of sail rather than
+    // alpha: an over-trimmed close-hauled sail stalls visibly (the teaching
+    // cue), while a deep reach is pressed solid however it is trimmed.
+    const atApparent = (deg: number) =>
+      sailForce({ speed: 6, angleRad: toRad(deg) }, sheet, sail, DEFAULT_PARAMS.rhoAir, 0)
+
+    expect(atApparent(35).dragPressure).toBe(0) // close hauled: still a wing
+    expect(atApparent(90).dragPressure).toBe(0) // beam reach: onset
+    expect(atApparent(120).dragPressure).toBe(1) // broad reach: pure drag
+    expect(atApparent(133).dragPressure).toBe(1) // the screenshot's heading
+    expect(atApparent(105).dragPressure).toBeCloseTo(0.5, 6) // continuous between
+
+    // Mirror image on the other tack — nothing here may favour one side.
+    expect(atApparent(-133).dragPressure).toBe(1)
+
+    // An over-trimmed close reach must STILL read as stalled, undamped: hard
+    // sheet (boom ~6deg) against a 50deg apparent is ~44deg alpha, well past stall.
+    const overTrimmed = sailForce({ speed: 6, angleRad: toRad(50) }, 1, sail, DEFAULT_PARAMS.rhoAir, 0)
+    expect(overTrimmed.stallSeverity).toBeGreaterThan(0)
+    expect(overTrimmed.dragPressure).toBe(0) // so the renderer does not quiet it
+  })
+
   it('keeps backed sails drag-driven, finite, and mirror-symmetric', () => {
     const backedStarboard = sailForce(
       { speed: 6, angleRad: boom * 0.5 },

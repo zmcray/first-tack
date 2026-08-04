@@ -45,9 +45,14 @@ export const createSailTelltalesCue = (rig: BoatRig): WindCue => {
     windward: TelltaleSide,
   ): number => {
     const deepLuff = clamp((result.luffSeverity - 0.62) / 0.38, 0, 1)
-    return side === windward
-      ? Math.max(result.luffSeverity, deepLuff * 0.85)
-      : Math.max(result.stallSeverity, deepLuff * 0.82)
+    const raw =
+      side === windward
+        ? Math.max(result.luffSeverity, deepLuff * 0.85)
+        : Math.max(result.stallSeverity, deepLuff * 0.82)
+    // Downwind the flow is separated but the sail is DRAWING, so the telltales
+    // settle instead of tumbling. Without this the leeward tail flails forever
+    // on any deep reach — the one point of sail where no trim can quiet it.
+    return raw * (1 - result.dragPressure)
   }
 
   return {

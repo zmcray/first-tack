@@ -155,9 +155,32 @@ export function Hud({
         </button>
       )}
 
-      {/* Wind-cue toggles. The HUD layer is pointer-events:none; this panel opts
-          back in (like the Relaunch control) so the buttons are clickable. */}
-      <div className="hud-wind-toggles" role="group" aria-label="Wind cues">
+      <div className="hud-masthead" aria-label="Masthead wind">
+        <WindRow kind="true" angleDeg={model.twaDeg} speedKn={model.twsKn} label="true wind" />
+        {windLayers.apparent && (
+          <WindRow kind="apparent" angleDeg={model.awaDeg} speedKn={model.awsKn} label="apparent wind" />
+        )}
+      </div>
+
+      {/* The right rail. Readouts and toggles used to be independently anchored
+          (top-% and bottom-%), so on a short viewport the toggle stack grew up
+          into the speed numeral and the two rendered on top of each other. One
+          flex column cannot overlap itself. */}
+      <div className="hud-right-rail">
+        <div className="hud-readouts">
+          <div className="hud-stat">
+            <span className="hud-stat-label">HDG</span>
+            <span className="hud-stat-value">{heading3(model.headingDeg)}°</span>
+          </div>
+          <div className="hud-stat">
+            <span className="hud-stat-value hud-speed">{model.speedKn.toFixed(1)}</span>
+            <span className="hud-stat-unit">kn</span>
+          </div>
+        </div>
+
+        {/* Wind-cue toggles. The HUD layer is pointer-events:none; this panel opts
+            back in (like the Relaunch control) so the buttons are clickable. */}
+        <div className="hud-wind-toggles" role="group" aria-label="Wind cues">
         {WIND_LAYERS.map(({ layer, label }) => (
           <button
             key={layer}
@@ -175,25 +198,8 @@ export function Hud({
           aria-pressed={model.conditionsMode === 'varied'}
           onClick={onToggleConditions}
         >
-          {model.conditionsMode === 'varied' ? `Varied · ${Math.round(model.chopPct)}% chop` : 'Steady conditions'}
-        </button>
-      </div>
-
-      <div className="hud-masthead" aria-label="Masthead wind">
-        <WindRow kind="true" angleDeg={model.twaDeg} speedKn={model.twsKn} label="true wind" />
-        {windLayers.apparent && (
-          <WindRow kind="apparent" angleDeg={model.awaDeg} speedKn={model.awsKn} label="apparent wind" />
-        )}
-      </div>
-
-      <div className="hud-readouts">
-        <div className="hud-stat">
-          <span className="hud-stat-label">HDG</span>
-          <span className="hud-stat-value">{heading3(model.headingDeg)}°</span>
-        </div>
-        <div className="hud-stat">
-          <span className="hud-stat-value hud-speed">{model.speedKn.toFixed(1)}</span>
-          <span className="hud-stat-unit">kn</span>
+            {model.conditionsMode === 'varied' ? `Varied · ${Math.round(model.chopPct)}% chop` : 'Steady conditions'}
+          </button>
         </div>
       </div>
 
