@@ -19,11 +19,12 @@ const freshFrame = () => {
 }
 
 describe('createWindViz', () => {
-  it('starts default-minimal: the low-clutter cues (wedge, telltales) on; arrows + apparent + particles off', () => {
+  it('starts default-minimal: wedge + telltales + true wind on; apparent + particles off', () => {
     const viz = createWindViz(new Scene(), createProceduralSloop())
     expect(viz.isLayerOn('wedge')).toBe(true)
     expect(viz.isLayerOn('telltales')).toBe(true)
-    for (const layer of ['arrows', 'apparent', 'particles'] as WindLayer[]) {
+    expect(viz.isLayerOn('arrows')).toBe(true) // always on, no HUD toggle
+    for (const layer of ['apparent', 'particles'] as WindLayer[]) {
       expect(viz.isLayerOn(layer)).toBe(false)
     }
     viz.dispose()

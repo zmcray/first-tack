@@ -74,7 +74,11 @@ export function AppShell() {
     return (
       <SurfaceErrorBoundary surface="Drills" onExit={() => go('free-sail')}>
         <Suspense fallback={null}>
-          <DrillView onExit={() => go('free-sail')} initialDrillRef={pendingDrillRef ?? undefined} />
+          <DrillView
+            onExit={() => go('free-sail')}
+            onOpenLessons={() => go('lessons')}
+            initialDrillRef={pendingDrillRef ?? undefined}
+          />
         </Suspense>
       </SurfaceErrorBoundary>
     )

@@ -75,8 +75,8 @@ describe('shipped DRILLS', () => {
     const out = runKeyboardScript(drill, (t) => {
       if (t < 2) return ['KeyW']
       if (t < 4) return []
-      if (t < 8.5) return ['KeyD']
-      if (t < 11.5) return ['KeyW', 'KeyA']
+      if (t < 8.5) return ['ArrowRight']
+      if (t < 11.5) return ['KeyW', 'ArrowLeft']
       return ['KeyW']
     })
     expect(out.status, JSON.stringify(out)).toBe('passed')
@@ -89,8 +89,8 @@ describe('shipped DRILLS', () => {
     const pass = runKeyboardScript(drill, (t) => {
       if (t < 3) return ['KeyS']
       if (t < 5) return []
-      if (t < 7.2) return ['KeyD']
-      if (t < 8.2) return ['KeyA']
+      if (t < 7.2) return ['ArrowRight']
+      if (t < 8.2) return ['ArrowLeft']
       if (t < 9) return []
       return ['KeyS']
     })
@@ -99,7 +99,7 @@ describe('shipped DRILLS', () => {
     const earlyCross = runKeyboardScript(drill, (t) => {
       if (t < 3) return ['KeyS']
       if (t < 5) return []
-      if (t < 5.8) return ['KeyD']
+      if (t < 5.8) return ['ArrowRight']
       return []
     })
     expect(earlyCross.status).toBe('failed')

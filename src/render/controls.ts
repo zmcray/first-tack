@@ -26,14 +26,14 @@ export type ControlAction =
 
 /**
  * Key code (KeyboardEvent.code) → control action. Codes are layout-independent
- * (KeyA is the physical A key on any layout). Rudder takes WASD's A/D plus the
- * arrow keys; sheets take W/S (main) and E/Q (jib). Multiple codes may map to
- * the same action.
+ * (KeyW is the physical W key on any layout). The two hands split cleanly: the
+ * arrow keys steer, the letters work the sails — W/S (main) and E/Q (jib). A
+ * and D are deliberately unbound; steering lives on the arrows alone so a new
+ * sailor never has two ways to do the same thing. Multiple codes may still map
+ * to the same action.
  */
 export const KEY_BINDINGS: Readonly<Record<string, ControlAction>> = {
-  KeyA: 'rudder-port',
   ArrowLeft: 'rudder-port',
-  KeyD: 'rudder-starboard',
   ArrowRight: 'rudder-starboard',
   KeyW: 'main-in',
   KeyS: 'main-ease',

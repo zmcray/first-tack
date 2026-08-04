@@ -196,30 +196,66 @@
   border: 1px solid rgba(28, 36, 34, 0.35);
 }
 
-/* Catalog */
+/* Catalog — a paper surface, the same pilot-book treatment as the Lessons
+   shell (DESIGN.md Surfaces: Tar ink on Sailcloth once you leave the water).
+   It used to be a one-off near-black page with hardcoded hex, which read as a
+   different app; everything below draws from the shared tokens instead. */
 .drill-catalog {
   position: fixed;
   inset: 0;
   overflow-y: auto;
-  background: #0f1416;
-  color: #f5eddc;
-  font-family: 'B612', sans-serif;
+  background-color: var(--sailcloth);
+  color: var(--tar);
+  font-family: 'Literata', Georgia, serif;
+  -webkit-font-smoothing: antialiased;
 }
 .drill-catalog-inner {
-  max-width: 720px;
+  max-width: 1080px;
   margin: 0 auto;
-  padding: 48px 24px;
+  padding: 48px 32px 64px;
 }
 .drill-catalog-head {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 24px;
   margin-bottom: 28px;
+  border-bottom: 1px solid rgba(28, 36, 34, 0.16); /* the pilot book's hairline rule */
 }
 .drill-catalog-title {
   font-family: 'Fraunces', serif;
+  font-variation-settings: 'SOFT' 0, 'WONK' 0;
+  font-weight: 560;
   font-size: 30px;
   margin: 0;
+}
+.drill-catalog-tagline {
+  margin: 6px 0 0;
+  font-style: italic;
+  font-size: 14px;
+  color: rgba(28, 36, 34, 0.62);
+}
+.drill-catalog-nav {
+  flex: none;
+  display: flex;
+  gap: 10px;
+}
+/* Matches .lessons-exit so the two surfaces share one exit affordance. */
+.drill-catalog-exit {
+  font-family: 'B612', sans-serif;
+  border: 1px solid rgba(28, 36, 34, 0.28);
+  background: transparent;
+  color: var(--tar);
+  border-radius: 2px;
+  padding: 8px 14px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.drill-catalog-exit:hover {
+  border-color: var(--buoy);
 }
 .drill-catalog-list {
   list-style: none;
@@ -231,39 +267,85 @@
 .drill-catalog-item {
   width: 100%;
   text-align: left;
-  background: rgba(245, 237, 220, 0.04);
-  border: 1px solid rgba(245, 237, 220, 0.14);
-  border-radius: 3px;
-  padding: 16px 18px;
+  background: rgba(28, 36, 34, 0.02);
+  border: 1px solid rgba(28, 36, 34, 0.18);
+  border-radius: 2px;
+  padding: 18px 20px;
   color: inherit;
+  font-family: inherit;
   cursor: pointer;
+  transition: border-color 0.2s ease;
 }
 .drill-catalog-item:hover {
-  border-color: #ff6a3d;
+  border-color: var(--buoy);
 }
 .drill-catalog-item:disabled {
   cursor: default;
 }
+/* Locked reads as unfinished chart work — lighter ink, never a greyed-out
+   slab. The lock line below still has to pass AA, so dim the frame, not it. */
 .drill-catalog-item.is-locked {
-  opacity: 0.58;
+  background: transparent;
+  border-style: dashed;
+  border-color: rgba(28, 36, 34, 0.22);
 }
 .drill-catalog-item.is-locked:hover {
-  border-color: rgba(245, 237, 220, 0.14);
+  border-color: rgba(28, 36, 34, 0.22);
 }
 .drill-catalog-item-title {
-  font-weight: 700;
-  font-size: 15px;
+  font-family: 'Fraunces', serif;
+  font-variation-settings: 'SOFT' 0, 'WONK' 0;
+  font-weight: 560;
+  font-size: 19px;
+}
+.drill-catalog-item.is-locked .drill-catalog-item-title {
+  color: rgba(28, 36, 34, 0.72);
 }
 .drill-catalog-item-objective {
-  font-size: 13px;
-  color: #c4ccc7;
+  font-size: 15px;
+  color: rgba(28, 36, 34, 0.78);
   margin-top: 4px;
-  line-height: 1.45;
+  line-height: 1.55;
 }
 .drill-catalog-lock {
-  margin-top: 10px;
-  font-size: 11px;
-  color: #ffd9a8;
-  letter-spacing: 0.08em;
+  margin-top: 12px;
+  font-family: 'B612', sans-serif;
+  font-size: 10.5px;
+  color: var(--teak);
+  letter-spacing: 0.12em;
   text-transform: uppercase;
+}
+
+/* Shown only when every drill is still locked: says why, and offers the one
+   action that changes it. */
+.drill-catalog-empty {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(28, 36, 34, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.drill-catalog-empty-note {
+  margin: 0;
+  max-width: 56ch;
+  font-size: 15px;
+  line-height: 1.55;
+  color: rgba(28, 36, 34, 0.78);
+}
+.drill-catalog-cta {
+  flex: none;
+  font-family: 'B612', sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 700;
+  background: var(--buoy);
+  color: var(--tar); /* Buoy Orange carries Tar ink (AA rule) */
+  border: none;
+  border-radius: 2px;
+  padding: 10px 20px;
+  cursor: pointer;
 }

@@ -61,16 +61,16 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
   {
     id: 'steer',
     title: 'Steer the boat',
-    body: 'The rudder. Hold a key to turn; let go and it eases back to center. Arrow keys work too.',
+    body: 'The rudder, on the arrow keys. Hold one to turn; let go and it eases back to center.',
     hints: [
-      { cue: 'rudder-port', cap: 'A', note: 'turn to port (left)' },
-      { cue: 'rudder-starboard', cap: 'D', note: 'turn to starboard (right)' },
+      { cue: 'rudder-port', cap: '←', note: 'turn to port (left)' },
+      { cue: 'rudder-starboard', cap: '→', note: 'turn to starboard (right)' },
     ],
   },
   {
     id: 'sails',
     title: 'Trim the sails',
-    body: 'Both sails move together for now. Sheet in for power; ease out to spill wind and slow down.',
+    body: 'The letters work the sails. Both move together for now — sheet in for power; ease out to spill wind and slow down.',
     hints: [
       { cue: 'main-in', cap: 'W', note: 'sheet in' },
       { cue: 'main-ease', cap: 'S', note: 'ease out' },

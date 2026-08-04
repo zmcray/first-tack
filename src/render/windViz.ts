@@ -55,11 +55,12 @@ export interface WindVizHandles {
 }
 
 /**
- * Default-minimal start state (Mayer's coherence principle): the two low-clutter
- * cues are on ... the no-go wedge (highest teaching value) and the sail telltales
+ * Default-minimal start state (Mayer's coherence principle): the low-clutter
+ * cues are on ... the no-go wedge (highest teaching value), the sail telltales
  * (also a boat detail carried over from the scene, so this preserves the approved
- * hero look) ... while the heavier, more explicit overlays (wind arrows, drifting
- * particles) are opt-in via the HUD.
+ * hero look), and the true-wind arrow (not optional ... it is the reference every
+ * other reading is relative to) ... while the heavier, more explicit overlays
+ * (apparent wind, drifting particles) stay opt-in via the HUD.
  */
 /**
  * Every cue name, so callers that must reason about the whole set (the visual
@@ -77,7 +78,10 @@ export const ALL_WIND_LAYERS: readonly WindLayer[] = [
 export const DEFAULT_WIND_LAYERS: Record<WindLayer, boolean> = {
   wedge: true,
   telltales: true,
-  arrows: false,
+  // True wind is ALWAYS on and has no HUD toggle (see WIND_LAYERS): where the
+  // wind is coming from is not an optional overlay, it is the thing every other
+  // reading is relative to. A sailor who switched it off was left guessing.
+  arrows: true,
   apparent: false,
   particles: false,
 }

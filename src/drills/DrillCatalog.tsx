@@ -20,9 +20,11 @@ import './drills.css'
  */
 export default function DrillView({
   onExit,
+  onOpenLessons,
   initialDrillRef,
 }: {
   onExit: () => void
+  onOpenLessons: () => void
   initialDrillRef?: DrillRef
 }) {
   const [progress] = useState(() => loadProgress(COURSE_ID, COURSE_VERSION))
@@ -46,15 +48,27 @@ export default function DrillView({
 
   if (active) return <DrillRunner drill={active} onExit={() => setActive(null)} />
 
+  const allLocked = DRILLS.every((drill) => unlocks[drill.id]?.locked)
+
   return (
     <div className="drill-catalog">
       <div className="drill-catalog-inner">
-        <div className="drill-catalog-head">
-          <h1 className="drill-catalog-title">Drills</h1>
-          <button type="button" className="drill-back" onClick={onExit}>
-            Free sail →
-          </button>
-        </div>
+        <header className="drill-catalog-head">
+          <div>
+            <h1 className="drill-catalog-title">Drills</h1>
+            <p className="drill-catalog-tagline">Practice one skill until it is yours</p>
+          </div>
+          {/* Two ways out, always visible: the course that unlocks these, and the
+              water. A locked catalog with no exit is a dead end. */}
+          <nav className="drill-catalog-nav">
+            <button type="button" className="drill-catalog-exit" onClick={onOpenLessons}>
+              Lessons
+            </button>
+            <button type="button" className="drill-catalog-exit" onClick={onExit}>
+              Free sail →
+            </button>
+          </nav>
+        </header>
         <ul className="drill-catalog-list">
           {DRILLS.map((drill) => {
             const unlock = unlocks[drill.id]
@@ -76,6 +90,17 @@ export default function DrillView({
             )
           })}
         </ul>
+        {allLocked ? (
+          <div className="drill-catalog-empty">
+            <p className="drill-catalog-empty-note">
+              Every drill here is timed and graded, so each one waits on the lesson that teaches it.
+              Points of Sail opens all three.
+            </p>
+            <button type="button" className="drill-catalog-cta" onClick={onOpenLessons}>
+              Start Points of Sail
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   )

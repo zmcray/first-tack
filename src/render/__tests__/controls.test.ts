@@ -24,22 +24,22 @@ const state = (controls: Controls = CENTERED, rudderVelocity = 0): ControlInputS
 
 describe('stepControlInput — canonical control state', () => {
   it('maps starboard and port bindings into the damped rudder target', () => {
-    expect(stepControlInput(state(), keys('KeyD'), 0.25, RATES).controls.rudder).toBeGreaterThan(0)
-    expect(stepControlInput(state(), keys('KeyA'), 0.25, RATES).controls.rudder).toBeLessThan(0)
+    expect(stepControlInput(state(), keys('ArrowRight'), 0.25, RATES).controls.rudder).toBeGreaterThan(0)
+    expect(stepControlInput(state(), keys('ArrowLeft'), 0.25, RATES).controls.rudder).toBeLessThan(0)
     expect(stepControlInput(state(), keys('ArrowLeft'), 0.25, RATES).controls.rudder).toBeLessThan(0)
   })
 
   it('treats both steer keys as the same centered target as neither key', () => {
     const moving = state({ ...CENTERED, rudder: 0.5 }, 0.2)
-    const both = stepControlInput(moving, keys('KeyA', 'KeyD'), 0.1, RATES)
+    const both = stepControlInput(moving, keys('ArrowLeft', 'ArrowRight'), 0.1, RATES)
     const neither = stepControlInput(moving, keys(), 0.1, RATES)
     expect(both).toEqual(neither)
   })
 
   it('is a state-preserving no-op for invalid or first-frame dt', () => {
     const start = state({ rudder: 0.4, mainSheet: 0.3, jibSheet: 0.7 }, 0.2)
-    expect(stepControlInput(start, keys('KeyD'), 0, RATES)).toBe(start)
-    expect(stepControlInput(start, keys('KeyD'), NaN, RATES)).toBe(start)
+    expect(stepControlInput(start, keys('ArrowRight'), 0, RATES)).toBe(start)
+    expect(stepControlInput(start, keys('ArrowRight'), NaN, RATES)).toBe(start)
   })
 })
 
@@ -121,9 +121,9 @@ describe('stepControlInput — sheets (locked together for now)', () => {
 
 describe('stepControlInput — framerate independence', () => {
   it('one full stateful step equals two half steps for a held key', () => {
-    const oneStep = stepControlInput(state(), keys('KeyD'), 0.2, RATES)
-    let twoSteps = stepControlInput(state(), keys('KeyD'), 0.1, RATES)
-    twoSteps = stepControlInput(twoSteps, keys('KeyD'), 0.1, RATES)
+    const oneStep = stepControlInput(state(), keys('ArrowRight'), 0.2, RATES)
+    let twoSteps = stepControlInput(state(), keys('ArrowRight'), 0.1, RATES)
+    twoSteps = stepControlInput(twoSteps, keys('ArrowRight'), 0.1, RATES)
     expect(twoSteps.controls.rudder).toBeCloseTo(oneStep.controls.rudder, 12)
     expect(twoSteps.rudderVelocity).toBeCloseTo(oneStep.rudderVelocity, 12)
   })
@@ -133,7 +133,7 @@ describe('createControls — handle (drives a real sim via setControls)', () => 
   it('loads the rudder progressively instead of jumping to a constant slew rate', () => {
     const sim = createSimulator()
     const controls = createControls(sim)
-    controls.press('KeyD')
+    controls.press('ArrowRight')
 
     controls.update(DT)
     const firstDelta = sim.controls.rudder
@@ -147,7 +147,7 @@ describe('createControls — handle (drives a real sim via setControls)', () => 
   it('preserves rudder velocity through release, then eases it back smoothly', () => {
     const sim = createSimulator()
     const controls = createControls(sim)
-    controls.press('KeyD')
+    controls.press('ArrowRight')
 
     let previous = sim.controls.rudder
     let heldDelta = 0
@@ -157,7 +157,7 @@ describe('createControls — handle (drives a real sim via setControls)', () => 
       previous = sim.controls.rudder
     }
 
-    controls.release('KeyD')
+    controls.release('ArrowRight')
     controls.update(DT)
     const releaseDelta = sim.controls.rudder - previous
 
@@ -170,12 +170,12 @@ describe('createControls — handle (drives a real sim via setControls)', () => 
   it('decelerates through a helm reversal instead of flipping velocity in one frame', () => {
     const sim = createSimulator()
     const controls = createControls(sim)
-    controls.press('KeyD')
+    controls.press('ArrowRight')
     for (let i = 0; i < 6; i++) controls.update(DT)
     const before = sim.controls.rudder
 
-    controls.release('KeyD')
-    controls.press('KeyA')
+    controls.release('ArrowRight')
+    controls.press('ArrowLeft')
     controls.update(DT)
 
     expect(sim.controls.rudder).toBeGreaterThan(before)
@@ -185,10 +185,10 @@ describe('createControls — handle (drives a real sim via setControls)', () => 
     const run = (dt: number): number => {
       const sim = createSimulator()
       const controls = createControls(sim)
-      controls.press('KeyD')
+      controls.press('ArrowRight')
       for (let t = 0; t < 0.5 - 1e-9; t += dt) controls.update(dt)
-      controls.release('KeyD')
-      controls.press('KeyA')
+      controls.release('ArrowRight')
+      controls.press('ArrowLeft')
       for (let t = 0; t < 0.5 - 1e-9; t += dt) controls.update(dt)
       return sim.controls.rudder
     }
@@ -199,12 +199,12 @@ describe('createControls — handle (drives a real sim via setControls)', () => 
   it('holding starboard steers the sim to starboard; releasing auto-centers to exactly 0', () => {
     const sim = createSimulator()
     const controls = createControls(sim)
-    controls.press('KeyD')
+    controls.press('ArrowRight')
     for (let i = 0; i < 10; i++) controls.update(DT)
     expect(sim.controls.rudder).toBeGreaterThan(0)
 
-    controls.release('KeyD')
-    for (let i = 0; i < 120; i++) controls.update(DT)
+    controls.release('ArrowRight')
+    for (let i = 0; i < 240; i++) controls.update(DT) // ~4s: the eased helm takes longer to settle
     expect(sim.controls.rudder).toBe(0) // settles dead-center
   })
 
@@ -219,7 +219,7 @@ describe('createControls — handle (drives a real sim via setControls)', () => 
   it('ignores bound keys whose action is locked by the caller', () => {
     const sim = createSimulator()
     const controls = createControls(sim, { isActionUnlocked: (action) => action !== 'rudder-starboard' })
-    controls.press('KeyD')
+    controls.press('ArrowRight')
     controls.update(DT)
     expect(sim.controls.rudder).toBe(0)
   })
@@ -227,7 +227,7 @@ describe('createControls — handle (drives a real sim via setControls)', () => 
   it('clear() drops held keys so the next update only auto-centers', () => {
     const sim = createSimulator({ controls: { rudder: 0.5 } })
     const controls = createControls(sim)
-    controls.press('KeyD')
+    controls.press('ArrowRight')
     controls.clear()
     controls.update(DT)
     expect(sim.controls.rudder).toBeLessThan(0.5) // eased toward 0, not slewed up
@@ -236,8 +236,8 @@ describe('createControls — handle (drives a real sim via setControls)', () => 
   it('press then release of the same key leaves no residual steering', () => {
     const sim = createSimulator()
     const controls = createControls(sim)
-    controls.press('KeyA')
-    controls.release('KeyA')
+    controls.press('ArrowLeft')
+    controls.release('ArrowLeft')
     controls.update(DT)
     expect(sim.controls.rudder).toBe(0)
   })
@@ -253,7 +253,7 @@ describe('createControls — handle (drives a real sim via setControls)', () => 
   it('ignores a non-finite dt (never writes a NaN control)', () => {
     const sim = createSimulator({ controls: { rudder: 0.5 } })
     const controls = createControls(sim)
-    controls.press('KeyD')
+    controls.press('ArrowRight')
     controls.update(NaN)
     controls.update(0)
     expect(sim.controls.rudder).toBe(0.5) // unchanged: bad dt skipped
@@ -265,7 +265,7 @@ describe('createControls — handle (drives a real sim via setControls)', () => 
     const sim = createSeededSimulator()
     const controls = createControls(sim)
     const h0 = sim.state.heading
-    controls.press('KeyD')
+    controls.press('ArrowRight')
     for (let i = 0; i < 60; i++) {
       controls.update(DT)
       sim.stepN(1)
