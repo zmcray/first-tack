@@ -31,7 +31,12 @@ export const DEFAULT_PARAMS: SimParams = {
   // inertia and the speed-dependent fore/aft lateral-resistance stations.
   rudderAreaM2: 0.4,
   rudderLeverM: 3.0,
-  maxRudderRad: toRad(35),
+  // 32 deg rather than a helm's-limit 35: full arrow-key helm was swinging the
+  // bow faster than a new sailor could read the wind, so the turn is eased back
+  // slightly. Do NOT keep cutting this — the tack-through-gate drill's scripted
+  // 3s hard-over tack still passes at 31 deg and stalls head-to-wind at 30, so
+  // 32 is a deliberate step back from that cliff, not a free knob.
+  maxRudderRad: toRad(32),
   // Sail lead: main CE aft of the keel rounds up, jib forward bears away.
   // Chosen so balanced close-hauled trim carries slight weather helm (main
   // Fy ~1.4x jib Fy at these areas) and easing the main visibly bears off.

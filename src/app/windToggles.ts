@@ -8,11 +8,15 @@ import type { WindLayer, WindVizHandles } from '../render/windViz'
  *
  * The masthead readout and world arrows answer different questions: the HUD
  * gives boat-relative angle/speed, while the scene arrow stays world-anchored so
- * a learner can see the boat turn under a steady breeze. Keep both controls.
+ * a learner can see the boat turn under a steady breeze.
+ *
+ * NOTE: `arrows` (true wind) is deliberately ABSENT from this list. It is forced
+ * on in DEFAULT_WIND_LAYERS and has no control, because every other reading on
+ * screen is relative to where the wind is coming from — hiding it left a sailor
+ * with nothing to steer by. Layers listed here are genuinely optional clutter.
  */
 export const WIND_LAYERS: ReadonlyArray<{ readonly layer: WindLayer; readonly label: string }> = [
   { layer: 'wedge', label: 'No-go zone' },
-  { layer: 'arrows', label: 'True wind' },
   { layer: 'apparent', label: 'Apparent wind' },
   { layer: 'telltales', label: 'Telltales' },
   { layer: 'particles', label: 'Wind field' },

@@ -685,7 +685,7 @@ export const RENDER_PARAMS = {
     /** Natural frequency of the exact critically damped tiller response. A
      *  center-to-hard-over press now loads progressively and releases without
      *  reversing rudder velocity in one rendered frame. */
-    rudderResponsePerSec: 6,
+    rudderResponsePerSec: 5,
     /** Mainsheet / jib trim rate while a trim key is held (units/sec; a full
      *  ease<->hard sweep takes ~1/this seconds). Sheets do NOT auto-center. */
     sheetTrimPerSec: 0.6,

@@ -38,10 +38,13 @@ describe('ONBOARDING_STEPS shape', () => {
   })
 
   it('every hint key cap resolves back to the cue it claims to teach', () => {
+    // Caps are display glyphs: a single uppercase letter maps to KeyX, and the
+    // steering arrows map to their ArrowX codes.
+    const codeForCap = (cap: string): string =>
+      cap === '←' ? 'ArrowLeft' : cap === '→' ? 'ArrowRight' : `Key${cap}`
     for (const step of ONBOARDING_STEPS) {
       for (const hint of step.hints) {
-        // The cap is a single uppercase letter; the code is KeyX.
-        expect(cueForCode(`Key${hint.cap}`)).toBe(hint.cue)
+        expect(cueForCode(codeForCap(hint.cap))).toBe(hint.cue)
       }
     }
   })
